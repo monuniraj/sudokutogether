@@ -1,9 +1,10 @@
 import React, { useRef, useState, useEffect, useCallback } from "react";
 import { motion } from "motion/react";
-import { X, RefreshCw, Play, XCircle, Lock, Unlock } from "lucide-react";
+import { X, RefreshCw, Play, XCircle, Lock, Unlock, WifiOff } from "lucide-react";
 import { doc, getDoc } from "firebase/firestore";
 import { db } from "../../firebase";
 import { useTranslation } from "../../i18n/useTranslation";
+import { getGameTheme } from "../../utils/gameThemeRegistry";
 import {
   getFocusableElements,
   handleNumericInputKeyDown,
@@ -24,9 +25,10 @@ export interface JoinRoomModalProps {
   setJoinRoomError: (err: string | null) => void;
   isJoiningRoomLoading: boolean;
   onJoinRoom: () => void;
+  isOnline?: boolean;
   darkMode: boolean;
   playClickSound: () => void;
-  activeGame?: "sudoku" | "blocks";
+  activeGame?: "sudoku" | "blocks" | "memory";
 }
 
 export const JoinRoomModal: React.FC<JoinRoomModalProps> = ({
@@ -41,11 +43,18 @@ export const JoinRoomModal: React.FC<JoinRoomModalProps> = ({
   setJoinRoomError,
   isJoiningRoomLoading,
   onJoinRoom,
+  isOnline = true,
   darkMode,
   playClickSound,
   activeGame = "sudoku"
 }) => {
   const isBlocksTheme = activeGame === "blocks";
+  const isMemoryTheme = activeGame === "memory";
+  const joinOfflineModeTheme = darkMode
+    ? getGameTheme(activeGame).dark
+    : getGameTheme(activeGame).light;
+  const effectiveOnline =
+    isOnline && (typeof navigator === "undefined" || navigator.onLine !== false);
   const { t } = useTranslation();
   const dialogRef = useRef<HTMLDivElement>(null);
   const roomCodeInputRef = useRef<HTMLInputElement>(null);
@@ -92,7 +101,7 @@ export const JoinRoomModal: React.FC<JoinRoomModalProps> = ({
       return;
     }
 
-    if (typeof navigator !== "undefined" && navigator.onLine === false) {
+    if (!effectiveOnline) {
       setRoomLockState("fallback");
       return;
     }
@@ -124,13 +133,13 @@ export const JoinRoomModal: React.FC<JoinRoomModalProps> = ({
         if (lookupSeqRef.current !== seq) return;
         setRoomLockState("fallback");
       });
-  }, [isOpen, roomCodeInput, setRoomPinInput]);
+  }, [isOpen, roomCodeInput, effectiveOnline, setRoomPinInput]);
 
   const hasValidCode = roomCodeInput.trim().length === 6;
   const requiresPin = roomLockState === "locked";
   const cleanPinLength = roomPinInput.trim().length;
   const hasValidPin = !requiresPin || (cleanPinLength >= 1 && cleanPinLength <= 4);
-  const canJoin = hasValidCode && hasValidPin && !isJoiningRoomLoading;
+  const canJoin = effectiveOnline && hasValidCode && hasValidPin && !isJoiningRoomLoading;
 
   useTopmostModalKeyboardLayer(isOpen, {
     id: "join-room-modal",
@@ -182,11 +191,15 @@ export const JoinRoomModal: React.FC<JoinRoomModalProps> = ({
       exit={{ scale: 0.96, opacity: 0 }}
       transition={{ duration: 0.15, ease: "easeOut" }}
       className={`relative w-full max-w-[420px] rounded-3xl p-6 flex flex-col gap-4 select-none z-[10001] text-left transition-colors duration-300 ${
-        isBlocksTheme
+        isMemoryTheme
           ? (darkMode
-              ? "bg-[#141A21] text-slate-100 border border-white/10"
-              : "bg-[#F4F8FB] text-[#1E293B] border border-[#D4E4F0]")
-          : (darkMode ? "bg-[#1A1A1A] text-stone-200 border-none" : "bg-[#FDFBF7] text-stone-850 border-none")
+              ? "bg-[#1C1829] text-slate-100 border-none"
+              : "bg-[#F7F5FC] text-[#241B35] border-none")
+          : isBlocksTheme
+            ? (darkMode
+                ? "bg-[#141A21] text-slate-100 border border-white/10"
+                : "bg-[#F4F8FB] text-[#1E293B] border border-[#D4E4F0]")
+            : (darkMode ? "bg-[#1A1A1A] text-stone-200 border-none" : "bg-[#FDFBF7] text-stone-850 border-none")
       }`}
       style={{
         boxShadow: darkMode ? '0 10px 40px rgba(0,0,0,0.6)' : '0 4px 20px rgba(0,0,0,0.08)'
@@ -195,7 +208,11 @@ export const JoinRoomModal: React.FC<JoinRoomModalProps> = ({
       {/* Header */}
       <div className="flex items-center justify-between">
         <div className="flex flex-col gap-0.5">
-          {isBlocksTheme ? (
+          {isMemoryTheme ? (
+            <span className={`text-[10px] font-sans font-black tracking-[0.18em] uppercase ${darkMode ? "text-slate-200" : "text-[#241B35]"}`}>
+              MEMORY <span className={darkMode ? "text-[#A78BFA]" : "text-[#7C3AED]"}>SYNC</span>
+            </span>
+          ) : isBlocksTheme ? (
             <span className={`text-[10px] font-sans font-black tracking-[0.18em] uppercase ${darkMode ? "text-slate-300" : "text-[#475569]"}`}>
               BLOCK <span className={darkMode ? "text-[#38BDF8]" : "text-[#2B8CEE]"}>SYNC</span>
             </span>
@@ -205,9 +222,11 @@ export const JoinRoomModal: React.FC<JoinRoomModalProps> = ({
             </span>
           )}
           <h3 className={`text-xl font-sans font-black tracking-tight leading-none ${
-            isBlocksTheme
-              ? (darkMode ? "text-slate-100" : "text-[#1E293B]")
-              : "text-stone-850 dark:text-stone-100"
+            isMemoryTheme
+              ? (darkMode ? "text-slate-100" : "text-[#241B35]")
+              : isBlocksTheme
+                ? (darkMode ? "text-slate-100" : "text-[#1E293B]")
+                : "text-stone-850 dark:text-stone-100"
           }`}>
             {t("joinRoomTitle")}
           </h3>
@@ -218,11 +237,15 @@ export const JoinRoomModal: React.FC<JoinRoomModalProps> = ({
             onClose();
           }}
           className={`p-1.5 rounded-full transition-colors border-none cursor-pointer focus-visible:outline-none ${
-            isBlocksTheme
+            isMemoryTheme
               ? (darkMode
-                  ? "bg-[#1B242E] hover:bg-[#24303D] text-slate-300 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#38BDF8]"
-                  : "bg-[#E3EEF6] hover:bg-[#D5E6F3] text-[#475569] focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#2B8CEE]")
-              : "text-stone-400 hover:text-stone-600 dark:text-stone-500 dark:hover:text-stone-300 hover:bg-stone-150 dark:hover:bg-zinc-800"
+                  ? "bg-[#252038] hover:bg-[#31294B] text-[#DDD6FE] focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#A78BFA]"
+                  : "bg-[#EFEAFF] hover:bg-[#E4DCFF] text-[#5B21B6] focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#7C3AED]")
+              : isBlocksTheme
+                ? (darkMode
+                    ? "bg-[#1B242E] hover:bg-[#24303D] text-slate-300 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#38BDF8]"
+                    : "bg-[#E3EEF6] hover:bg-[#D5E6F3] text-[#475569] focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#2B8CEE]")
+                : "text-stone-400 hover:text-stone-600 dark:text-stone-500 dark:hover:text-stone-300 hover:bg-stone-150 dark:hover:bg-zinc-800"
           }`}
         >
           <X className="w-5 h-5" />
@@ -230,27 +253,45 @@ export const JoinRoomModal: React.FC<JoinRoomModalProps> = ({
       </div>
 
       <p className={`text-xs font-sans ${
-        isBlocksTheme
-          ? (darkMode ? "text-slate-400" : "text-[#64748B]")
-          : "text-stone-500 dark:text-stone-400"
+        isMemoryTheme
+          ? (darkMode ? "text-slate-400" : "text-[#6B5B8A]")
+          : isBlocksTheme
+            ? (darkMode ? "text-slate-400" : "text-[#64748B]")
+            : "text-stone-500 dark:text-stone-400"
       }`}>
         {t("enterRoomCodeSub")}
       </p>
+
+      {!effectiveOnline && (
+        <div
+          role="status"
+          className={`w-full py-2.5 px-3.5 rounded-2xl text-xs font-bold flex items-center gap-2 select-none ${joinOfflineModeTheme.offlineBanner}`}
+        >
+          <WifiOff
+            className={`w-4 h-4 stroke-[2.2] shrink-0 ${joinOfflineModeTheme.offlineIconText}`}
+          />
+          <span>{t("noInternetConnection") || "No internet connection"}</span>
+        </div>
+      )}
 
       {/* 6-digit room code input with segmented slots */}
       <div className="flex flex-col gap-1.5 mt-1">
         <div className="flex items-center justify-between">
           <label className={`font-sans font-bold text-2xs uppercase tracking-wider ${
-            isBlocksTheme
-              ? (darkMode ? "text-slate-400" : "text-[#64748B]")
-              : "text-stone-400 dark:text-stone-500"
+            isMemoryTheme
+              ? (darkMode ? "text-slate-400" : "text-[#6B5B8A]")
+              : isBlocksTheme
+                ? (darkMode ? "text-slate-400" : "text-[#64748B]")
+                : "text-stone-400 dark:text-stone-500"
           }`}>
             {t("roomCodeInputLabel")}
           </label>
           <span className={`text-[10px] font-mono ${
-            isBlocksTheme
-              ? (darkMode ? "text-slate-400" : "text-[#64748B]")
-              : "text-stone-400 dark:text-stone-500"
+            isMemoryTheme
+              ? (darkMode ? "text-slate-400" : "text-[#6B5B8A]")
+              : isBlocksTheme
+                ? (darkMode ? "text-slate-400" : "text-[#64748B]")
+                : "text-stone-400 dark:text-stone-500"
           }`}>
             {roomCodeInput.length}/6
           </span>
@@ -289,29 +330,37 @@ export const JoinRoomModal: React.FC<JoinRoomModalProps> = ({
           />
 
           {/* 6 Segmented Digit Slots */}
-          <div className={`grid grid-cols-6 gap-2 sm:gap-2.5 w-full ${isBlocksTheme ? "p-1 -m-1" : ""}`}>
+          <div className={`grid grid-cols-6 gap-2 sm:gap-2.5 w-full ${isBlocksTheme || isMemoryTheme ? "p-1 -m-1" : ""}`}>
             {[0, 1, 2, 3, 4, 5].map((idx) => {
               const hasDigit = idx < roomCodeInput.length;
               const isSlotActive = isRoomCodeFocused && (idx === roomCodeInput.length || (idx === 5 && roomCodeInput.length === 6));
               const digit = hasDigit ? roomCodeInput[idx] : null;
 
-              const slotClass = isBlocksTheme
+              const slotClass = isMemoryTheme
                 ? (isSlotActive
                     ? (darkMode
-                        ? "border-2 border-[#38BDF8] ring-2 ring-[#38BDF8]/30 bg-[#38BDF8]/12 scale-[1.03]"
-                        : "border-2 border-[#2B8CEE] ring-2 ring-[#2B8CEE]/25 bg-[#EBF4FB] scale-[1.03]")
+                        ? "border-2 border-[#A78BFA] ring-2 ring-[#A78BFA]/30 bg-[#A78BFA]/12 scale-[1.03]"
+                        : "border-2 border-[#7C3AED] ring-2 ring-[#7C3AED]/25 bg-[#EFEAFF] scale-[1.03]")
                     : (darkMode
-                        ? "border border-white/12 bg-[#1B242E] text-slate-100"
-                        : "border border-[#CBDCE9] bg-white text-[#1E293B] shadow-xs"))
-                : (isSlotActive
-                    ? "border-2 border-sky-500 ring-2 ring-sky-500/40 bg-sky-500/10 dark:bg-sky-500/15 scale-[1.03]"
-                    : hasDigit
-                    ? (darkMode 
-                        ? "border border-sky-500/40 bg-zinc-900 shadow-sm" 
-                        : "border border-sky-500/30 bg-stone-100 shadow-sm")
-                    : (darkMode
-                        ? "border border-zinc-800/80 bg-zinc-900/50"
-                        : "border border-stone-200/80 bg-stone-100/60 shadow-inner"));
+                        ? "border-0 bg-[#252038] text-slate-100 shadow-xs"
+                        : "border-0 bg-white text-[#241B35] shadow-xs"))
+                : isBlocksTheme
+                  ? (isSlotActive
+                      ? (darkMode
+                          ? "border-2 border-[#38BDF8] ring-2 ring-[#38BDF8]/30 bg-[#38BDF8]/12 scale-[1.03]"
+                          : "border-2 border-[#2B8CEE] ring-2 ring-[#2B8CEE]/25 bg-[#EBF4FB] scale-[1.03]")
+                      : (darkMode
+                          ? "border border-white/12 bg-[#1B242E] text-slate-100"
+                          : "border border-[#CBDCE9] bg-white text-[#1E293B] shadow-xs"))
+                  : (isSlotActive
+                      ? "border-2 border-sky-500 ring-2 ring-sky-500/40 bg-sky-500/10 dark:bg-sky-500/15 scale-[1.03]"
+                      : hasDigit
+                      ? (darkMode 
+                          ? "border border-sky-500/40 bg-zinc-900 shadow-sm" 
+                          : "border border-sky-500/30 bg-stone-100 shadow-sm")
+                      : (darkMode
+                          ? "border border-zinc-800/80 bg-zinc-900/50"
+                          : "border border-stone-200/80 bg-stone-100/60 shadow-inner"));
 
               return (
                 <div
@@ -319,12 +368,12 @@ export const JoinRoomModal: React.FC<JoinRoomModalProps> = ({
                   className={`h-12 sm:h-13 rounded-xl flex items-center justify-center font-mono text-lg sm:text-xl transition-all duration-150 select-none ${slotClass}`}
                 >
                   {hasDigit ? (
-                    <span className={isBlocksTheme ? (darkMode ? "text-slate-100 font-bold" : "text-[#1E293B] font-bold") : "text-stone-900 dark:text-white font-bold"}>
+                    <span className={isMemoryTheme ? (darkMode ? "text-slate-100 font-bold" : "text-[#241B35] font-bold") : isBlocksTheme ? (darkMode ? "text-slate-100 font-bold" : "text-[#1E293B] font-bold") : "text-stone-900 dark:text-white font-bold"}>
                       {digit}
                     </span>
                   ) : (
                     <span className={`opacity-25 text-slate-500/30 dark:text-slate-500/30 font-black text-sm ${
-                      isSlotActive ? (isBlocksTheme ? (darkMode ? "animate-pulse text-[#38BDF8]/70 opacity-60" : "animate-pulse text-[#2B8CEE]/70 opacity-60") : "animate-pulse text-sky-400/60 opacity-40") : ""
+                      isSlotActive ? (isMemoryTheme ? (darkMode ? "animate-pulse text-[#A78BFA]/70 opacity-60" : "animate-pulse text-[#7C3AED]/70 opacity-60") : isBlocksTheme ? (darkMode ? "animate-pulse text-[#38BDF8]/70 opacity-60" : "animate-pulse text-[#2B8CEE]/70 opacity-60") : "animate-pulse text-sky-400/60 opacity-40") : ""
                     }`}>
                       –
                     </span>
@@ -441,11 +490,15 @@ export const JoinRoomModal: React.FC<JoinRoomModalProps> = ({
             onBack();
           }}
           className={`flex-1 py-3 px-4 rounded-2xl font-sans font-black text-xs uppercase tracking-wider border-none cursor-pointer transition-all active:scale-98 truncate focus-visible:outline-none ${
-            isBlocksTheme
+            isMemoryTheme
               ? (darkMode
-                  ? "bg-[#1E2A36] hover:bg-[#273645] text-slate-200 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#38BDF8]"
-                  : "bg-[#E3EEF6] hover:bg-[#D5E6F3] text-[#475569] focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#2B8CEE]")
-              : (darkMode ? "bg-zinc-800 text-stone-300 hover:bg-zinc-700" : "bg-stone-150 text-stone-700 hover:bg-stone-200")
+                  ? "bg-[#252038] hover:bg-[#31294B] text-[#DDD6FE] focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#A78BFA]"
+                  : "bg-[#EFEAFF] hover:bg-[#E4DCFF] text-[#5B21B6] focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#7C3AED]")
+              : isBlocksTheme
+                ? (darkMode
+                    ? "bg-[#1E2A36] hover:bg-[#273645] text-slate-200 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#38BDF8]"
+                    : "bg-[#E3EEF6] hover:bg-[#D5E6F3] text-[#475569] focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#2B8CEE]")
+                : (darkMode ? "bg-zinc-800 text-stone-300 hover:bg-zinc-700" : "bg-stone-150 text-stone-700 hover:bg-stone-200")
           }`}
         >
           {t("backAction")}
@@ -453,21 +506,30 @@ export const JoinRoomModal: React.FC<JoinRoomModalProps> = ({
         <button
           disabled={!canJoin}
           onClick={() => {
+            if (!effectiveOnline) return;
             playClickSound();
             onJoinRoom();
           }}
           className={`flex-2 py-3 px-4 rounded-2xl font-sans font-black text-xs uppercase tracking-wider border-none cursor-pointer transition-all shadow-none active:scale-98 flex items-center justify-center gap-2 focus-visible:outline-none ${
-            isBlocksTheme
+            isMemoryTheme
               ? (canJoin
                   ? (darkMode
-                      ? "bg-[#0EA5E9] hover:bg-[#38BDF8] text-white focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-white/80"
-                      : "bg-[#2B8CEE] hover:bg-[#1E7AD9] text-white focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-slate-900/35")
+                      ? "bg-[#A78BFA] hover:bg-[#C4B5FD] text-[#13111C] focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-white/80"
+                      : "bg-[#7C3AED] hover:bg-[#6D28D9] text-white focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-violet-900/35")
                   : (darkMode
-                      ? "opacity-50 cursor-not-allowed bg-[#1B242E] text-slate-500"
-                      : "opacity-55 cursor-not-allowed bg-[#DCE8F2] text-slate-400"))
-              : (canJoin
-                  ? (darkMode ? "bg-[#0c4a6e] hover:bg-[#0369a1] text-sky-100" : "bg-[#E0F2FE] hover:bg-[#bae6fd] text-[#0369a1]")
-                  : "opacity-50 cursor-not-allowed bg-stone-200 dark:bg-zinc-800 text-stone-400")
+                      ? "opacity-50 cursor-not-allowed bg-[#252038] text-slate-500"
+                      : "opacity-55 cursor-not-allowed bg-[#EAE3F7] text-[#8E7FA8]"))
+              : isBlocksTheme
+                ? (canJoin
+                    ? (darkMode
+                        ? "bg-[#0EA5E9] hover:bg-[#38BDF8] text-white focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-white/80"
+                        : "bg-[#2B8CEE] hover:bg-[#1E7AD9] text-white focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-slate-900/35")
+                    : (darkMode
+                        ? "opacity-50 cursor-not-allowed bg-[#1B242E] text-slate-500"
+                        : "opacity-55 cursor-not-allowed bg-[#DCE8F2] text-slate-400"))
+                : (canJoin
+                    ? (darkMode ? "bg-[#0c4a6e] hover:bg-[#0369a1] text-sky-100" : "bg-[#E0F2FE] hover:bg-[#bae6fd] text-[#0369a1]")
+                    : "opacity-50 cursor-not-allowed bg-stone-200 dark:bg-zinc-800 text-stone-400")
           }`}
         >
           {isJoiningRoomLoading ? (

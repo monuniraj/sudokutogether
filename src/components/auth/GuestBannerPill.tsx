@@ -1,17 +1,19 @@
 import React, { useState } from "react";
-import { X, Sparkles } from "lucide-react";
+import { X, Sparkles, WifiOff } from "lucide-react";
 import { useTranslation } from "../../i18n/useTranslation";
 import { dismissGuestPrompt24h, shouldShowGuestPrompt } from "../../utils/guestTracking";
 
 interface GuestBannerPillProps {
   onConnectGoogle: () => void;
   darkMode: boolean;
+  isOnline?: boolean;
   className?: string;
 }
 
 export const GuestBannerPill: React.FC<GuestBannerPillProps> = ({
   onConnectGoogle,
   darkMode,
+  isOnline = true,
   className = "",
 }) => {
   const [isVisible, setIsVisible] = useState<boolean>(() => shouldShowGuestPrompt(true));
@@ -56,7 +58,9 @@ export const GuestBannerPill: React.FC<GuestBannerPillProps> = ({
         <button
           type="button"
           onClick={onConnectGoogle}
-          className="px-2.5 sm:px-3 py-1.5 rounded-xl text-xs font-bold flex items-center gap-1.5 transition-all bg-white hover:bg-gray-50 active:bg-gray-100 text-[#1F2937] border border-gray-200 shadow-xs cursor-pointer shrink-0"
+          className={`px-2.5 sm:px-3 py-1.5 rounded-xl text-xs font-bold flex items-center gap-1.5 transition-all bg-white hover:bg-gray-50 active:bg-gray-100 text-[#1F2937] border border-gray-200 shadow-xs cursor-pointer shrink-0 ${
+            !isOnline ? "opacity-75" : ""
+          }`}
         >
           <svg className="w-3.5 h-3.5 shrink-0" viewBox="0 0 24 24">
             <path
@@ -77,6 +81,12 @@ export const GuestBannerPill: React.FC<GuestBannerPillProps> = ({
             />
           </svg>
           <span className="truncate">{connectButtonText}</span>
+          {!isOnline && (
+            <WifiOff
+              className="w-3.5 h-3.5 text-red-600 dark:text-red-400 shrink-0"
+              aria-hidden="true"
+            />
+          )}
         </button>
 
         <button
