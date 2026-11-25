@@ -479,13 +479,19 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                   addLog("👤 Profile disconnected from cloud sync.");
                 }
               }}
-              className={`w-full font-sans text-[10.5px] lg:text-[12.5px] font-black uppercase tracking-wider py-2.5 lg:py-3 border-none rounded-xl active:scale-[0.98] transition-all text-center cursor-pointer shadow-sm ${
+              className={`w-full font-sans text-[10.5px] lg:text-[12.5px] font-black uppercase tracking-wider py-2.5 lg:py-3 border-none rounded-xl active:scale-[0.98] transition-all text-center cursor-pointer shadow-sm flex items-center justify-center gap-2 ${
                 darkMode
                   ? "bg-rose-950/40 hover:bg-rose-900/60 text-rose-300 border border-rose-800/30"
                   : "bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200/60"
-              }`}
+              } ${!isOnline ? "opacity-75" : ""}`}
             >
-              {t("logOut")}
+              {!isOnline && (
+                <WifiOff
+                  className="w-4 h-4 text-red-600 dark:text-red-400 shrink-0"
+                  aria-label={t("noInternetConnection") || "No internet connection"}
+                />
+              )}
+              <span>{t("logOut")}</span>
             </button>
           ) : (
             <div className="flex flex-col items-center w-full gap-1.5">
@@ -553,7 +559,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                     if (onConnectGoogle) onConnectGoogle();
                   }}
                   className={`w-full min-h-[42px] lg:min-h-[48px] flex items-center justify-center gap-2 font-sans text-[10.5px] lg:text-[13px] font-black uppercase tracking-wider py-2.5 lg:py-3.5 px-4 rounded-xl transition-all text-center border-none cursor-pointer active:scale-[0.98] shadow-sm ${
-                    isConnecting ? "opacity-70 cursor-wait" : ""
+                    isConnecting ? "opacity-70 cursor-wait" : !isOnline ? "opacity-75" : ""
                   } ${
                     darkMode
                       ? "bg-white text-stone-900 hover:bg-stone-100"
@@ -582,6 +588,12 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                     />
                   </svg>
                   <span>{t("connectGoogle")}</span>
+                  {!isOnline && (
+                    <WifiOff
+                      className="w-4 h-4 text-red-600 shrink-0"
+                      aria-label={t("noInternetConnection") || "No internet connection"}
+                    />
+                  )}
                 </button>
               )}
               <span

@@ -22,6 +22,14 @@ import { useTranslation } from "../../i18n/useTranslation";
 import { useFriendPresence } from "../../hooks/useFriendPresence";
 import { IncognitoIcon } from "../common/IncognitoIcon";
 import { BlockSyncLogo } from "../../games/blocks/BlockSyncLogo";
+import { MemorySyncLogo } from "../../games/memory/MemorySyncLogo";
+import { MEMORY_CATEGORIES } from "../../games/memory/cardPacks";
+import type {
+  ClassicGridSize as MemoryClassicGridSize,
+  FlashTileCount as MemoryFlashTileCount,
+  MemoryCategoryId,
+  MemoryMode,
+} from "../../games/memory/memoryTypes";
 import { auth } from "../../firebase";
 import { getActiveAuthUid, loadVault } from "../../utils/storageEngine";
 import {
@@ -33,7 +41,7 @@ import {
 } from "../../utils/keyboardControls";
 
 export type Difficulty = "EASY" | "MEDIUM" | "HARD" | "EXPERT";
-export type CreateRoomGameId = "sudoku" | "blocks";
+export type CreateRoomGameId = "sudoku" | "blocks" | "memory";
 export type BlocksRoomMode = "classic" | "rush";
 
 interface CreateRoomGameCatalogEntry {
@@ -56,7 +64,38 @@ const MO_LOGIC_CREATE_GAMES: readonly CreateRoomGameCatalogEntry[] = [
     brandWord: "SYNC",
     subtitle: "blocks_subtitle_blocks",
   },
+  {
+    id: "memory",
+    primaryWord: "MEMORY",
+    brandWord: "SYNC",
+    subtitle: "memory_subtitle_games",
+  },
 ];
+
+const ALL_MEMORY_CATEGORY_IDS: readonly MemoryCategoryId[] = MEMORY_CATEGORIES.map((c) => c.id);
+
+function getLocalizedCategoryLabel(
+  catId: MemoryCategoryId,
+  t: (key: any, vars?: any) => string,
+  fallback: string
+): string {
+  switch (catId) {
+    case "nature":
+      return t("memory_cat_nature");
+    case "animals":
+      return t("memory_cat_animals");
+    case "food":
+      return t("memory_cat_food");
+    case "space":
+      return t("memory_cat_space");
+    case "flags":
+      return t("memory_cat_flags");
+    case "everyday":
+      return t("memory_cat_everyday");
+    default:
+      return fallback;
+  }
+}
 
 export interface CreateChallengeModalProps {
   isOpen: boolean;
@@ -123,6 +162,19 @@ export interface CreateChallengeModalProps {
   onChangeBlocksRoomUndo?: (allowUndo: boolean) => void;
   blocksRoomTimeLimitSec?: 120 | 180 | 300 | 600;
   onChangeBlocksRoomTimeLimitSec?: (seconds: 120 | 180 | 300 | 600) => void;
+  // Optional Memory Sync Unified Multi-Game Controls
+  memoryRoomMode?: MemoryMode;
+  onChangeMemoryRoomMode?: (mode: MemoryMode) => void;
+  memoryRoomGridSize?: MemoryClassicGridSize;
+  onChangeMemoryRoomGridSize?: (size: MemoryClassicGridSize) => void;
+  memoryRoomTileCount?: MemoryFlashTileCount;
+  onChangeMemoryRoomTileCount?: (count: MemoryFlashTileCount) => void;
+  memoryRoomCategories?: MemoryCategoryId[];
+  onChangeMemoryRoomCategories?: (cats: MemoryCategoryId[]) => void;
+  memoryRoomWavePeek?: boolean;
+  onChangeMemoryRoomWavePeek?: (wavePeek: boolean) => void;
+  memoryRoomTimeRush?: boolean;
+  onChangeMemoryRoomTimeRush?: (timeRush: boolean) => void;
 }
 
 type CreateRoomSubView = "main" | "selectGame" | "rules";
@@ -171,6 +223,18 @@ export const CreateChallengeModal: React.FC<CreateChallengeModalProps> = ({
   onChangeBlocksRoomUndo,
   blocksRoomTimeLimitSec,
   onChangeBlocksRoomTimeLimitSec,
+  memoryRoomMode,
+  onChangeMemoryRoomMode,
+  memoryRoomGridSize,
+  onChangeMemoryRoomGridSize,
+  memoryRoomTileCount,
+  onChangeMemoryRoomTileCount,
+  memoryRoomCategories,
+  onChangeMemoryRoomCategories,
+  memoryRoomWavePeek,
+  onChangeMemoryRoomWavePeek,
+  memoryRoomTimeRush,
+  onChangeMemoryRoomTimeRush,
 }) => {
   const { t } = useTranslation();
   const effectiveUserId =
@@ -194,6 +258,12 @@ export const CreateChallengeModal: React.FC<CreateChallengeModalProps> = ({
   const [localBlocksMode, setLocalBlocksMode] = useState<BlocksRoomMode>("classic");
   const [localBlocksUndo, setLocalBlocksUndo] = useState<boolean>(false);
   const [localBlocksTimeLimitSec, setLocalBlocksTimeLimitSec] = useState<120 | 180 | 300 | 600>(180);
+  const [localMemoryMode, setLocalMemoryMode] = useState<MemoryMode>("classic");
+  const [localMemoryGridSize, setLocalMemoryGridSize] = useState<MemoryClassicGridSize>("4x4");
+  const [localMemoryTileCount, setLocalMemoryTileCount] = useState<MemoryFlashTileCount>(6);
+  const [localMemoryCategories, setLocalMemoryCategories] = useState<MemoryCategoryId[]>([...ALL_MEMORY_CATEGORY_IDS]);
+  const [localMemoryWavePeek, setLocalMemoryWavePeek] = useState<boolean>(false);
+  const [localMemoryTimeRush, setLocalMemoryTimeRush] = useState<boolean>(false);
 
   const effectiveSelectedGame: CreateRoomGameId = isDailyChallenge
     ? "sudoku"
@@ -202,11 +272,22 @@ export const CreateChallengeModal: React.FC<CreateChallengeModalProps> = ({
   const effectiveBlocksUndo: boolean = blocksRoomUndo ?? localBlocksUndo;
   const effectiveBlocksTimeLimitSec: 120 | 180 | 300 | 600 =
     blocksRoomTimeLimitSec ?? localBlocksTimeLimitSec;
+  const effectiveMemoryMode: MemoryMode = memoryRoomMode ?? localMemoryMode;
+  const effectiveMemoryGridSize: MemoryClassicGridSize = memoryRoomGridSize ?? localMemoryGridSize;
+  const effectiveMemoryTileCount: MemoryFlashTileCount = memoryRoomTileCount ?? localMemoryTileCount;
+  const effectiveMemoryCategories: MemoryCategoryId[] =
+    memoryRoomCategories && memoryRoomCategories.length > 0
+      ? memoryRoomCategories
+      : localMemoryCategories;
+  // Anti-cheat lock: Wave Peek strictly defaults OFF unless explicitly toggled
+  const effectiveMemoryWavePeek: boolean = memoryRoomWavePeek ?? localMemoryWavePeek;
+  const effectiveMemoryTimeRush: boolean = memoryRoomTimeRush ?? localMemoryTimeRush;
 
   const isBlocksTheme = effectiveSelectedGame === "blocks";
+  const isMemoryTheme = effectiveSelectedGame === "memory";
 
   const [activeSubView, setActiveSubView] = useState<CreateRoomSubView>("main");
-  const [openDropdown, setOpenDropdown] = useState<"difficulty" | "blocksMode" | null>(null);
+  const [openDropdown, setOpenDropdown] = useState<"difficulty" | "blocksMode" | "memoryMode" | null>(null);
   const [isLobbyLocked, setIsLobbyLocked] = useState<boolean>(false);
   const [activeTab, setActiveTab] = useState<"recent" | "friends">("recent");
   const [lockMicroToast, setLockMicroToast] = useState<{
@@ -354,6 +435,46 @@ export const CreateChallengeModal: React.FC<CreateChallengeModalProps> = ({
   const handleSetBlocksTimeLimit = (sec: 120 | 180 | 300 | 600) => {
     setLocalBlocksTimeLimitSec(sec);
     onChangeBlocksRoomTimeLimitSec?.(sec);
+  };
+
+  const handleSetMemoryMode = (mode: MemoryMode) => {
+    setLocalMemoryMode(mode);
+    onChangeMemoryRoomMode?.(mode);
+  };
+
+  const handleSetMemoryGridSize = (size: MemoryClassicGridSize) => {
+    setLocalMemoryGridSize(size);
+    onChangeMemoryRoomGridSize?.(size);
+  };
+
+  const handleSetMemoryTileCount = (count: MemoryFlashTileCount) => {
+    setLocalMemoryTileCount(count);
+    onChangeMemoryRoomTileCount?.(count);
+  };
+
+  const handleSetMemoryCategories = (cats: MemoryCategoryId[]) => {
+    const normalized = cats.length > 0 ? cats : [...ALL_MEMORY_CATEGORY_IDS];
+    setLocalMemoryCategories(normalized);
+    onChangeMemoryRoomCategories?.(normalized);
+  };
+
+  const handleToggleMemoryCategory = (catId: MemoryCategoryId) => {
+    const exists = effectiveMemoryCategories.includes(catId);
+    if (exists && effectiveMemoryCategories.length <= 1) return;
+    const next = exists
+      ? effectiveMemoryCategories.filter((c) => c !== catId)
+      : [...effectiveMemoryCategories, catId];
+    handleSetMemoryCategories(next);
+  };
+
+  const handleSetMemoryWavePeek = (peek: boolean) => {
+    setLocalMemoryWavePeek(peek);
+    onChangeMemoryRoomWavePeek?.(peek);
+  };
+
+  const handleSetMemoryTimeRush = (rush: boolean) => {
+    setLocalMemoryTimeRush(rush);
+    onChangeMemoryRoomTimeRush?.(rush);
   };
 
   const get2DModalNavRows = (): HTMLElement[][] => {
@@ -525,6 +646,26 @@ export const CreateChallengeModal: React.FC<CreateChallengeModalProps> = ({
 
   // Glanceable 1-line rules summary
   const summaryLine = (() => {
+    if (effectiveSelectedGame === "memory") {
+      const modeName =
+        effectiveMemoryMode === "smart"
+          ? t("memory_mode_smart")
+          : effectiveMemoryMode === "flash"
+            ? t("memory_mode_flash")
+            : t("memory_mode_classic");
+      const sizeName =
+        effectiveMemoryMode === "flash"
+          ? t("memory_tiles_suffix", { count: effectiveMemoryTileCount })
+          : effectiveMemoryGridSize.replace("x", " × ");
+      const packName =
+        effectiveMemoryCategories.length >= ALL_MEMORY_CATEGORY_IDS.length
+          ? t("memory_all_mix")
+          : `${effectiveMemoryCategories.length}`;
+      const rushTag =
+        effectiveMemoryMode === "classic" && effectiveMemoryTimeRush ? ` · ${t("memory_time_rush")} +2s` : "";
+      return `${modeName} · ${sizeName} · ${packName} · ${t("memory_wave_peek")} ${effectiveMemoryWavePeek ? t("blocks_on") : t("blocks_off")}${rushTag}`;
+    }
+
     if (effectiveSelectedGame === "blocks") {
       const undoText = effectiveBlocksUndo ? t("blocks_undo_on") : t("blocks_undo_off");
       if (effectiveBlocksMode === "rush") {
@@ -554,31 +695,49 @@ export const CreateChallengeModal: React.FC<CreateChallengeModalProps> = ({
     return `${mistakesLabel} · ${hintsLabel} · ${timerLabel}`;
   })();
 
-  const modalSurfaceClass = isBlocksTheme
+  const modalSurfaceClass = isMemoryTheme
     ? darkMode
-      ? "bg-[#141A21] text-slate-100"
-      : "bg-[#F4F8FB] text-[#2C3E50]"
-    : darkMode
-      ? "bg-[#1A1A1A] text-stone-200"
-      : "bg-[#FDFBF7] text-stone-850";
+      ? "bg-[#1C1829] text-slate-100"
+      : "bg-[#F7F5FC] text-[#241B35]"
+    : isBlocksTheme
+      ? darkMode
+        ? "bg-[#141A21] text-slate-100"
+        : "bg-[#F4F8FB] text-[#2C3E50]"
+      : darkMode
+        ? "bg-[#1A1A1A] text-stone-200"
+        : "bg-[#FDFBF7] text-stone-850";
 
-  const surfaceCardClass = isBlocksTheme
+  const surfaceCardClass = isMemoryTheme
     ? darkMode
-      ? "bg-[#1B242E] text-slate-100"
-      : "bg-[#E6F1F8]/95 text-[#2C3E50]"
-    : darkMode
-      ? "bg-zinc-900/75 text-stone-200"
-      : "bg-white text-stone-850 shadow-xs";
+      ? "bg-[#252038] text-slate-100"
+      : "bg-[#EFEAFF]/90 text-[#241B35]"
+    : isBlocksTheme
+      ? darkMode
+        ? "bg-[#1B242E] text-slate-100"
+        : "bg-[#E6F1F8]/95 text-[#2C3E50]"
+      : darkMode
+        ? "bg-zinc-900/75 text-stone-200"
+        : "bg-white text-stone-850 shadow-xs";
 
-  const iconBtnSurfaceClass = isBlocksTheme
+  const iconBtnSurfaceClass = isMemoryTheme
     ? darkMode
-      ? "bg-[#1B242E] hover:bg-[#24303D] text-slate-200"
-      : "bg-[#E6F1F8] hover:bg-[#D5E6F3] text-[#49637A]"
-    : darkMode
-      ? "bg-zinc-800 hover:bg-zinc-750 text-stone-250"
-      : "bg-stone-100 hover:bg-stone-200 text-stone-700";
+      ? "bg-[#252038] hover:bg-[#31294B] text-[#DDD6FE]"
+      : "bg-[#EFEAFF] hover:bg-[#E4DCFF] text-[#5B21B6]"
+    : isBlocksTheme
+      ? darkMode
+        ? "bg-[#1B242E] hover:bg-[#24303D] text-slate-200"
+        : "bg-[#E6F1F8] hover:bg-[#D5E6F3] text-[#49637A]"
+      : darkMode
+        ? "bg-zinc-800 hover:bg-zinc-750 text-stone-250"
+        : "bg-stone-100 hover:bg-stone-200 text-stone-700";
 
-  const syncAccentClass = darkMode ? "text-[#38BDF8]" : "text-[#2B8CEE]";
+  const syncAccentClass = isMemoryTheme
+    ? darkMode
+      ? "text-[#A78BFA]"
+      : "text-[#7C3AED]"
+    : darkMode
+      ? "text-[#38BDF8]"
+      : "text-[#2B8CEE]";
 
   // Preserve exact Sudoku dynamic Light & Dark difficulty pill colors
   const sudokuDifficultyBtnClass =
@@ -601,6 +760,10 @@ export const CreateChallengeModal: React.FC<CreateChallengeModalProps> = ({
   const blocksModeBtnClass = darkMode
     ? "bg-[#1B242E] hover:bg-[#24303D] text-[#38BDF8] shadow-[0_6px_16px_rgba(0,0,0,0.34)]"
     : "bg-[#E6F1F8] hover:bg-[#D5E6F3] text-[#0369A1] shadow-[0_6px_16px_rgba(44,62,80,0.06)]";
+
+  const memoryModeBtnClass = darkMode
+    ? "bg-[#252038] hover:bg-[#31294B] text-[#DDD6FE] shadow-[0_6px_16px_rgba(0,0,0,0.34)]"
+    : "bg-[#EFEAFF] hover:bg-[#E4DCFF] text-[#5B21B6] shadow-[0_6px_16px_rgba(124,58,237,0.08)]";
 
   return (
     <motion.div
@@ -736,16 +899,22 @@ export const CreateChallengeModal: React.FC<CreateChallengeModalProps> = ({
                       returnToMainFromSubView("selectGame");
                     }}
                     className={`w-full p-3.5 rounded-2xl border-none flex items-center justify-between gap-3 text-left cursor-pointer transition-all active:scale-[0.985] ${isSelected
-                      ? darkMode
-                        ? "bg-[#1B242E] ring-1 ring-[#38BDF8]/45"
-                        : "bg-[#E6F1F8] ring-1 ring-[#2B8CEE]/35"
+                      ? game.id === "memory"
+                        ? darkMode
+                          ? "bg-[#282042] ring-1 ring-[#A78BFA]/55"
+                          : "bg-[#EFEAFF] ring-1 ring-[#7C3AED]/40"
+                        : darkMode
+                          ? "bg-[#1B242E] ring-1 ring-[#38BDF8]/45"
+                          : "bg-[#E6F1F8] ring-1 ring-[#2B8CEE]/35"
                       : darkMode
                         ? "bg-zinc-900/60 hover:bg-zinc-800/80"
                         : "bg-white/90 hover:bg-white shadow-xs"
                       }`}
                   >
                     <div className="flex items-center gap-3 min-w-0">
-                      {game.id === "blocks" ? (
+                      {game.id === "memory" ? (
+                        <MemorySyncLogo size={38} isDarkMode={darkMode} />
+                      ) : game.id === "blocks" ? (
                         <BlockSyncLogo size={38} isDarkMode={darkMode} />
                       ) : (
                         <img
@@ -759,7 +928,19 @@ export const CreateChallengeModal: React.FC<CreateChallengeModalProps> = ({
                           <span className={darkMode ? "text-stone-100" : "text-stone-900"}>
                             {game.primaryWord}
                           </span>
-                          <span className={`ml-1 ${syncAccentClass}`}>{game.brandWord}</span>
+                          <span
+                            className={`ml-1 ${
+                              game.id === "memory"
+                                ? darkMode
+                                  ? "text-[#A78BFA]"
+                                  : "text-[#7C3AED]"
+                                : darkMode
+                                  ? "text-[#38BDF8]"
+                                  : "text-[#2B8CEE]"
+                            }`}
+                          >
+                            {game.brandWord}
+                          </span>
                         </span>
                         <span className="mt-1 text-[11px] font-sans opacity-65 truncate">
                           {t(game.subtitle as any)}
@@ -769,7 +950,14 @@ export const CreateChallengeModal: React.FC<CreateChallengeModalProps> = ({
 
                     {isSelected && (
                       <span
-                        className={`shrink-0 w-7 h-7 rounded-full flex items-center justify-center ${darkMode ? "bg-[#38BDF8]/20 text-[#38BDF8]" : "bg-[#2B8CEE]/15 text-[#2B8CEE]"
+                        className={`shrink-0 w-7 h-7 rounded-full flex items-center justify-center ${
+                          game.id === "memory"
+                            ? darkMode
+                              ? "bg-[#A78BFA]/20 text-[#A78BFA]"
+                              : "bg-[#7C3AED]/15 text-[#7C3AED]"
+                            : darkMode
+                              ? "bg-[#38BDF8]/20 text-[#38BDF8]"
+                              : "bg-[#2B8CEE]/15 text-[#2B8CEE]"
                           }`}
                       >
                         <Check className="w-4 h-4 stroke-[2.8]" />
@@ -817,7 +1005,11 @@ export const CreateChallengeModal: React.FC<CreateChallengeModalProps> = ({
             <div className="min-w-0 text-center flex flex-col items-center justify-center">
               <span className="text-[9.5px] font-sans font-black uppercase tracking-[0.18em] leading-none">
                 <span className={darkMode ? "text-stone-200" : "text-stone-800"}>
-                  {effectiveSelectedGame === "blocks" ? "BLOCK" : "SUDOKU"}
+                  {effectiveSelectedGame === "memory"
+                    ? "MEMORY"
+                    : effectiveSelectedGame === "blocks"
+                      ? "BLOCK"
+                      : "SUDOKU"}
                 </span>
                 <span className={`ml-1 ${syncAccentClass}`}>SYNC</span>
               </span>
@@ -984,6 +1176,247 @@ export const CreateChallengeModal: React.FC<CreateChallengeModalProps> = ({
                   </div>
                 </>
               )
+            ) : effectiveSelectedGame === "memory" ? (
+              <>
+                {/* Memory Mode */}
+                <div className={`p-3.5 rounded-2xl flex flex-col gap-2 ${surfaceCardClass}`}>
+                  <span className="text-[10.5px] font-mono font-black uppercase tracking-wider opacity-65">
+                    {t("blocks_game_mode")}
+                  </span>
+                  <div data-kbd-row="rules-memory-mode" className="grid grid-cols-3 gap-2">
+                    {[
+                      { id: "classic" as const, label: t("memory_mode_classic") },
+                      { id: "smart" as const, label: t("memory_mode_smart") },
+                      { id: "flash" as const, label: t("memory_mode_flash") },
+                    ].map((opt) => {
+                      const active = effectiveMemoryMode === opt.id;
+                      return (
+                        <button
+                          key={opt.id}
+                          type="button"
+                          disabled={isLobbyLocked}
+                          onClick={() => {
+                            playClickSound();
+                            handleSetMemoryMode(opt.id);
+                          }}
+                          className={`py-2 px-2 rounded-xl text-[11px] font-sans font-black tracking-tight border-none transition-all active:scale-95 ${
+                            isLobbyLocked ? "opacity-50 cursor-not-allowed" : "cursor-pointer"
+                          } ${
+                            active
+                              ? darkMode
+                                ? "bg-[#A78BFA]/25 text-[#DDD6FE] ring-1 ring-[#A78BFA]/45"
+                                : "bg-[#DDD6FE] text-[#4C1D95]"
+                              : darkMode
+                                ? "bg-[#181523] hover:bg-[#31294B] text-slate-300"
+                                : "bg-white/85 hover:bg-white text-[#4C1D95]/80"
+                          }`}
+                        >
+                          {opt.label}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                {/* Size */}
+                <div className={`p-3.5 rounded-2xl flex flex-col gap-2 ${surfaceCardClass}`}>
+                  <span className="text-[10.5px] font-mono font-black uppercase tracking-wider opacity-65">
+                    {effectiveMemoryMode === "flash" ? t("memory_tile_count") : t("memory_board_size")}
+                  </span>
+                  <div data-kbd-row="rules-memory-size" className="grid grid-cols-3 gap-2">
+                    {effectiveMemoryMode === "flash"
+                      ? ([6, 8, 10] as const).map((cnt) => {
+                          const active = effectiveMemoryTileCount === cnt;
+                          return (
+                            <button
+                              key={cnt}
+                              type="button"
+                              disabled={isLobbyLocked}
+                              onClick={() => {
+                                playClickSound();
+                                handleSetMemoryTileCount(cnt);
+                              }}
+                              className={`py-2 px-2 rounded-xl text-[11px] font-mono font-black border-none transition-all active:scale-95 ${
+                                isLobbyLocked ? "opacity-50 cursor-not-allowed" : "cursor-pointer"
+                              } ${
+                                active
+                                  ? darkMode
+                                    ? "bg-[#A78BFA]/25 text-[#DDD6FE] ring-1 ring-[#A78BFA]/45"
+                                    : "bg-[#DDD6FE] text-[#4C1D95]"
+                                  : darkMode
+                                    ? "bg-[#181523] hover:bg-[#31294B] text-slate-300"
+                                    : "bg-white/85 hover:bg-white text-[#4C1D95]/80"
+                              }`}
+                            >
+                              {t("memory_tiles_suffix", { count: cnt })}
+                            </button>
+                          );
+                        })
+                      : (["4x4", "4x5", "6x6"] as const).map((sz) => {
+                          const active = effectiveMemoryGridSize === sz;
+                          return (
+                            <button
+                              key={sz}
+                              type="button"
+                              disabled={isLobbyLocked}
+                              onClick={() => {
+                                playClickSound();
+                                handleSetMemoryGridSize(sz);
+                              }}
+                              className={`py-2 px-2 rounded-xl text-[11px] font-mono font-black border-none transition-all active:scale-95 ${
+                                isLobbyLocked ? "opacity-50 cursor-not-allowed" : "cursor-pointer"
+                              } ${
+                                active
+                                  ? darkMode
+                                    ? "bg-[#A78BFA]/25 text-[#DDD6FE] ring-1 ring-[#A78BFA]/45"
+                                    : "bg-[#DDD6FE] text-[#4C1D95]"
+                                  : darkMode
+                                    ? "bg-[#181523] hover:bg-[#31294B] text-slate-300"
+                                    : "bg-white/85 hover:bg-white text-[#4C1D95]/80"
+                              }`}
+                            >
+                              {sz.replace("x", " × ")}
+                            </button>
+                          );
+                        })}
+                  </div>
+                </div>
+
+                {/* Card Pack */}
+                <div className={`p-3.5 rounded-2xl flex flex-col gap-2 ${surfaceCardClass}`}>
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-[10.5px] font-mono font-black uppercase tracking-wider opacity-65">
+                      {t("memory_card_pack")}
+                    </span>
+                    <button
+                      type="button"
+                      disabled={isLobbyLocked}
+                      onClick={() => {
+                        playClickSound();
+                        handleSetMemoryCategories([...ALL_MEMORY_CATEGORY_IDS]);
+                      }}
+                      className={`px-2.5 py-0.5 rounded-full text-[10px] font-bold border-none cursor-pointer transition-all ${
+                        effectiveMemoryCategories.length >= ALL_MEMORY_CATEGORY_IDS.length
+                          ? darkMode
+                            ? "bg-[#A78BFA] text-[#13111C]"
+                            : "bg-[#7C3AED] text-white"
+                          : darkMode
+                            ? "bg-[#181523] text-slate-300"
+                            : "bg-white/85 text-[#5B21B6]"
+                      }`}
+                    >
+                      {t("memory_all_mix")}
+                    </button>
+                  </div>
+                  <div data-kbd-row="rules-memory-pack" className="flex flex-wrap gap-1.5">
+                    {MEMORY_CATEGORIES.map((cat) => {
+                      const active = effectiveMemoryCategories.includes(cat.id);
+                      return (
+                        <button
+                          key={cat.id}
+                          type="button"
+                          disabled={isLobbyLocked}
+                          onClick={() => {
+                            playClickSound();
+                            handleToggleMemoryCategory(cat.id);
+                          }}
+                          className={`px-2.5 py-1.5 rounded-xl text-[11px] font-bold border-none transition-all active:scale-95 ${
+                            isLobbyLocked ? "opacity-50 cursor-not-allowed" : "cursor-pointer"
+                          } ${
+                            active
+                              ? darkMode
+                                ? "bg-[#A78BFA]/25 text-[#DDD6FE] ring-1 ring-[#A78BFA]/45"
+                                : "bg-[#DDD6FE] text-[#4C1D95]"
+                              : darkMode
+                                ? "bg-[#181523] text-slate-400"
+                                : "bg-white/75 text-[#6B5B8A]"
+                          }`}
+                        >
+                          {getLocalizedCategoryLabel(cat.id, t, cat.label)}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                {/* Anti-Cheat Wave Peek Toggle (OFF by default) */}
+                <div
+                  data-kbd-row="rules-memory-peek"
+                  className={`p-3.5 rounded-2xl flex items-center justify-between gap-3 ${surfaceCardClass}`}
+                >
+                  <div className="min-w-0 flex flex-col">
+                    <span className="text-xs font-sans font-extrabold leading-tight">
+                      {t("memory_wave_peek")}
+                    </span>
+                    <span className="text-[11px] opacity-65">
+                      {t("memory_wave_peek_fair_desc")}
+                    </span>
+                  </div>
+                  <button
+                    type="button"
+                    disabled={isLobbyLocked}
+                    role="switch"
+                    aria-checked={effectiveMemoryWavePeek}
+                    onClick={() => {
+                      playClickSound();
+                      handleSetMemoryWavePeek(!effectiveMemoryWavePeek);
+                    }}
+                    className={`shrink-0 px-3.5 py-1.5 rounded-xl text-[11px] font-mono font-black uppercase tracking-wider border-none transition-all active:scale-95 ${
+                      isLobbyLocked ? "opacity-50 cursor-not-allowed" : "cursor-pointer"
+                    } ${
+                      effectiveMemoryWavePeek
+                        ? darkMode
+                          ? "bg-[#A78BFA]/25 text-[#DDD6FE]"
+                          : "bg-[#DDD6FE] text-[#4C1D95]"
+                        : darkMode
+                          ? "bg-[#181523] text-slate-400"
+                          : "bg-white text-slate-600"
+                    }`}
+                  >
+                    {effectiveMemoryWavePeek ? t("blocks_on") : t("blocks_off")}
+                  </button>
+                </div>
+
+                {/* Time Rush Toggle (Classic Only) */}
+                {effectiveMemoryMode === "classic" && (
+                  <div
+                    data-kbd-row="rules-memory-rush"
+                    className={`p-3.5 rounded-2xl flex items-center justify-between gap-3 ${surfaceCardClass}`}
+                  >
+                    <div className="min-w-0 flex flex-col">
+                      <span className="text-xs font-sans font-extrabold leading-tight">
+                        {t("memory_time_rush")} (+2s)
+                      </span>
+                      <span className="text-[11px] opacity-65">
+                        {t("memory_time_rush_desc")}
+                      </span>
+                    </div>
+                    <button
+                      type="button"
+                      disabled={isLobbyLocked}
+                      role="switch"
+                      aria-checked={effectiveMemoryTimeRush}
+                      onClick={() => {
+                        playClickSound();
+                        handleSetMemoryTimeRush(!effectiveMemoryTimeRush);
+                      }}
+                      className={`shrink-0 px-3.5 py-1.5 rounded-xl text-[11px] font-mono font-black uppercase tracking-wider border-none transition-all active:scale-95 ${
+                        isLobbyLocked ? "opacity-50 cursor-not-allowed" : "cursor-pointer"
+                      } ${
+                        effectiveMemoryTimeRush
+                          ? darkMode
+                            ? "bg-amber-500/20 text-amber-200"
+                            : "bg-amber-100 text-amber-900"
+                          : darkMode
+                            ? "bg-[#181523] text-slate-400"
+                            : "bg-white text-slate-600"
+                      }`}
+                    >
+                      {effectiveMemoryTimeRush ? t("blocks_on") : t("blocks_off")}
+                    </button>
+                  </div>
+                )}
+              </>
             ) : (
               <>
                 {/* Block Sync Mode */}
@@ -1139,16 +1572,21 @@ export const CreateChallengeModal: React.FC<CreateChallengeModalProps> = ({
                 playClickSound();
                 returnToMainFromSubView("rules");
               }}
-              className={`w-full py-3 rounded-2xl border-none font-sans font-black text-xs uppercase tracking-wider cursor-pointer transition-all active:scale-[0.98] ${isBlocksTheme
-                ? darkMode
-                  ? "bg-[#0EA5E9] hover:bg-[#38BDF8] text-[#082032]"
-                  : "bg-[#2B8CEE] hover:bg-[#1D7AD9] text-white"
-                : darkMode
-                  ? "bg-[#022c22] hover:bg-[#064e3b] text-[#d1fae5]"
-                  : "bg-[#D1FAE5] hover:bg-[#A7F3D0] text-[#065F46]"
+              className={`w-full py-3 rounded-2xl border-none font-sans font-black text-xs uppercase tracking-wider cursor-pointer transition-all active:scale-[0.98] ${
+                isMemoryTheme
+                  ? darkMode
+                    ? "bg-[#A78BFA] hover:bg-[#C4B5FD] text-[#13111C]"
+                    : "bg-[#7C3AED] hover:bg-[#6D28D9] text-white"
+                  : isBlocksTheme
+                    ? darkMode
+                      ? "bg-[#0EA5E9] hover:bg-[#38BDF8] text-[#082032]"
+                      : "bg-[#2B8CEE] hover:bg-[#1D7AD9] text-white"
+                    : darkMode
+                      ? "bg-[#022c22] hover:bg-[#064e3b] text-[#d1fae5]"
+                      : "bg-[#D1FAE5] hover:bg-[#A7F3D0] text-[#065F46]"
                 }`}
             >
-              {isBlocksTheme ? t("blocks_got_it") : "Done"}
+              {isMemoryTheme ? t("memory_done") : isBlocksTheme ? t("blocks_got_it") : "Done"}
             </button>
           </div>
         </div>
@@ -1183,11 +1621,16 @@ export const CreateChallengeModal: React.FC<CreateChallengeModalProps> = ({
                     }}
                     title={t("copyRoomCode")}
                     aria-label={t("copyRoomCode")}
-                    className={`p-1 rounded-lg border-none cursor-pointer transition-colors ${isBlocksTheme
-                      ? darkMode
-                        ? "text-slate-400 hover:text-slate-100 hover:bg-[#1B242E]"
-                        : "text-[#49637A] hover:text-[#2C3E50] hover:bg-[#E6F1F8]"
-                      : "text-stone-400 hover:text-stone-600 dark:text-stone-500 dark:hover:text-stone-300 hover:bg-stone-150 dark:hover:bg-zinc-800"
+                    className={`p-1 rounded-lg border-none cursor-pointer transition-colors ${
+                      isMemoryTheme
+                        ? darkMode
+                          ? "text-[#C4B5FD] hover:text-white hover:bg-[#252038]"
+                          : "text-[#6B5B8A] hover:text-[#241B35] hover:bg-[#EFEAFF]"
+                        : isBlocksTheme
+                          ? darkMode
+                            ? "text-slate-400 hover:text-slate-100 hover:bg-[#1B242E]"
+                            : "text-[#49637A] hover:text-[#2C3E50] hover:bg-[#E6F1F8]"
+                          : "text-stone-400 hover:text-stone-600 dark:text-stone-500 dark:hover:text-stone-300 hover:bg-stone-150 dark:hover:bg-zinc-800"
                       }`}
                   >
                     <Copy className="w-3.5 h-3.5" />
@@ -1355,17 +1798,23 @@ export const CreateChallengeModal: React.FC<CreateChallengeModalProps> = ({
                 className={`w-full px-3.5 py-2.5 rounded-2xl border-none flex items-center justify-between gap-2.5 transition-all duration-150 ${isDailyChallenge || isLobbyLocked
                   ? "cursor-default opacity-90"
                   : "cursor-pointer active:scale-[0.985]"
-                  } ${isBlocksTheme
+                  } ${isMemoryTheme
                     ? darkMode
-                      ? "bg-[#1B242E] hover:bg-[#222D39] text-slate-100 shadow-[0_6px_18px_rgba(0,0,0,0.34)]"
-                      : "bg-[#E6F1F8] hover:bg-[#DCEAF5] text-[#2C3E50] shadow-[0_6px_18px_rgba(44,62,80,0.06)]"
-                    : darkMode
-                      ? "bg-zinc-900/90 hover:bg-zinc-800/90 text-stone-100 shadow-[0_6px_18px_rgba(0,0,0,0.35)]"
-                      : "bg-white hover:bg-stone-50 text-stone-850 shadow-[0_4px_16px_rgba(15,23,42,0.05)]"
+                      ? "bg-[#252038] hover:bg-[#2F2847] text-slate-100 shadow-[0_6px_18px_rgba(0,0,0,0.34)]"
+                      : "bg-[#EFEAFF] hover:bg-[#E4DCFF] text-[#241B35] shadow-[0_6px_18px_rgba(124,58,237,0.08)]"
+                    : isBlocksTheme
+                      ? darkMode
+                        ? "bg-[#1B242E] hover:bg-[#222D39] text-slate-100 shadow-[0_6px_18px_rgba(0,0,0,0.34)]"
+                        : "bg-[#E6F1F8] hover:bg-[#DCEAF5] text-[#2C3E50] shadow-[0_6px_18px_rgba(44,62,80,0.06)]"
+                      : darkMode
+                        ? "bg-zinc-900/90 hover:bg-zinc-800/90 text-stone-100 shadow-[0_6px_18px_rgba(0,0,0,0.35)]"
+                        : "bg-white hover:bg-stone-50 text-stone-850 shadow-[0_4px_16px_rgba(15,23,42,0.05)]"
                   }`}
               >
                 <div className="flex items-center gap-2.5 min-w-0">
-                  {isBlocksTheme ? (
+                  {isMemoryTheme ? (
+                    <MemorySyncLogo size={26} isDarkMode={darkMode} />
+                  ) : isBlocksTheme ? (
                     <BlockSyncLogo size={26} isDarkMode={darkMode} />
                   ) : (
                     <img
@@ -1376,7 +1825,7 @@ export const CreateChallengeModal: React.FC<CreateChallengeModalProps> = ({
                   )}
                   <span className="text-xs sm:text-sm font-sans font-black tracking-tight uppercase leading-none truncate">
                     <span className={darkMode ? "text-stone-100" : "text-stone-900"}>
-                      {isBlocksTheme ? "BLOCK" : "SUDOKU"}
+                      {isMemoryTheme ? "MEMORY" : isBlocksTheme ? "BLOCK" : "SUDOKU"}
                     </span>
                     <span className={`ml-1 ${syncAccentClass}`}>SYNC</span>
                   </span>
@@ -1491,7 +1940,7 @@ export const CreateChallengeModal: React.FC<CreateChallengeModalProps> = ({
                         </div>
                       )}
                     </>
-                  ) : (
+                  ) : effectiveSelectedGame === "blocks" ? (
                     <>
                       <button
                         ref={modeDropdownTriggerRef}
@@ -1551,6 +2000,74 @@ export const CreateChallengeModal: React.FC<CreateChallengeModalProps> = ({
                         </div>
                       )}
                     </>
+                  ) : (
+                    <>
+                      <button
+                        ref={modeDropdownTriggerRef}
+                        type="button"
+                        aria-haspopup="listbox"
+                        aria-expanded={openDropdown === "memoryMode"}
+                        onClick={() => {
+                          playClickSound();
+                          setOpenDropdown(openDropdown === "memoryMode" ? null : "memoryMode");
+                        }}
+                        className={`w-full h-[40px] flex items-center justify-center gap-1 px-2.5 text-xs font-sans font-extrabold tracking-tight rounded-2xl border-none outline-none cursor-pointer transition-all duration-150 active:scale-95 ${memoryModeBtnClass}`}
+                      >
+                        <span className="truncate">
+                          {effectiveMemoryMode === "smart"
+                            ? t("memory_mode_smart")
+                            : effectiveMemoryMode === "flash"
+                              ? t("memory_mode_flash")
+                              : t("memory_mode_classic")}{" "}
+                          ▾
+                        </span>
+                      </button>
+
+                      {openDropdown === "memoryMode" && (
+                        <div
+                          ref={activeDropdownRef}
+                          role="listbox"
+                          aria-label={t("blocks_game_mode")}
+                          className={`absolute top-full left-0 mt-1.5 w-full min-w-[160px] rounded-2xl p-1.5 flex flex-col gap-1 z-[10020] shadow-xl ${
+                            darkMode
+                              ? "bg-[#252038] border-0"
+                              : "bg-white border-0"
+                          }`}
+                        >
+                          {[
+                            { id: "classic" as const, label: t("memory_mode_classic") },
+                            { id: "smart" as const, label: t("memory_mode_smart_pair") },
+                            { id: "flash" as const, label: t("memory_mode_flash") },
+                          ].map((opt) => (
+                            <button
+                              key={opt.id}
+                              type="button"
+                              role="option"
+                              aria-selected={effectiveMemoryMode === opt.id}
+                              onClick={() => {
+                                playClickSound();
+                                handleSetMemoryMode(opt.id);
+                                setOpenDropdown(null);
+                                requestAnimationFrame(() =>
+                                  modeDropdownTriggerRef.current?.focus({ preventScroll: true })
+                                );
+                              }}
+                              className={`w-full py-2 px-2.5 rounded-xl text-[11px] font-sans font-bold text-left border-none cursor-pointer transition-all ${
+                                effectiveMemoryMode === opt.id
+                                  ? darkMode
+                                    ? "bg-[#A78BFA]/25 text-[#DDD6FE]"
+                                    : "bg-[#EFEAFF] text-[#5B21B6]"
+                                  : darkMode
+                                    ? "text-slate-200 hover:bg-[#31294B]"
+                                    : "text-[#241B35] hover:bg-[#F7F5FC]"
+                              }`}
+                            >
+                              {opt.label}
+                            </button>
+                          ))}
+                        </div>
+                      )}
+                    </>
                   )}
                 </div>
 
@@ -1563,13 +2080,18 @@ export const CreateChallengeModal: React.FC<CreateChallengeModalProps> = ({
                     setOpenDropdown(null);
                     setActiveSubView("rules");
                   }}
-                  className={`w-full h-[40px] flex items-center justify-between gap-1.5 px-3 text-xs font-sans font-extrabold tracking-tight rounded-2xl border-none outline-none cursor-pointer transition-all duration-150 active:scale-95 ${isBlocksTheme
-                    ? darkMode
-                      ? "bg-[#1B242E] hover:bg-[#24303D] text-slate-200 shadow-[0_6px_16px_rgba(0,0,0,0.34)]"
-                      : "bg-[#E6F1F8] hover:bg-[#D5E6F3] text-[#49637A] shadow-[0_6px_16px_rgba(44,62,80,0.06)]"
-                    : darkMode
-                      ? "bg-zinc-900/90 hover:bg-zinc-800 text-stone-200 shadow-[0_6px_16px_rgba(0,0,0,0.35)]"
-                      : "bg-white hover:bg-stone-50 text-stone-700 shadow-[0_4px_14px_rgba(15,23,42,0.05)]"
+                  className={`w-full h-[40px] flex items-center justify-between gap-1.5 px-3 text-xs font-sans font-extrabold tracking-tight rounded-2xl border-none outline-none cursor-pointer transition-all duration-150 active:scale-95 ${
+                    isMemoryTheme
+                      ? darkMode
+                        ? "bg-[#252038] hover:bg-[#31294B] text-[#DDD6FE] shadow-[0_6px_16px_rgba(0,0,0,0.34)]"
+                        : "bg-[#EFEAFF] hover:bg-[#E4DCFF] text-[#5B21B6] shadow-[0_6px_16px_rgba(124,58,237,0.08)]"
+                      : isBlocksTheme
+                        ? darkMode
+                          ? "bg-[#1B242E] hover:bg-[#24303D] text-slate-200 shadow-[0_6px_16px_rgba(0,0,0,0.34)]"
+                          : "bg-[#E6F1F8] hover:bg-[#D5E6F3] text-[#49637A] shadow-[0_6px_16px_rgba(44,62,80,0.06)]"
+                        : darkMode
+                          ? "bg-zinc-900/90 hover:bg-zinc-800 text-stone-200 shadow-[0_6px_16px_rgba(0,0,0,0.35)]"
+                          : "bg-white hover:bg-stone-50 text-stone-700 shadow-[0_4px_14px_rgba(15,23,42,0.05)]"
                     }`}
                 >
                   <span className="inline-flex items-center gap-1.5 min-w-0">
@@ -1614,13 +2136,18 @@ export const CreateChallengeModal: React.FC<CreateChallengeModalProps> = ({
                 const rCount = sanitizedPlayers.length;
                 return (
                   <div
-                    className={`flex w-full rounded-2xl p-1 ${isBlocksTheme
-                      ? darkMode
-                        ? "bg-[#1B242E]"
-                        : "bg-[#E6F1F8]/90"
-                      : darkMode
-                        ? "bg-zinc-900/60"
-                        : "bg-stone-200/50"
+                    className={`flex w-full rounded-2xl p-1 ${
+                      isMemoryTheme
+                        ? darkMode
+                          ? "bg-[#13111C]"
+                          : "bg-[#EFEAFF]/90"
+                        : isBlocksTheme
+                          ? darkMode
+                            ? "bg-[#1B242E]"
+                            : "bg-[#E6F1F8]/90"
+                          : darkMode
+                            ? "bg-zinc-900/60"
+                            : "bg-stone-200/50"
                       }`}
                   >
                     <button
@@ -1707,13 +2234,18 @@ export const CreateChallengeModal: React.FC<CreateChallengeModalProps> = ({
                     const cardContent = (
                       <div
                         data-kbd-row={`roster-${index}`}
-                        className={`flex items-center justify-between p-2.5 px-3 rounded-2xl transition-all duration-200 shrink-0 w-full ${isBlocksTheme
-                          ? darkMode
-                            ? "bg-[#1B242E] text-slate-100"
-                            : "bg-white/90 text-[#2C3E50] shadow-xs"
-                          : darkMode
-                            ? "bg-zinc-900/60 border border-zinc-800/60 text-stone-200"
-                            : "bg-white border border-stone-200/60 text-stone-850 shadow-xs"
+                        className={`flex items-center justify-between p-2.5 px-3 rounded-2xl transition-all duration-200 shrink-0 w-full ${
+                          isMemoryTheme
+                            ? darkMode
+                              ? "bg-[#252038] text-slate-100"
+                              : "bg-white/95 text-[#241B35] shadow-xs"
+                            : isBlocksTheme
+                              ? darkMode
+                                ? "bg-[#1B242E] text-slate-100"
+                                : "bg-white/90 text-[#2C3E50] shadow-xs"
+                              : darkMode
+                                ? "bg-zinc-900/60 border border-zinc-800/60 text-stone-200"
+                                : "bg-white border border-stone-200/60 text-stone-850 shadow-xs"
                           }`}
                       >
                         {/* Left: Status Dot, Add Friend, Username */}
@@ -1968,7 +2500,28 @@ export const CreateChallengeModal: React.FC<CreateChallengeModalProps> = ({
                 </button>
               )}
 
-              {effectiveSelectedGame === "blocks" ? (
+              {effectiveSelectedGame === "memory" ? (
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (!isOnline) return;
+                    playClickSound();
+                    onStartGame();
+                  }}
+                  disabled={!isOnline}
+                  className={`flex-1 py-3.5 sm:py-4 px-4 text-xs sm:text-sm font-sans font-black uppercase tracking-wider rounded-2xl border-none transition-all duration-150 text-center shadow-md flex items-center justify-center gap-2 ${
+                    !isOnline
+                      ? "opacity-50 cursor-not-allowed bg-slate-300 dark:bg-[#252038] text-slate-500 dark:text-slate-400"
+                      : darkMode
+                        ? "cursor-pointer hover:scale-[1.01] active:scale-98 bg-[#A78BFA] hover:bg-[#C4B5FD] text-[#13111C] shadow-[0_8px_20px_rgba(167,139,250,0.28)]"
+                        : "cursor-pointer hover:scale-[1.01] active:scale-98 bg-[#7C3AED] hover:bg-[#6D28D9] text-white shadow-[0_8px_20px_rgba(124,58,237,0.24)]"
+                    }`}
+                >
+                  <span className="truncate">
+                    {isOnline ? t("startGameAction") : t("offline")}
+                  </span>
+                </button>
+              ) : effectiveSelectedGame === "blocks" ? (
                 <button
                   type="button"
                   onClick={() => {

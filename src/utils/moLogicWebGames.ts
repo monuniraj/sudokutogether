@@ -28,4 +28,12 @@ export const MO_LOGIC_WEB_GAMES: readonly MoLogicWebGameEntry[] = [
       "Calm 9×9 block placement with 3×3 box clears, Classic & Time Rush modes, and shared multiplayer rooms.",
     badge: "9×9 Block Puzzle",
   },
+  {
+    id: "memory",
+    name: "Memory Sync",
+    path: "/memory",
+    shortTagline:
+      "Silk-Matte Porcelain card matching across Classic, Smart Pair, and Flash Match with Daily Top 20 & Multiplayer.",
+    badge: "Card Matching",
+  },
 ] as const;

@@ -13,10 +13,13 @@ export interface IncomingInviteModalProps {
     maxMistakes?: number;
     password?: string;
     pinHash?: string;
-    gameType?: "sudoku" | "blocks";
+    gameType?: "sudoku" | "blocks" | "memory";
     blocksMode?: "classic" | "rush";
     blocksUndoAllowed?: boolean;
     blocksTimeLimitSec?: number;
+    memoryMode?: "classic" | "smart" | "flash";
+    memoryGridSize?: string | number;
+    memoryWavePeek?: boolean;
     [key: string]: any;
   } | null;
   enteredInvitePassword: string;
@@ -47,6 +50,7 @@ export const IncomingInviteModal: React.FC<IncomingInviteModalProps> = ({
   const { t } = useTranslation();
 
   const isBlocksInvite = incomingChallengeDetails?.gameType === "blocks";
+  const isMemoryInvite = incomingChallengeDetails?.gameType === "memory";
   const blocksMode = incomingChallengeDetails?.blocksMode === "rush" ? "rush" : "classic";
   const blocksModeLabel =
     blocksMode === "rush" ? t("blocks_mode_rush") : t("blocks_mode_classic");
@@ -58,9 +62,10 @@ export const IncomingInviteModal: React.FC<IncomingInviteModalProps> = ({
     incomingChallengeDetails?.blocksUndoAllowed !== undefined
       ? Boolean(incomingChallengeDetails.blocksUndoAllowed)
       : true;
-  const shouldShowPasswordField = isBlocksInvite
-    ? Boolean(incomingChallengeDetails?.password || incomingChallengeDetails?.pinHash)
-    : Boolean(incomingChallengeDetails?.password);
+  const shouldShowPasswordField =
+    isBlocksInvite || isMemoryInvite
+      ? Boolean(incomingChallengeDetails?.password || incomingChallengeDetails?.pinHash)
+      : Boolean(incomingChallengeDetails?.password);
 
   const normalizedDiff = (incomingChallengeDetails?.difficulty || "MEDIUM").toUpperCase();
   const diffKey = (normalizedDiff === "EASY" ? "easy" : normalizedDiff === "HARD" ? "hard" : normalizedDiff === "EXPERT" ? "expert" : "medium") as any;
@@ -74,7 +79,11 @@ export const IncomingInviteModal: React.FC<IncomingInviteModalProps> = ({
     ? (darkMode ? "bg-[#4c0519] text-[#fecdd3]" : "bg-[#FFE4E6] text-[#9D174D]")
     : (darkMode ? "bg-[#451a03] text-[#fef08a]" : "bg-[#FFF99D] text-[#854D0E]");
 
-  const acceptBtnStyle = isBlocksInvite
+  const acceptBtnStyle = isMemoryInvite
+    ? (darkMode
+        ? "bg-[#A78BFA] text-[#13111C] hover:bg-[#B8A2FF] focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-white/80"
+        : "bg-[#7C3AED] text-white hover:bg-[#6D28D9] focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-slate-900/35")
+    : isBlocksInvite
     ? (darkMode
         ? "bg-[#0EA5E9] text-slate-950 hover:bg-[#38BDF8] focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-white/80"
         : "bg-[#2B8CEE] text-white hover:bg-[#1E7AD8] focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-slate-900/35")
@@ -95,7 +104,9 @@ export const IncomingInviteModal: React.FC<IncomingInviteModalProps> = ({
           exit={{ opacity: 0 }}
           transition={{ duration: 0.2 }}
           className={`fixed inset-0 z-[10000] flex items-center justify-center backdrop-blur-sm p-4 ${
-            isBlocksInvite
+            isMemoryInvite
+              ? (darkMode ? "bg-[#0B0912]/80" : "bg-[#EFEAFF]/80")
+              : isBlocksInvite
               ? (darkMode ? "bg-[#0B0F14]/80" : "bg-[#E8F1F8]/80")
               : "bg-[#FDFBF7]/80 dark:bg-[#1A1A1A]/80"
           }`}
@@ -111,7 +122,11 @@ export const IncomingInviteModal: React.FC<IncomingInviteModalProps> = ({
             exit={{ opacity: 0, scale: 0.95, y: 10 }}
             transition={{ type: "spring", damping: 28, stiffness: 220 }}
             className={`modal card relative w-full max-w-sm rounded-[32px] p-8 flex flex-col gap-6 shadow-[0_12px_40px_rgba(0,0,0,0.08)] select-none z-[10001] text-center transition-colors duration-300 ${
-              isBlocksInvite
+              isMemoryInvite
+                ? (darkMode
+                    ? "bg-[#1C1829] text-slate-100 border border-white/10"
+                    : "bg-[#FDFCFE] text-[#241B35] border border-[#E5DCFE]")
+                : isBlocksInvite
                 ? (darkMode
                     ? "bg-[#141A21] text-slate-100 border border-white/10"
                     : "bg-[#F4F8FB] text-slate-900 border border-[#D4E4F0]")
@@ -119,7 +134,19 @@ export const IncomingInviteModal: React.FC<IncomingInviteModalProps> = ({
             }`}
           >
             <div className="flex flex-col items-center gap-1 min-w-0 max-w-full">
-              {isBlocksInvite ? (
+              {isMemoryInvite ? (
+                <div className="flex flex-col items-center gap-2 mb-0.5">
+                  <span className={`text-[11px] font-sans font-extrabold uppercase tracking-[0.2em] ${darkMode ? "text-slate-300" : "text-[#4C3D6B]"}`}>
+                    MEMORY <span className={darkMode ? "text-[#A78BFA]" : "text-[#7C3AED]"}>SYNC</span>
+                  </span>
+                  <span className={`px-2.5 py-0.5 rounded-full text-[10px] font-mono font-black uppercase tracking-wider ${
+                    darkMode ? "bg-[#A78BFA]/20 text-[#DDD6FE]" : "bg-[#EFEAFF] text-[#6D28D9]"
+                  }`}>
+                    {String(incomingChallengeDetails?.memoryMode || "classic").toUpperCase()} ·{" "}
+                    {String(incomingChallengeDetails?.memoryGridSize || "4x4").replace("x", "×")}
+                  </span>
+                </div>
+              ) : isBlocksInvite ? (
                 <div className="flex flex-col items-center gap-2 mb-0.5">
                   <div className="flex items-center justify-center gap-2">
                     <BlockSyncLogo size={28} isDarkMode={darkMode} />
@@ -155,7 +182,29 @@ export const IncomingInviteModal: React.FC<IncomingInviteModalProps> = ({
             </div>
 
             {/* 📊 SUMMARY */}
-            {isBlocksInvite ? (
+            {isMemoryInvite ? (
+              <div className="flex items-center justify-center gap-6 py-2">
+                <div className="flex flex-col items-center">
+                  <span className={`text-[10px] uppercase font-bold tracking-widest ${darkMode ? "text-slate-400" : "text-[#6B5B8A]"}`}>
+                    MODE
+                  </span>
+                  <span className={`px-2.5 py-0.5 rounded-full text-xs font-mono font-black uppercase tracking-wider mt-1 ${
+                    darkMode ? "bg-[#A78BFA]/20 text-[#DDD6FE]" : "bg-[#EFEAFF] text-[#6D28D9]"
+                  }`}>
+                    {String(incomingChallengeDetails?.memoryMode || "classic").toUpperCase()}
+                  </span>
+                </div>
+                <div className={`w-[1px] h-8 ${darkMode ? "bg-[#2C2446]" : "bg-[#E5DCFE]"}`} />
+                <div className="flex flex-col items-center">
+                  <span className={`text-[10px] uppercase font-bold tracking-widest ${darkMode ? "text-slate-400" : "text-[#6B5B8A]"}`}>
+                    BOARD
+                  </span>
+                  <span className={`text-lg font-mono font-semibold mt-0.5 ${darkMode ? "text-slate-100" : "text-[#241B35]"}`}>
+                    {String(incomingChallengeDetails?.memoryGridSize || "4x4").replace("x", "×")}
+                  </span>
+                </div>
+              </div>
+            ) : isBlocksInvite ? (
               <div className="flex items-center justify-center gap-6 py-2">
                 <div className="flex flex-col items-center">
                   <span className={`text-[10px] uppercase font-bold tracking-widest ${darkMode ? "text-slate-400" : "text-slate-500"}`}>

@@ -170,6 +170,7 @@ function buildStandaloneMainHtml(opts: {
   const navLinks = opts.navLinks || [
     { href: '/', label: 'Play SudokuSync' },
     { href: '/blocks', label: 'Play Block Sync' },
+    { href: '/memory', label: 'Play Memory Sync' },
     { href: '/en/easy', label: 'Easy Sudoku (51 Clues)' },
     { href: '/rules', label: 'Sudoku Rules & Strategies' },
     { href: '/guides/multiplayer-sudoku', label: 'Multiplayer Guide' },
@@ -500,6 +501,41 @@ function buildStandaloneRoutes(): StaticStandaloneRoute[] {
         ],
         navLinks: [
           { href: '/', label: 'Sudoku Sync' },
+          { href: '/memory', label: 'Memory Sync' },
+          { href: '/rules', label: 'Sudoku Rules & Strategies' },
+          { href: '/daily-challenge', label: 'Daily Challenge' },
+          { href: '/solver', label: 'Sudoku Solver' },
+        ],
+      }),
+    },
+    {
+      route: 'memory',
+      title: 'Memory Sync — Free Card Matching & Multiplayer | Mo Logic',
+      description:
+        'Play Memory Sync free online by Mo Logic. Master Classic pairs, Smart icon-word pairs, and 3-wave Flash Match challenges with Daily Global Top 20 leaderboards and evergreen multiplayer rooms.',
+      canonicalUrl: `${SEO_SITE_ORIGIN}/memory`,
+      h1: 'Memory Sync — Free Card Matching & Multiplayer',
+      noscriptMainHtml: buildStandaloneMainHtml({
+        badge: 'Mo Logic · Classic, Smart Pair & Flash Match',
+        h1: 'Memory Sync — Free Card Matching & Multiplayer',
+        lead: 'Play Memory Sync free in your browser or Android app. Match Silk-Matte Porcelain emblem cards across Classic, Smart Pair, and 3-wave Flash Match modes with Daily Challenge rankings and friend rooms.',
+        sections: [
+          {
+            heading: 'Three Focused Memory Modes',
+            paragraphs: [
+              'Choose Classic icon matching (4×4, 4×5, 6×6) with optional Time Rush (+2s), Smart icon-to-word cognitive pairing, or fast 3-wave Flash Match recall with tap and drag-snap controls.',
+            ],
+          },
+          {
+            heading: 'Daily Challenge Top 20 & Multiplayer Rooms',
+            paragraphs: [
+              'Test your recall on the shared Daily Seed for a write-once Global Top 20 rank, or create a 6-digit Mo Logic multiplayer room with anti-cheat parity and PIN protection.',
+            ],
+          },
+        ],
+        navLinks: [
+          { href: '/', label: 'Sudoku Sync' },
+          { href: '/blocks', label: 'Block Sync' },
           { href: '/rules', label: 'Sudoku Rules & Strategies' },
           { href: '/daily-challenge', label: 'Daily Challenge' },
           { href: '/solver', label: 'Sudoku Solver' },

@@ -67,6 +67,7 @@ export interface GameOverModalProps {
   updateRoomSettingsInFirestore: (settings: { isLocked: boolean; pin: string }) => void;
   copyToClipboard: (text: string) => void;
   showCopiedToast: (text: string) => void;
+  onOfflineToast?: () => void;
   multiplayerPlayers: any[];
   getInviteCooldownState: (playerId: string) => any;
   handleToggleFriend: (playerId: string, playerName: string) => void;
@@ -85,6 +86,7 @@ export interface GameOverModalProps {
   onEnsureRoomCreated?: () => Promise<string | null>;
   language?: string;
   onContinueSolving?: () => void;
+  isOnline?: boolean;
 }
 
 export const GameOverModal: React.FC<GameOverModalProps> = ({
@@ -115,6 +117,7 @@ export const GameOverModal: React.FC<GameOverModalProps> = ({
   updateRoomSettingsInFirestore,
   copyToClipboard,
   showCopiedToast,
+  onOfflineToast,
   multiplayerPlayers,
   getInviteCooldownState,
   handleToggleFriend,
@@ -132,7 +135,8 @@ export const GameOverModal: React.FC<GameOverModalProps> = ({
   roomCode,
   onEnsureRoomCreated,
   language,
-  onContinueSolving
+  onContinueSolving,
+  isOnline: isOnlineProp = true,
 }) => {
   const { t, language: hookLanguage } = useTranslation();
   const activeLang = language || hookLanguage || "en";
@@ -585,7 +589,7 @@ export const GameOverModal: React.FC<GameOverModalProps> = ({
 
   if (!isOpen || !boardState) return null;
 
-  const isOnline = typeof navigator !== "undefined" ? navigator.onLine : true;
+  const isOnline = isOnlineProp && (typeof navigator !== "undefined" ? navigator.onLine : true);
   const rawCodeSource = rematchGameId || challengeSeed || (boardState?.seed ? String(boardState.seed) : null);
   const activeRematchRoomCode = !isOnline
     ? "OFFLINE"
@@ -1483,7 +1487,17 @@ export const GameOverModal: React.FC<GameOverModalProps> = ({
               <div className="grid grid-cols-2 gap-2.5 w-full shrink-0 mt-2 mb-1">
                 {/* Left: RE-INVITE ALL / STOP */}
                 <button
-                  onClick={() => handleReinviteAll()}
+                  onClick={() => {
+                    if (!isOnline) {
+                      if (onOfflineToast) {
+                        onOfflineToast();
+                      } else {
+                        showCopiedToast(t("noInternetConnection") || "Offline");
+                      }
+                      return;
+                    }
+                    handleReinviteAll();
+                  }}
                   disabled={!isInvitingAll && sanitizedPlayers.length === 0}
                   className={`w-full py-2.5 px-2 text-xs font-mono font-black uppercase tracking-wider rounded-xl border-none transition-all duration-150 cursor-pointer text-center flex items-center justify-center gap-1.5 active:scale-95 shadow-xs leading-normal overflow-visible ${
                     isInvitingAll
@@ -1511,7 +1525,11 @@ export const GameOverModal: React.FC<GameOverModalProps> = ({
                   onClick={async () => {
                     playClickSound();
                     if (activeRematchRoomCode === "OFFLINE") {
-                      showCopiedToast(t("noInternetConnection") || "Offline");
+                      if (onOfflineToast) {
+                        onOfflineToast();
+                      } else {
+                        showCopiedToast(t("noInternetConnection") || "Offline");
+                      }
                       return;
                     }
                     await shareChallengeLink(activeRematchRoomCode, t("shareInviteMessage"));

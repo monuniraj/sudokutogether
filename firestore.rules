@@ -219,7 +219,7 @@ service cloud.firestore {
     }
 
     // =========================================================================
-    // 6. GLOBAL DAILY LEADERBOARDS (/daily_challenges)
+    // 6. GLOBAL DAILY LEADERBOARDS (/daily_challenges & /memory_daily_challenges)
     // =========================================================================
     match /daily_challenges/{dateKey}/completions/{uid} {
       // Public leaderboard: anyone can read global daily completion standings
@@ -229,6 +229,12 @@ service cloud.firestore {
       allow create: if request.auth != null && request.auth.uid == uid;
 
       // Strict write-once immutability to prevent overwriting past solve times
+      allow update, delete: if false;
+    }
+
+    match /memory_daily_challenges/{dateKey}/completions/{uid} {
+      allow read: if true;
+      allow create: if request.auth != null && request.auth.uid == uid;
       allow update, delete: if false;
     }
   }

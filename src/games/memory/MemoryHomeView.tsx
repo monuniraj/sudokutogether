@@ -28,6 +28,7 @@ import {
   getMostRecentPendingMemoryRoom,
   loadMemorySettings,
   loadMemoryVault,
+  MEMORY_STORAGE_EVENT,
   saveMemorySettings,
 } from "./memoryStorage";
 import type {
@@ -146,7 +147,7 @@ export const MemoryHomeView: React.FC<MemoryHomeViewProps> = ({
   const todayKey = useMemo(() => getTodayDateKey(), []);
   const dailySeed = useMemo(() => `memory-daily-${todayKey}`, [todayKey]);
 
-  // Reload isolated vault/settings cleanly on account switch or view re-entry
+  // Reload isolated vault/settings cleanly on account switch, cloud hydration, or scoped reset
   useEffect(() => {
     setSettings(loadMemorySettings(uid));
     setVault(loadMemoryVault(uid));
@@ -154,6 +155,18 @@ export const MemoryHomeView: React.FC<MemoryHomeViewProps> = ({
     setShowCategorySheet(false);
     setShowStatsModal(false);
     setShowDailySummaryModal(false);
+  }, [uid]);
+
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const handleStorageUpdated = () => {
+      setSettings(loadMemorySettings(uid));
+      setVault(loadMemoryVault(uid));
+    };
+    window.addEventListener(MEMORY_STORAGE_EVENT, handleStorageUpdated);
+    return () => {
+      window.removeEventListener(MEMORY_STORAGE_EVENT, handleStorageUpdated);
+    };
   }, [uid]);
 
   useEffect(() => {

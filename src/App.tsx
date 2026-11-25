@@ -33,6 +33,11 @@ import { BlockSyncWebGuide } from "./games/blocks/BlockSyncWebGuide";
 import { MO_LOGIC_WEB_GAMES } from "./utils/moLogicWebGames";
 import { getGameTheme, type MoLogicGameId } from "./utils/gameThemeRegistry";
 import { HOST_GAME_ID } from "./config/moLogicHost";
+import {
+  GameSettingsShell,
+  type GameSettingsHistoryItem,
+  type GameSettingsStatCard,
+} from "./core/ui/GameSettingsShell";
 import { MemoryHomeView, MemoryLaunchConfig } from "./games/memory/MemoryHomeView";
 import { MemoryGameScreen } from "./games/memory/MemoryGameScreen";
 import { MemoryMultiplayerModal } from "./games/memory/MemoryMultiplayerModal";
@@ -43,7 +48,23 @@ import {
   parseMemoryRoomConfigFromDoc,
   subscribeMemoryRoomPlayers,
 } from "./games/memory/memoryMultiplayer";
-import { getMostRecentPendingMemoryRoom } from "./games/memory/memoryStorage";
+import {
+  createDefaultMemorySettings,
+  createDefaultMemoryVault,
+  getLocalMemoryResetAt,
+  getMostRecentPendingMemoryRoom,
+  hasSeenMemoryTutorial,
+  loadMemorySettings,
+  loadMemoryVault,
+  markMemoryTutorialSeen,
+  MEMORY_STORAGE_EVENT,
+  mergeMemorySettings,
+  mergeMemoryVaults,
+  resetMemoryLocalData,
+  saveMemorySettings,
+  saveMemoryVault,
+  toMemoryCloudPayload,
+} from "./games/memory/memoryStorage";
 import type {
   ClassicGridSize as MemoryClassicGridSize,
   FlashTileCount as MemoryFlashTileCount,
@@ -2529,6 +2550,22 @@ export default function App() {
     return getOrCreateGuestIdentity().displayName;
   };
 
+  const resolveMemoryPlayerName = (): string => {
+    const guestIdentity = getOrCreateGuestIdentity();
+    const guestFallback =
+      userProfile?.id && userProfile.id.startsWith("GUEST_")
+        ? `Guest_${userProfile.id.slice(6)}`
+        : guestIdentity.displayName;
+    const raw = (getActiveDisplayName() || "").trim();
+    if (
+      !userProfile?.isSynced &&
+      (!raw || isGenericDisplayName(raw) || /^user\s*\d*$/i.test(raw))
+    ) {
+      return guestFallback;
+    }
+    return raw || guestFallback;
+  };
+
   const handleAcceptInvitationWithProfileCheck = (onConfirm: () => void) => {
     const isConfigured = checkIsDisplayNameConfigured();
 
@@ -2664,13 +2701,57 @@ export default function App() {
   const [wasDisconnectedMultiplayer, setWasDisconnectedMultiplayer] = useState<boolean>(false);
 
   useEffect(() => {
-    const handleOnline = () => setIsOnline(true);
+    let isDisposed = false;
+    let inFlight = false;
+    const verifyNetworkState = async () => {
+      if (typeof navigator !== "undefined" && navigator.onLine === false) {
+        if (!isDisposed) setIsOnline(false);
+        return;
+      }
+      if (inFlight || typeof fetch !== "function") {
+        if (!isDisposed) setIsOnline(true);
+        return;
+      }
+      inFlight = true;
+      const controller = typeof AbortController !== "undefined" ? new AbortController() : null;
+      const timeoutId = controller ? window.setTimeout(() => controller.abort(), 1800) : null;
+      try {
+        await fetch("https://www.gstatic.com/generate_204", {
+          method: "HEAD",
+          mode: "no-cors",
+          cache: "no-store",
+          ...(controller ? { signal: controller.signal } : {}),
+        });
+        if (!isDisposed) {
+          setIsOnline(typeof navigator === "undefined" || navigator.onLine !== false);
+        }
+      } catch {
+        if (!isDisposed) setIsOnline(false);
+      } finally {
+        if (timeoutId !== null) window.clearTimeout(timeoutId);
+        inFlight = false;
+      }
+    };
+    const handleOnline = () => {
+      void verifyNetworkState();
+    };
     const handleOffline = () => setIsOnline(false);
+    const handleVisibilityChange = () => {
+      if (typeof document === "undefined" || document.visibilityState === "visible") {
+        void verifyNetworkState();
+      }
+    };
+    void verifyNetworkState();
     window.addEventListener("online", handleOnline);
     window.addEventListener("offline", handleOffline);
+    window.addEventListener("focus", handleOnline);
+    document.addEventListener("visibilitychange", handleVisibilityChange);
     return () => {
+      isDisposed = true;
       window.removeEventListener("online", handleOnline);
       window.removeEventListener("offline", handleOffline);
+      window.removeEventListener("focus", handleOnline);
+      document.removeEventListener("visibilitychange", handleVisibilityChange);
     };
   }, []);
   const [openDropdown, setOpenDropdown] = useState<"difficulty" | "mistakes" | "hints" | "timer" | null>(null);
@@ -3715,6 +3796,48 @@ export default function App() {
   const [showResetSettingsModal, setShowResetSettingsModal] = useState<boolean>(false);
   const [showSettingsModal, setShowSettingsModal] = useState<boolean>(false);
   const [showBlockSyncSettings, setShowBlockSyncSettings] = useState<boolean>(false);
+  const [showMemorySettings, setShowMemorySettings] = useState<boolean>(false);
+  const [memoryVaultRevision, setMemoryVaultRevision] = useState<number>(0);
+
+  // Sync Memory Sync solo vault, recent runs, settings, & tutorial flag to Firestore when signed in
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const handleMemoryStorageSync = (evt: Event) => {
+      const detail = (
+        evt as CustomEvent<{
+          uid?: string | null;
+          source?: string;
+          skipCloudSync?: boolean;
+        }>
+      ).detail;
+      if (!detail || detail.source !== "local" || detail.skipCloudSync) return;
+      const currentUser = auth.currentUser;
+      if (!currentUser || currentUser.isAnonymous || !userProfileRef.current?.isSynced) {
+        return;
+      }
+      const authUid = currentUser.uid;
+      if (detail.uid !== authUid || isHydrationWriteLocked(authUid)) {
+        return;
+      }
+      const userDocRef = doc(db, "users", authUid);
+      void setDoc(
+        userDocRef,
+        {
+          memoryVault: toMemoryCloudPayload(loadMemoryVault(authUid)),
+          memorySettings: loadMemorySettings(authUid),
+          memoryTutorialSeen: hasSeenMemoryTutorial(authUid),
+          updatedAt: serverTimestamp(),
+        },
+        { merge: true }
+      ).catch((err) => {
+        console.warn("[Firestore] Failed to sync Memory Sync progress:", err);
+      });
+    };
+    window.addEventListener(MEMORY_STORAGE_EVENT, handleMemoryStorageSync);
+    return () => {
+      window.removeEventListener(MEMORY_STORAGE_EVENT, handleMemoryStorageSync);
+    };
+  }, []);
   const [showDifficultySheet, setShowDifficultySheet] = useState<boolean>(false);
   const [isHomeKeyboardNavActive, setIsHomeKeyboardNavActive] = useState<boolean>(false);
   const isHomeKeyboardNavActiveRef = useRef<boolean>(false);
@@ -3726,6 +3849,9 @@ export default function App() {
     if (currentScreen !== "blocks") {
       setShowBlockSyncSettings(false);
       setActiveBlockSyncRoom(null);
+    }
+    if (currentScreen !== "memory") {
+      setShowMemorySettings(false);
     }
   }, [currentScreen]);
   const [notifications, setNotifications] = useState<any[]>([]);
@@ -6353,6 +6479,67 @@ export default function App() {
             console.warn("[Auth] Push token sync notice:", fcmErr);
           }
 
+          // Hydrate & reconcile Memory Sync solo stats, history, settings & tutorial flag
+          try {
+            const cloudMemResetAt = Number(cloudDocData?.memoryResetAt) || 0;
+            const localMemResetAt = getLocalMemoryResetAt(uid);
+            const effectiveMemResetAt = Math.max(cloudMemResetAt, localMemResetAt);
+            const localMemVault = loadMemoryVault(uid);
+            const memVaultMerge = mergeMemoryVaults(
+              localMemVault,
+              cloudDocData?.memoryVault,
+              cloudMemResetAt,
+              localMemResetAt
+            );
+            saveMemoryVault(memVaultMerge.merged, uid, {
+              source: "cloud",
+              preserveUpdatedAt: true,
+            });
+
+            const localMemSettings = loadMemorySettings(uid);
+            const memSettingsMerge = mergeMemorySettings(
+              localMemSettings,
+              cloudDocData?.memorySettings,
+              cloudMemResetAt,
+              localMemResetAt
+            );
+            saveMemorySettings(memSettingsMerge.merged, uid, {
+              source: "cloud",
+              preserveUpdatedAt: true,
+            });
+
+            const cloudSeenTut =
+              Boolean(cloudDocData?.memoryTutorialSeen) &&
+              !(effectiveMemResetAt > (localMemVault.updatedAt || 0));
+            if (cloudSeenTut) {
+              markMemoryTutorialSeen(uid, { source: "cloud" });
+            }
+
+            const memNeedsPush =
+              memVaultMerge.needsCloudPush ||
+              memSettingsMerge.needsCloudPush ||
+              localMemResetAt > cloudMemResetAt ||
+              (hasSeenMemoryTutorial(uid) && !cloudDocData?.memoryTutorialSeen);
+            if (memNeedsPush) {
+              void setDoc(
+                userDocRef,
+                {
+                  memoryVault: toMemoryCloudPayload(memVaultMerge.merged),
+                  memorySettings: memSettingsMerge.merged,
+                  memoryTutorialSeen: hasSeenMemoryTutorial(uid),
+                  ...(localMemResetAt > cloudMemResetAt ? { memoryResetAt: localMemResetAt } : {}),
+                  updatedAt: serverTimestamp(),
+                },
+                { merge: true }
+              ).catch((err) => {
+                console.warn("[Firestore] Failed to push reconciled Memory Sync data:", err);
+              });
+            }
+            setMemoryVaultRevision((r) => r + 1);
+          } catch (memSyncErr) {
+            console.warn("[MemorySync] Cloud hydration notice:", memSyncErr);
+          }
+
           currentHydratedUidRef.current = uid;
           setDailyRefreshCounter((c) => c + 1);
         } else {
@@ -6418,6 +6605,8 @@ export default function App() {
 
           // Cloud-First SSOT: Immediately create user doc in Firestore so it is never missing
           const userDocRef = doc(db, "users", uid);
+          const initialMemVault = loadMemoryVault(uid);
+          const initialMemSettings = loadMemorySettings(uid);
           setDoc(userDocRef, {
             name: resolvedDisplayName,
             displayName: resolvedDisplayName,
@@ -6430,11 +6619,15 @@ export default function App() {
             totalWinsCount: newVault.stats.totalWinsCount,
             winStreak: newVault.stats.winStreak,
             wins: newVault.stats.totalWinsCount,
+            memoryVault: toMemoryCloudPayload(initialMemVault),
+            memorySettings: initialMemSettings,
+            memoryTutorialSeen: hasSeenMemoryTutorial(uid),
             createdAt: serverTimestamp(),
             updatedAt: serverTimestamp()
           }, { merge: true }).catch(err => {
             console.warn("[Firestore] Failed to initialize cloud user document:", err);
           });
+          setMemoryVaultRevision((r) => r + 1);
 
           const newProfile = {
             id: uid,
@@ -6629,11 +6822,15 @@ export default function App() {
         const curProfile = userProfileRef.current;
         if (!curProfile?.isSynced) {
           const genericNames = ["Anonymous", "Guest Voyager", "Anonymous Voyager", "Guest Solver", "Guest", "Player"];
+          const isGenericGuestName = (name?: string | null) => {
+            const trimmed = (name || "").trim();
+            return !trimmed || genericNames.includes(trimmed) || /^User\s*\d*$/i.test(trimmed);
+          };
           const guestVault = loadVault("guest");
           const guestIdentity = getOrCreateGuestIdentity();
-          const safeName = (curProfile?.name && !genericNames.includes(curProfile.name.trim()))
-            ? curProfile.name
-            : ((guestVault.profile.displayName && !genericNames.includes(guestVault.profile.displayName))
+          const safeName = !isGenericGuestName(curProfile?.name)
+            ? curProfile!.name
+            : (!isGenericGuestName(guestVault.profile.displayName)
               ? guestVault.profile.displayName
               : guestIdentity.displayName);
           const sanitizedProfile = {
@@ -7940,11 +8137,14 @@ export default function App() {
       } catch { }
 
       // 6. Smooth In-Memory Factory Reset (prevents killing Capacitor Android WebView)
-      const freshGuestId = "GUEST_" + Math.random().toString(36).substring(2, 9);
+      // Use a single canonical GUEST_<4digits> / Guest_<4digits> identity so all views stay aligned
+      const freshGuestIdentity = getOrCreateGuestIdentity();
       const cleanGuestProfile = {
-        ...INITIAL_GUEST_STATE.userProfile,
-        id: freshGuestId,
-        displayName: INITIAL_GUEST_STATE.userProfile.name
+        id: freshGuestIdentity.id,
+        name: freshGuestIdentity.displayName,
+        displayName: freshGuestIdentity.displayName,
+        avatarColor: "#8B5CF6",
+        isSynced: false
       };
 
       setUserProfile(cleanGuestProfile);
@@ -8716,9 +8916,16 @@ export default function App() {
     }
     if (showCreateChallengeModal) { setShowCreateChallengeModal(false); return true; }
     if (showJoinRoomModal) { setShowJoinRoomModal(false); return true; }
-    if (showMultiplayerForkModal) { setShowMultiplayerForkModal(false); return true; }
+    if (showMultiplayerForkModal) {
+      setShowMultiplayerForkModal(false);
+      if (currentScreen === "game" && !boardState?.isGameOver) {
+        setIsTimerPaused(false);
+      }
+      return true;
+    }
     if (blockSyncResumeChoiceState) { setBlockSyncResumeChoiceState(null); return true; }
     if (showDifficultySheet) { setShowDifficultySheet(false); return true; }
+    if (showMemorySettings) { setShowMemorySettings(false); return true; }
     if (showHintRewardModal) {
       setShowHintRewardModal(false);
       if (currentScreen === "game" && !boardState?.isGameOver) {
@@ -8762,6 +8969,7 @@ export default function App() {
     if (showMultiplayerForkModal) count++;
     if (blockSyncResumeChoiceState) count++;
     if (showDifficultySheet) count++;
+    if (showMemorySettings) count++;
     if (showHintRewardModal) count++;
     if (showHowToPlayModal) count++;
     return count;
@@ -8829,6 +9037,7 @@ export default function App() {
     showCreateChallengeModal,
     showJoinRoomModal,
     showMultiplayerForkModal,
+    showMemorySettings,
     showHowToPlayModal,
     showUpdateRequiredModal,
     isPostGameDailyCalendarOpen,
@@ -12451,6 +12660,7 @@ export default function App() {
         setIsTimerPaused(true);
       }
       triggerHapticTap(vibrations);
+      showToast(t("noInternetConnection") || "No internet connection", "offline");
       setShowMultiplayerForkModal(true);
       return;
     }
@@ -13618,8 +13828,9 @@ export default function App() {
     customText?: string,
     shareMeta?: { gameType?: "sudoku" | "blocks"; blocksMode?: "classic" | "rush"; timeLimitSec?: number }
   ) => {
-    if (!isOnline) {
-      showToast(t("noInternetConnection") || "No internet connection");
+    if (!isOnline || (typeof navigator !== "undefined" && navigator.onLine === false)) {
+      triggerHapticTap(vibrations);
+      showToast(t("noInternetConnection") || "No internet connection", "offline");
       return;
     }
     const isLocked = isRoomLocked;
@@ -14066,7 +14277,9 @@ export default function App() {
 
   const handleSoloChallengeFriends = async () => {
     playClickSound();
-    if (!isOnline) {
+    if (!isOnline || (typeof navigator !== "undefined" && navigator.onLine === false)) {
+      triggerHapticTap(vibrations);
+      showToast(t("noInternetConnection") || "No internet connection", "offline");
       setShowMultiplayerForkModal(true);
       return;
     }
@@ -14487,8 +14700,9 @@ export default function App() {
 
     playClickSound();
 
-    if (!isOnline) {
-      showToast(t("noInternetConnection") || "No internet connection");
+    if (!isOnline || (typeof navigator !== "undefined" && navigator.onLine === false)) {
+      triggerHapticTap(vibrations);
+      showToast(t("noInternetConnection") || "No internet connection", "offline");
       return;
     }
 
@@ -14715,8 +14929,9 @@ export default function App() {
       return;
     }
 
-    if (!isOnline) {
-      showToast(t("noInternetConnection") || "No internet connection");
+    if (!isOnline || (typeof navigator !== "undefined" && navigator.onLine === false)) {
+      triggerHapticTap(vibrations);
+      showToast(t("noInternetConnection") || "No internet connection", "offline");
       return;
     }
 
@@ -15370,6 +15585,11 @@ export default function App() {
 
   const handleChallengeFriend = (game: CompletedGame) => {
     playClickSound();
+    if (!isOnline || (typeof navigator !== "undefined" && navigator.onLine === false)) {
+      triggerHapticTap(vibrations);
+      showToast(t("noInternetConnection") || "No internet connection", "offline");
+      return;
+    }
     setHistoryChallengeGame(game);
     setShowHistoryChallengeModal(true);
     addLog(`👾 Opened challenge lobby panel for game seed #${game.seed || game.id}`);
@@ -18260,7 +18480,9 @@ export default function App() {
           setShowGameOverModal(true);
         }
       } else {
-        if (!isOnline) {
+        if (!isOnline || (typeof navigator !== "undefined" && navigator.onLine === false)) {
+          triggerHapticTap(vibrations);
+          showToast(t("noInternetConnection") || "No internet connection", "offline");
           setShowMultiplayerForkModal(true);
           return;
         }
@@ -18275,7 +18497,9 @@ export default function App() {
     }
 
     // Guard: If offline, show the dedicated visual WifiOff notice instead of opening room setup or invite pipeline
-    if (!isOnline) {
+    if (!isOnline || (typeof navigator !== "undefined" && navigator.onLine === false)) {
+      triggerHapticTap(vibrations);
+      showToast(t("noInternetConnection") || "No internet connection", "offline");
       setShowMultiplayerForkModal(true);
       return;
     }
@@ -19372,13 +19596,17 @@ export default function App() {
     setAutoSwitchCompletedNumber(true);
     setDifficulty("EASY");
 
-    // 7. Generate fresh guest profile
-    const newGuestId = "GUEST_" + Math.floor(10000 + Math.random() * 90000);
+    // 7. Generate fresh guest profile using canonical Guest_XXXX identity
+    try {
+      localStorage.removeItem("sudoku_user_profile");
+      localStorage.removeItem("sudoku_userProfile");
+    } catch { }
+    const freshGuest = getOrCreateGuestIdentity();
     const newProfile = {
-      id: newGuestId,
-      name: "Guest Voyager",
-      displayName: "Guest Voyager",
-      avatarColor: "#6B7280",
+      id: freshGuest.id,
+      name: freshGuest.displayName,
+      displayName: freshGuest.displayName,
+      avatarColor: "#8B5CF6",
       isSynced: false
     };
     setUserProfile(newProfile);
@@ -19387,9 +19615,9 @@ export default function App() {
       updateVault((prev) => ({
         ...prev,
         profile: {
-          id: newGuestId,
-          displayName: "Guest Voyager",
-          avatarColor: "#6B7280",
+          id: freshGuest.id,
+          displayName: freshGuest.displayName,
+          avatarColor: "#8B5CF6",
           isSynced: false
         }
       }), "guest");
@@ -21596,6 +21824,13 @@ export default function App() {
                   setShowBlockSyncSettings((prev) => !prev);
                   return;
                 }
+                if (currentScreen === "memory") {
+                  playClickSound();
+                  triggerHapticTap(vibrations);
+                  closeMemorySubModalRef.current?.();
+                  setShowMemorySettings((prev) => !prev);
+                  return;
+                }
                 playClickSound();
                 triggerHapticTap(vibrations);
                 if (currentScreen === "settings") {
@@ -21888,7 +22123,7 @@ export default function App() {
                     id="home-multiplayer-action-button"
                     onClick={() => {
                       playClickSound();
-                      setShowMultiplayerForkModal(true);
+                      openMultiplayerForGame("sudoku", () => setShowMultiplayerForkModal(true));
                     }}
                     className={`border-none outline-none py-3 px-4 text-center transition-all duration-150 select-none rounded-2xl flex items-center justify-center gap-1.5 cursor-pointer shadow-md active:scale-[0.98] active:translate-y-px ${darkMode ? "border-none bg-[#2e1065]/60 hover:bg-[#2e1065]/70 text-[#d8b4fe] shadow-[0_4px_14px_rgba(0,0,0,0.45)]" : "border-none bg-[#f3e8ff]/60 hover:bg-[#e9d5ff]/60 active:bg-[#d8b4fe]/60 shadow-[0_8px_30px_rgba(107,33,168,0.04)] text-[#6B21A8]"
                       }`}
@@ -22716,7 +22951,7 @@ export default function App() {
                     <button
                       onClick={() => {
                         playClickSound();
-                        setShowMultiplayerForkModal(true);
+                        openMultiplayerForGame("sudoku", () => setShowMultiplayerForkModal(true));
                       }}
                       className={`w-full h-full border-none px-4 text-center transition-all duration-150 select-none rounded-xl flex items-center justify-center gap-2 cursor-pointer shadow-md active:scale-[0.98] active:translate-y-px font-mono text-xs sm:text-sm font-bold uppercase tracking-wider shrink-0 ${darkMode
                         ? "bg-[#2e1065] hover:bg-[#3b0764] text-[#e9d5ff] font-black border border-purple-950/60 shadow-[0_8px_16px_rgba(0,0,0,0.4)]"
@@ -23107,7 +23342,13 @@ export default function App() {
                 isNewRecordAchieved={isNewRecordAchieved}
                 formatTimer={formatTimer}
                 playClickSound={playClickSound}
+                isOnline={isOnline}
                 onSameGameReplay={async () => {
+                  if (!isOnline || (typeof navigator !== "undefined" && navigator.onLine === false)) {
+                    triggerHapticTap(vibrations);
+                    showToast(t("noInternetConnection") || "No internet connection", "offline");
+                    return;
+                  }
                   setRematchMatchMode("replay");
                   const seed = pendingRematchSeed ?? boardState?.seed ?? (Math.floor(Math.random() * 900000) + 100000);
                   const roomCode = (activeGameId && /^\d{6}$/.test(activeGameId))
@@ -23185,20 +23426,25 @@ export default function App() {
                 roomPin={roomPin}
                 setRoomPin={setRoomPin}
                 updateRoomSettingsInFirestore={updateRoomSettingsInFirestore}
-                copyToClipboard={copyToClipboard}
-                showCopiedToast={showCopiedToast}
-                multiplayerPlayers={multiplayerPlayers}
-                getInviteCooldownState={getInviteCooldownState}
-                handleToggleFriend={handleToggleFriend}
-                handleInviteFriend={handleInviteFriend}
-                handleReinviteAll={handleReinviteAll}
-                isInvitingAll={isInvitingAll}
-                shareChallengeLink={shareChallengeLink}
-                onStartRematchGame={async () => {
-                  if (!isOnline) {
-                    showToast(t("noInternetConnection") || "No internet connection");
-                    return;
-                  }
+                 copyToClipboard={copyToClipboard}
+                 showCopiedToast={showCopiedToast}
+                 onOfflineToast={() => {
+                   triggerHapticTap(vibrations);
+                   showToast(t("noInternetConnection") || "No internet connection", "offline");
+                 }}
+                 multiplayerPlayers={multiplayerPlayers}
+                 getInviteCooldownState={getInviteCooldownState}
+                 handleToggleFriend={handleToggleFriend}
+                 handleInviteFriend={handleInviteFriend}
+                 handleReinviteAll={handleReinviteAll}
+                 isInvitingAll={isInvitingAll}
+                 shareChallengeLink={shareChallengeLink}
+                 onStartRematchGame={async () => {
+                   if (!isOnline || (typeof navigator !== "undefined" && navigator.onLine === false)) {
+                     triggerHapticTap(vibrations);
+                     showToast(t("noInternetConnection") || "No internet connection", "offline");
+                     return;
+                   }
                   const targetSeed = pendingRematchSeed ?? challengeSeed ?? 100000;
                   const roomCode = (activeGameId && /^\d{6}$/.test(activeGameId))
                     ? activeGameId
@@ -24604,10 +24850,11 @@ export default function App() {
                     showInviteModal ||
                     showAuthModal ||
                     activeCompliancePage ||
-                    showUpdateRequiredModal
+                    showUpdateRequiredModal ||
+                    showMemorySettings
                   )
                 }
-                playerName={getActiveDisplayName() || getOrCreateGuestIdentity().displayName}
+                playerName={resolveMemoryPlayerName()}
                 roomStandings={memoryRoomStandings}
                 onPlayAgain={() => {
                   setActiveMemoryConfig((prev) => {
@@ -24654,7 +24901,7 @@ export default function App() {
 
           return (
             <MemoryHomeView
-              key={`memory-home-${memoryUid || "guest"}`}
+              key={`memory-home-${memoryUid || "guest"}-${memoryVaultRevision}`}
               uid={memoryUid}
               darkMode={darkMode}
               soundEffects={soundEffects}
@@ -24683,7 +24930,7 @@ export default function App() {
                   handleNavigateHome();
                 }
               }}
-              shelfResetKey={`${currentScreen}-${activeMemoryConfig ? "in" : "home"}-${showSettingsModal ? "s1" : "s0"}`}
+              shelfResetKey={`${currentScreen}-${activeMemoryConfig ? "in" : "home"}-${showSettingsModal ? "s1" : "s0"}-${showMemorySettings ? "m1" : "m0"}`}
               onModalOpenChange={setIsMemoryModalOpen}
               closeModalRef={closeMemorySubModalRef}
             />
@@ -24720,7 +24967,7 @@ export default function App() {
               onOpenSolver={() => navigateToScreen("solver")}
               onOpenMultiplayer={() => {
                 playClickSound();
-                setShowMultiplayerForkModal(true);
+                openMultiplayerForGame("sudoku", () => setShowMultiplayerForkModal(true));
               }}
               onNavigateRoute={(nextPath) => {
                 const targetGuide = parseGuideSlugFromPath(nextPath);
@@ -26245,7 +26492,13 @@ export default function App() {
           isNewRecordAchieved={false}
           formatTimer={formatTimer}
           playClickSound={playClickSound}
+          isOnline={isOnline}
           onSameGameReplay={async () => {
+            if (!isOnline || (typeof navigator !== "undefined" && navigator.onLine === false)) {
+              triggerHapticTap(vibrations);
+              showToast(t("noInternetConnection") || "No internet connection", "offline");
+              return;
+            }
             const seed = notificationResultModal?.seed || (Math.floor(Math.random() * 900000) + 100000);
             const roomCode = notificationResultModal?.roomCode || String(seed).padStart(6, '0').slice(-6);
             const diff = notificationResultModal?.difficulty || "EASY";
@@ -26302,6 +26555,10 @@ export default function App() {
           updateRoomSettingsInFirestore={updateRoomSettingsInFirestore}
           copyToClipboard={copyToClipboard}
           showCopiedToast={showCopiedToast}
+          onOfflineToast={() => {
+            triggerHapticTap(vibrations);
+            showToast(t("noInternetConnection") || "No internet connection", "offline");
+          }}
           multiplayerPlayers={multiplayerPlayers}
           getInviteCooldownState={getInviteCooldownState}
           handleToggleFriend={handleToggleFriend}
@@ -26310,8 +26567,9 @@ export default function App() {
           isInvitingAll={isInvitingAll}
           shareChallengeLink={shareChallengeLink}
           onStartRematchGame={async () => {
-            if (!isOnline) {
-              showToast(t("noInternetConnection") || "No internet connection");
+            if (!isOnline || (typeof navigator !== "undefined" && navigator.onLine === false)) {
+              triggerHapticTap(vibrations);
+              showToast(t("noInternetConnection") || "No internet connection", "offline");
               return;
             }
             const targetSeed = pendingRematchSeed ?? notificationResultModal?.seed ?? 100000;
@@ -27896,6 +28154,208 @@ export default function App() {
           })()}
         </div>
       )}
+
+      {/* 🧠 SHARED 2-TIER SETTINGS SHELL — MEMORY SYNC */}
+      {currentScreen === "memory" && (() => {
+        const memoryUid =
+          isGuestSession || !auth.currentUser || auth.currentUser.isAnonymous
+            ? null
+            : authUser?.uid || auth.currentUser.uid;
+        const vault = loadMemoryVault(memoryUid);
+        const modeRecords = Object.values(vault.bestByMode);
+        const totalGamesPlayed = modeRecords.reduce((acc, r) => acc + (r.gamesPlayed || 0), 0);
+        const totalGamesWon = modeRecords.reduce((acc, r) => acc + (r.gamesWon || 0), 0);
+        const overallBestScore = modeRecords.reduce((best, r) => Math.max(best, r.bestScore || 0), 0);
+        const overallBestAccuracy = modeRecords.reduce(
+          (best, r) => Math.max(best, r.bestAccuracyPct || 0),
+          0
+        );
+
+        const memoryHistoryItems: GameSettingsHistoryItem[] = vault.recentRuns.map((run, idx) => {
+          const modeTitle =
+            run.mode === "smart"
+              ? "Smart Pairs"
+              : run.mode === "flash"
+                ? "Flash Match"
+                : "Classic";
+          const sizeLabel =
+            typeof run.gridSize === "number" ? `${run.gridSize} tiles` : String(run.gridSize);
+          return {
+            id: `${run.completedAt}-${idx}`,
+            title: `${modeTitle} · ${sizeLabel}`,
+            subtitle: `${run.elapsedSeconds}s · ${run.moves} moves · ${run.accuracyPct}% accuracy`,
+            badgeText: run.isDaily
+              ? "Daily"
+              : run.isNewBest
+                ? `Best · ${run.score}`
+                : `${run.score} pts`,
+            isWin: run.matchedPairs >= run.totalPairs,
+          };
+        });
+
+        const memoryStatCards: GameSettingsStatCard[] = [
+          {
+            id: "best-score",
+            label: "Best Score",
+            value: overallBestScore,
+            subLabel: `${totalGamesPlayed} played`,
+          },
+          {
+            id: "games-won",
+            label: "Games Won",
+            value: totalGamesWon,
+            subLabel:
+              totalGamesPlayed > 0
+                ? `${Math.round((totalGamesWon / totalGamesPlayed) * 100)}% win rate`
+                : "No runs yet",
+          },
+          {
+            id: "best-accuracy",
+            label: "Best Accuracy",
+            value: `${overallBestAccuracy}%`,
+            subLabel: "All modes",
+          },
+          {
+            id: "daily-streak",
+            label: "Daily Streak",
+            value: vault.dailyStreak || 0,
+            subLabel: "Official seed",
+          },
+        ];
+
+        const memoryStatSummaryRows = [
+          {
+            id: "classic-best",
+            label: "Classic Best Score",
+            value: `${vault.bestByMode.classic?.bestScore || 0} pts`,
+          },
+          {
+            id: "smart-best",
+            label: "Smart Pairs Best Score",
+            value: `${vault.bestByMode.smart?.bestScore || 0} pts`,
+          },
+          {
+            id: "flash-best",
+            label: "Flash Match Best Score",
+            value: `${vault.bestByMode.flash?.bestScore || 0} pts`,
+          },
+          {
+            id: "total-matches",
+            label: "Total Matches Played",
+            value: String(totalGamesPlayed),
+          },
+        ];
+
+        return (
+          <GameSettingsShell
+            isOpen={showMemorySettings}
+            gameId="memory"
+            gameDisplayName="Memory Sync"
+            darkMode={darkMode}
+            isOnline={isOnline}
+            userProfile={userProfile}
+            displayName={resolveMemoryPlayerName()}
+            isConnectingGoogle={isConnectingGoogle}
+            soundEffects={soundEffects}
+            onToggleSoundEffects={handleToggleSoundEffects}
+            vibrations={vibrations}
+            onToggleVibrations={handleToggleVibrations}
+            notificationsEnabled={notificationsEnabled}
+            onToggleNotifications={handleToggleNotifications}
+            language={language}
+            onLanguageChange={handleLanguageChange}
+            onEditDisplayName={() => {
+              const currentName =
+                userProfile?.name &&
+                userProfile.name !== "Anonymous Voyager" &&
+                userProfile.name !== "Guest Voyager" &&
+                userProfile.name !== "Guest Solver"
+                  ? userProfile.name
+                  : "";
+              setEnteredDisplayName(currentName);
+              setDisplayNameCallbackAction(null);
+              setDisplayNameError(null);
+              setShowDisplayNameModal(true);
+            }}
+            onConnectGoogle={() => void handleConnectGoogle()}
+            onCancelConnectGoogle={handleCancelGoogleLogin}
+            onLogout={() => {
+              setShowMemorySettings(false);
+              void handleLogout();
+            }}
+            onResetGameProgress={() => {
+              resetMemoryLocalData(memoryUid);
+              if (!isGuestSession && memoryUid) {
+                const userDocRef = doc(db, "users", memoryUid);
+                void setDoc(
+                  userDocRef,
+                  {
+                    memoryVault: createDefaultMemoryVault(),
+                    memorySettings: createDefaultMemorySettings(),
+                    memoryTutorialSeen: false,
+                    memoryResetAt: Date.now(),
+                    updatedAt: serverTimestamp(),
+                  },
+                  { merge: true }
+                ).catch((err) => {
+                  console.warn("[Firestore] Failed to reset Memory Sync cloud data:", err);
+                });
+              }
+              setActiveMemoryConfig(null);
+              setMemoryVaultRevision((r) => r + 1);
+              showToast("Memory Sync progress reset.", "info");
+            }}
+            onDeleteMoLogicAccount={handleDeleteAccountAndData}
+            isDeletingAccount={isDeletingAccount}
+            onOpenLegalPage={(page) => setActiveCompliancePage(page)}
+            historyItems={memoryHistoryItems}
+            statCards={memoryStatCards}
+            statSummaryRows={memoryStatSummaryRows}
+            players={multiplayerPlayers}
+            currentUserId={userProfile?.id || auth.currentUser?.uid || getActiveAuthUid() || undefined}
+            requestedFriendIds={requestedFriendIds}
+            onAddFriend={(player) => void handleAddRecentFriend(player)}
+            onRemoveFriend={(id, name) => void handleToggleFriend(id, name)}
+            onSelectGame={(targetGame) => {
+              if (targetGame === "blocks") {
+                handleOpenBlockSyncEntry();
+              } else if (targetGame === "sudoku") {
+                handleNavigateHome();
+              }
+            }}
+            onReplayGame={
+              activeMemoryConfig
+                ? () => {
+                    setActiveMemoryConfig((prev) => {
+                      if (!prev) return null;
+                      if (prev.multiplayerRoom) {
+                        return { ...prev, pendingRoomSession: null };
+                      }
+                      return {
+                        ...prev,
+                        seed: `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`,
+                      };
+                    });
+                    setMemoryRunKey((k) => k + 1);
+                  }
+                : undefined
+            }
+            onGoHome={
+              activeMemoryConfig
+                ? () => setActiveMemoryConfig(null)
+                : () => handleNavigateHome()
+            }
+            suspendKeyboardLayer={Boolean(
+              showDisplayNameModal ||
+                activeCompliancePage ||
+                showDeleteAccountModal ||
+                showAuthModal
+            )}
+            onClose={() => setShowMemorySettings(false)}
+            playClickSound={playClickSound}
+          />
+        );
+      })()}
 
 
       <AnimatePresence>

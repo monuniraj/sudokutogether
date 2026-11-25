@@ -155,13 +155,15 @@ export function getOrCreateGuestIdentity(): { id: string; displayName: string } 
   try {
     // 1. Check existing profile in localStorage under sudoku_user_profile
     const storedProfileRaw = localStorage.getItem("sudoku_user_profile") || localStorage.getItem("sudoku_userProfile");
+    let parsedStoredProfile: Record<string, any> | null = null;
     if (storedProfileRaw) {
       try {
         const parsed = JSON.parse(storedProfileRaw);
         if (parsed && typeof parsed === "object") {
+          parsedStoredProfile = parsed;
           const rawName = (parsed.displayName || parsed.name || "").trim();
           const rawId = (parsed.id || "").trim();
-          if (rawName && rawName !== "Player" && rawName !== "Anonymous" && rawId) {
+          if (rawName && !isGenericDisplayName(rawName) && rawId) {
             return {
               id: rawId.startsWith("GUEST_") ? rawId : `GUEST_${rawId}`,
               displayName: rawName
@@ -173,36 +175,66 @@ export function getOrCreateGuestIdentity(): { id: string; displayName: string } 
 
     // 2. Check existing guest vault
     const guestVaultRaw = localStorage.getItem(STORAGE_KEYS.VAULT_GUEST) || localStorage.getItem("sudoku_guest_vault");
+    let parsedGuestVault: Record<string, any> | null = null;
     if (guestVaultRaw) {
       try {
         const parsed = JSON.parse(guestVaultRaw);
-        if (parsed?.profile) {
-          const rawName = (parsed.profile.displayName || parsed.profile.name || "").trim();
-          const rawId = (parsed.profile.id || "").trim();
-          if (rawName && rawName !== "Player" && rawName !== "Anonymous" && rawId) {
-            return {
-              id: rawId.startsWith("GUEST_") ? rawId : `GUEST_${rawId}`,
-              displayName: rawName
-            };
+        if (parsed && typeof parsed === "object") {
+          parsedGuestVault = parsed;
+          if (parsed?.profile) {
+            const rawName = (parsed.profile.displayName || parsed.profile.name || "").trim();
+            const rawId = (parsed.profile.id || "").trim();
+            if (rawName && !isGenericDisplayName(rawName) && rawId) {
+              return {
+                id: rawId.startsWith("GUEST_") ? rawId : `GUEST_${rawId}`,
+                displayName: rawName
+              };
+            }
           }
         }
       } catch {}
     }
 
-    // 3. Generate a permanent guest identity once
-    const randomSuffix = Math.floor(1000 + Math.random() * 9000);
+    // 3. Generate (or self-heal generic cached) canonical Guest_XXXX identity once
+    const existingGuestIdCandidates = [
+      typeof parsedStoredProfile?.id === "string" ? parsedStoredProfile.id.trim() : "",
+      typeof parsedGuestVault?.profile?.id === "string" ? parsedGuestVault.profile.id.trim() : "",
+    ];
+    const matchedSuffix = existingGuestIdCandidates
+      .map((id) => id.match(/^GUEST_(\d{4})$/)?.[1] || "")
+      .find(Boolean);
+    const randomSuffix = matchedSuffix || String(Math.floor(1000 + Math.random() * 9000));
     const guestId = `GUEST_${randomSuffix}`;
     const guestName = `Guest_${randomSuffix}`;
 
     const newProfile = {
+      ...(parsedStoredProfile || {}),
       id: guestId,
       name: guestName,
       displayName: guestName,
-      avatarColor: "#8B5CF6",
+      avatarColor: (typeof parsedStoredProfile?.avatarColor === "string" && parsedStoredProfile.avatarColor) || "#8B5CF6",
       isSynced: false
     };
 
     localStorage.setItem("sudoku_user_profile", JSON.stringify(newProfile));
+    if (localStorage.getItem("sudoku_userProfile")) {
+      localStorage.setItem("sudoku_userProfile", JSON.stringify(newProfile));
+    }
+    if (parsedGuestVault) {
+      const healedVault = {
+        ...parsedGuestVault,
+        profile: {
+          ...(parsedGuestVault.profile || {}),
+          id: guestId,
+          name: guestName,
+          displayName: guestName,
+          avatarColor: (typeof parsedGuestVault.profile?.avatarColor === "string" && parsedGuestVault.profile.avatarColor) || "#8B5CF6",
+          isSynced: false
+        }
+      };
+      const targetVaultKey = localStorage.getItem(STORAGE_KEYS.VAULT_GUEST) ? STORAGE_KEYS.VAULT_GUEST : "sudoku_guest_vault";
+      localStorage.setItem(targetVaultKey, JSON.stringify(healedVault));
+    }
     return { id: guestId, displayName: guestName };
   } catch (e) {
     return { id: "GUEST_1001", displayName: "Guest_1001" };
@@ -253,7 +285,8 @@ export function isGenericDisplayName(name?: string | null): boolean {
     genericPlaceholders.includes(trimmed) ||
     trimmed.startsWith("Bold Voyager") ||
     /^Player[_\s-]?\d*$/i.test(trimmed) ||
-    /^Pro[_\s-]?\d*$/i.test(trimmed)
+    /^Pro[_\s-]?\d*$/i.test(trimmed) ||
+    /^User\s*\d*$/i.test(trimmed)
   );
 }
 
