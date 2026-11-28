@@ -104,10 +104,6 @@ export const ColorSudokuTile: React.FC<ColorSudokuTileProps> = ({
     isPrimarySelected || isColorHighlighted || isSelected || isIdentical;
   const isVictoryWave = victoryWaveKey > 0 && sizeVariant === "board";
   const isUnitWave = !isVictoryWave && starPopKey > 0 && sizeVariant === "board";
-  const isWaveActive = isVictoryWave || isUnitWave;
-  const activeWaveKey = isVictoryWave ? `victory-${victoryWaveKey}` : `unit-${starPopKey}`;
-  const activeWaveDelayMs = isVictoryWave ? victoryWaveDelayMs : starPopDelayMs;
-  const activeWaveDurationMs = isVictoryWave ? 640 : 620;
 
   // Reversed Dot Rule: Given tiles have NO center dot; Player-placed & Keypad tiles have centered dot.
   const showCenterDot =
@@ -131,7 +127,7 @@ export const ColorSudokuTile: React.FC<ColorSudokuTileProps> = ({
 
   let animationStyle: string | undefined;
   if (isVictoryWave) {
-    animationStyle = `colorSudokuVictoryBounce ${activeWaveDurationMs}ms cubic-bezier(0.22, 1, 0.36, 1) ${activeWaveDelayMs}ms both`;
+    animationStyle = `colorSudokuGentleExitPulse 380ms ease-out ${victoryWaveDelayMs}ms both`;
   } else if (isPrimarySelected) {
     if (sizeVariant === "keypad") {
       const impactName =
@@ -146,8 +142,8 @@ export const ColorSudokuTile: React.FC<ColorSudokuTileProps> = ({
           : "colorSudokuJellyImpactB";
       animationStyle = `${impactName} 480ms cubic-bezier(0.22, 1, 0.36, 1) forwards, colorSudokuJellyIdle 1.8s ease-in-out 480ms infinite`;
     }
-  } else if (isWaveActive) {
-    animationStyle = `colorSudokuCompleteBounce ${activeWaveDurationMs}ms cubic-bezier(0.22, 1, 0.36, 1) ${activeWaveDelayMs}ms both`;
+  } else if (isUnitWave) {
+    animationStyle = `colorSudokuCompleteBounce 620ms cubic-bezier(0.22, 1, 0.36, 1) ${starPopDelayMs}ms both`;
   } else if (justPlacedKey > 0 && !isOriginalClue) {
     animationStyle = "colorSudokuDropBounce 180ms ease-out both";
   }
@@ -186,7 +182,7 @@ export const ColorSudokuTile: React.FC<ColorSudokuTileProps> = ({
         }`}
       >
         <div
-          key={isWaveActive ? `svg-${activeWaveKey}` : "svg-rest"}
+          key={isUnitWave ? `svg-unit-${starPopKey}` : "svg-rest"}
           data-cs-animated="true"
           data-jelly-paused={isPageHidden ? "true" : undefined}
           aria-label={
@@ -197,7 +193,7 @@ export const ColorSudokuTile: React.FC<ColorSudokuTileProps> = ({
           style={{
             animation: animationStyle,
             willChange:
-              isPrimarySelected || isWaveActive
+              isPrimarySelected || isUnitWave || isVictoryWave
                 ? "transform, opacity"
                 : undefined,
           }}
@@ -223,12 +219,12 @@ export const ColorSudokuTile: React.FC<ColorSudokuTileProps> = ({
                   <stop offset="100%" stopColor={palette.bevel} />
                 </linearGradient>
               )}
-              {(isWaveActive || (isTileSelected && !darkMode && !hasError)) && (
+              {(isUnitWave || (isTileSelected && !darkMode && !hasError)) && (
                 <clipPath id={svgClipId}>
                   <path d={svgPath} />
                 </clipPath>
               )}
-              {isWaveActive && (
+              {isUnitWave && (
                 <linearGradient
                   id={svgShimmerId}
                   x1="0%"
@@ -243,8 +239,8 @@ export const ColorSudokuTile: React.FC<ColorSudokuTileProps> = ({
               )}
             </defs>
 
-            {/* Staggered outer glow halo during completed Row/Col/Box wave */}
-            {isWaveActive && (
+            {/* Staggered outer glow halo during completed Row/Col/Box unit wave */}
+            {isUnitWave && (
               <path
                 d={svgPath}
                 fill="none"
@@ -253,7 +249,7 @@ export const ColorSudokuTile: React.FC<ColorSudokuTileProps> = ({
                 strokeLinejoin="round"
                 style={{
                   transformOrigin: "50% 50%",
-                  animation: `colorSudokuWaveGlowRing ${activeWaveDurationMs}ms ease-out ${activeWaveDelayMs}ms both`,
+                  animation: `colorSudokuWaveGlowRing 620ms ease-out ${starPopDelayMs}ms both`,
                 }}
               />
             )}
@@ -310,8 +306,8 @@ export const ColorSudokuTile: React.FC<ColorSudokuTileProps> = ({
               strokeLinejoin="round"
             />
 
-            {/* Clipped gloss shimmer sweep across completed Heart/Star */}
-            {isWaveActive && (
+            {/* Clipped gloss shimmer sweep across completed Heart/Star unit */}
+            {isUnitWave && (
               <g clipPath={`url(#${svgClipId})`} className="pointer-events-none">
                 <rect
                   x="-30"
@@ -321,7 +317,7 @@ export const ColorSudokuTile: React.FC<ColorSudokuTileProps> = ({
                   fill={`url(#${svgShimmerId})`}
                   style={{
                     transformOrigin: "50% 50%",
-                    animation: `colorSudokuShimmerFlash ${activeWaveDurationMs}ms ease-out ${activeWaveDelayMs}ms both`,
+                    animation: `colorSudokuShimmerFlash 620ms ease-out ${starPopDelayMs}ms both`,
                   }}
                 />
               </g>
@@ -399,7 +395,7 @@ export const ColorSudokuTile: React.FC<ColorSudokuTileProps> = ({
       }`}
     >
       <div
-        key={isWaveActive ? `circ-${activeWaveKey}` : "circ-rest"}
+        key={isUnitWave ? `circ-unit-${starPopKey}` : "circ-rest"}
         data-cs-animated="true"
         data-jelly-paused={isPageHidden ? "true" : undefined}
         aria-label={
@@ -419,7 +415,7 @@ export const ColorSudokuTile: React.FC<ColorSudokuTileProps> = ({
           filter: circleFilterStr || undefined,
           animation: animationStyle,
           willChange:
-            isPrimarySelected || isWaveActive
+            isPrimarySelected || isUnitWave || isVictoryWave
               ? "transform, opacity"
               : undefined,
         }}
@@ -430,19 +426,19 @@ export const ColorSudokuTile: React.FC<ColorSudokuTileProps> = ({
         }`}
       >
         {/* Outer aura pulse on completed unit bounce */}
-        {isWaveActive && (
+        {isUnitWave && (
           <span
             aria-hidden="true"
             className="absolute -inset-1 rounded-full border-2 pointer-events-none"
             style={{
               borderColor: darkMode ? palette.selectedRing : "#FFFFFF",
-              animation: `colorSudokuWaveGlowRing ${activeWaveDurationMs}ms ease-out ${activeWaveDelayMs}ms both`,
+              animation: `colorSudokuWaveGlowRing 620ms ease-out ${starPopDelayMs}ms both`,
             }}
           />
         )}
 
-        {/* Diagonal gloss shimmer wave inside completed circle */}
-        {isWaveActive && (
+        {/* Diagonal gloss shimmer wave inside completed circle unit */}
+        {isUnitWave && (
           <span
             aria-hidden="true"
             className="absolute inset-0 rounded-full overflow-hidden pointer-events-none"
@@ -452,7 +448,7 @@ export const ColorSudokuTile: React.FC<ColorSudokuTileProps> = ({
               style={{
                 background:
                   "linear-gradient(135deg, rgba(255,255,255,0) 24%, rgba(255,255,255,0.84) 50%, rgba(255,255,255,0) 76%)",
-                animation: `colorSudokuShimmerFlash ${activeWaveDurationMs}ms ease-out ${activeWaveDelayMs}ms both`,
+                animation: `colorSudokuShimmerFlash 620ms ease-out ${starPopDelayMs}ms both`,
               }}
             />
           </span>

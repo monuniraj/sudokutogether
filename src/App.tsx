@@ -13819,7 +13819,42 @@ export default function App() {
 
   const hasTriggeredGameOverRef = useRef(false);
   const gameOverTimeoutRef = useRef<NodeJS.Timeout | null>(null);
+  const victoryWaveTimeoutRef = useRef<NodeJS.Timeout | null>(null);
+  const abcGatherTimeoutRef = useRef<NodeJS.Timeout | null>(null);
   const isDailyBoardContextRef = useRef(false);
+
+  const clearPendingVictoryTimers = useCallback(() => {
+    if (victoryWaveTimeoutRef.current) {
+      clearTimeout(victoryWaveTimeoutRef.current);
+      victoryWaveTimeoutRef.current = null;
+    }
+    if (abcGatherTimeoutRef.current) {
+      clearTimeout(abcGatherTimeoutRef.current);
+      abcGatherTimeoutRef.current = null;
+    }
+    if (gameOverTimeoutRef.current) {
+      clearTimeout(gameOverTimeoutRef.current);
+      gameOverTimeoutRef.current = null;
+    }
+  }, []);
+
+  const scheduleBoardVictoryWave = useCallback(() => {
+    if (victoryWaveTimeoutRef.current) {
+      clearTimeout(victoryWaveTimeoutRef.current);
+    }
+    victoryWaveTimeoutRef.current = setTimeout(() => {
+      victoryWaveTimeoutRef.current = null;
+      requestAnimationFrame(() => {
+        setIsVictoryActive(true);
+      });
+    }, 150);
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      clearPendingVictoryTimers();
+    };
+  }, [clearPendingVictoryTimers]);
 
   const handleBoardRevealComplete = useCallback((completedSessionKey: string | number) => {
     if (pendingAutoNotesSessionRef.current === null || pendingAutoNotesSessionRef.current !== completedSessionKey) {
@@ -13868,19 +13903,29 @@ export default function App() {
         const isVictory = !boardState.currentMistakesCount || 
           (boardState.maxMistakesLimit ? boardState.currentMistakesCount < boardState.maxMistakesLimit : true);
         const isAbcVictory = isVictory && resolveSudokuVariant(boardState?.variant) === "abc";
-        const delayMs = isAbcVictory ? 240 : isVictory ? 1400 : 0;
+        const delayMs = isAbcVictory ? 1190 : isVictory ? 1400 : 0;
 
+        if (abcGatherTimeoutRef.current) {
+          clearTimeout(abcGatherTimeoutRef.current);
+          abcGatherTimeoutRef.current = null;
+        }
         if (gameOverTimeoutRef.current) {
           clearTimeout(gameOverTimeoutRef.current);
           gameOverTimeoutRef.current = null;
         }
 
         if (isAbcVictory) {
-          setAbcFinaleState(prev => ({
-            phase: "beat1_gather",
-            reviewMode: false,
-            burstKey: prev.burstKey + 1,
-          }));
+          // 0–150ms settle, 150–950ms inward A–I wave, 950–1190ms (240ms) beat1_gather before Royal Fanfare downbeat
+          abcGatherTimeoutRef.current = setTimeout(() => {
+            if (!isDailyBoardContextRef.current && !isDailyRoomRef.current) {
+              setAbcFinaleState(prev => ({
+                phase: "beat1_gather",
+                reviewMode: false,
+                burstKey: prev.burstKey + 1,
+              }));
+            }
+            abcGatherTimeoutRef.current = null;
+          }, 950);
         }
 
         gameOverTimeoutRef.current = setTimeout(() => {
@@ -13930,19 +13975,15 @@ export default function App() {
       }
     } else {
       hasTriggeredGameOverRef.current = false;
-      if (gameOverTimeoutRef.current) {
-        clearTimeout(gameOverTimeoutRef.current);
-        gameOverTimeoutRef.current = null;
-      }
+      clearPendingVictoryTimers();
     }
     return () => {
-      // Only clear timer if boardState explicitly ceases to be game over (e.g. game reset / fresh puzzle started)
-      if (!boardState?.isGameOver && gameOverTimeoutRef.current) {
-        clearTimeout(gameOverTimeoutRef.current);
-        gameOverTimeoutRef.current = null;
+      // Only clear timers if boardState explicitly ceases to be game over (e.g. game reset / fresh puzzle started)
+      if (!boardState?.isGameOver) {
+        clearPendingVictoryTimers();
       }
     };
-  }, [boardState?.isGameOver, challengeMode, isOnline]);
+  }, [boardState?.isGameOver, challengeMode, isOnline, clearPendingVictoryTimers]);
 
   const [pencilMode, setPencilMode] = useState<boolean>(false);
   const [solutionGrid, setSolutionGrid] = useState<number[][]>(() => lastCompletedSession?.solutionGrid || []);
@@ -19194,6 +19235,7 @@ export default function App() {
     updateHintInventory(customHintLimit);
     setSessionSeconds(0);
     setShowGameOverModal(false);
+    clearPendingVictoryTimers();
     setAbcFinaleState(prev => ({ phase: "idle", reviewMode: false, burstKey: prev.burstKey }));
     setIsVictoryActive(false);
     setGameSessionKey(nextSessionKey);
@@ -19633,6 +19675,8 @@ export default function App() {
     setIsTimerPaused(false);
     setShowGameOverModal(false);
     setShowMidGameInviteModal(false);
+    clearPendingVictoryTimers();
+    setAbcFinaleState(prev => ({ phase: "idle", reviewMode: false, burstKey: prev.burstKey }));
     setIsVictoryActive(false);
     setGameSessionKey(nextSessionKey);
     setTimeout(() => playKalimbaRevealSound(getAudioCtx(), soundEffects), 150);
@@ -20669,6 +20713,8 @@ export default function App() {
     setIsDailyRoomActive(false);
     isDailyExhibitionRef.current = false;
     setIsDailyExhibition(false);
+    clearPendingVictoryTimers();
+    setAbcFinaleState(prev => ({ phase: "idle", reviewMode: false, burstKey: prev.burstKey }));
     setIsVictoryActive(false);
     generateAndSetNewPuzzle(
       difficulty,
@@ -21270,16 +21316,11 @@ export default function App() {
           setBoardState(terminalWinState);
           saveCurrentGameToLocal(terminalWinState, sessionSeconds, difficulty);
 
-          // Pre-Wave Settling Pause (150ms): allow the player to register that their final number has been committed before wave sweeps
-          if (resolveSudokuVariant(terminalWinState.variant) !== "abc") {
-            setTimeout(() => {
-              requestAnimationFrame(() => {
-                setIsVictoryActive(true);
-              });
-            }, 150);
-          } else {
+          // Pre-Wave Settling Pause (150ms): allow the player to register that their final symbol/digit has been committed before wave sweeps
+          if (resolveSudokuVariant(terminalWinState.variant) === "abc") {
             triggerHapticTap(vibrations);
           }
+          scheduleBoardVictoryWave();
 
           // Immediate terminal write on completion/victory to room players (zero secondary dependency)
           const liveRoomId = activeGameId || rematchGameId || (challengeSeed ? String(challengeSeed).padStart(6, '0').slice(-6) : null);
@@ -21620,6 +21661,11 @@ export default function App() {
         isGameOver: true
       };
       setBoardState(terminalHintWinState);
+      const hintVariant = resolveSudokuVariant(terminalHintWinState.variant);
+      if (hintVariant === "color" || hintVariant === "abc") {
+        triggerHapticTap(vibrations);
+        scheduleBoardVictoryWave();
+      }
       addLog("⭐ Victory! All sudoku square criteria satisfied uniquely!");
       saveGameToHistory(true, terminalHintWinState.currentMistakesCount, terminalHintWinState);
     }
@@ -22961,6 +23007,13 @@ export default function App() {
                 playOsAirDewClick();
                 triggerHapticTap(vibrations);
                 if (currentScreen === "game") {
+                  clearPendingVictoryTimers();
+                  setIsVictoryActive(false);
+                  setAbcFinaleState(prev => ({
+                    ...prev,
+                    phase: "idle",
+                    reviewMode: boardState?.isGameOver ? true : prev.reviewMode,
+                  }));
                   // Requirement 3: Navigating to Home or Status via Back button must NOT forfeit; session remains intact for Resume
                   if ((!dailyChallengeActiveDate && !isDailyBoardContextRef.current) || isDailyRoomRef.current || challengeMode) {
                     saveCurrentGameToLocal(boardState, sessionSeconds, difficulty);
@@ -24057,6 +24110,10 @@ export default function App() {
                           if (isActionDisabled) return;
                           playClickSound();
                           if (hasReviewGame) {
+                            clearPendingVictoryTimers();
+                            hasTriggeredGameOverRef.current = true;
+                            setIsVictoryActive(false);
+                            setAbcFinaleState(prev => ({ ...prev, phase: "idle", reviewMode: true }));
                             const reviewBoard = boardState || lastCompletedSession?.state;
                             if (!boardState && lastCompletedSession) {
                               setBoardState(lastCompletedSession.state);
@@ -25446,6 +25503,8 @@ export default function App() {
                     );
                   }}
                   onClose={() => {
+                    clearPendingVictoryTimers();
+                    setIsVictoryActive(false);
                     setShowGameOverModal(false);
                     setShowCelebrationConfetti(false);
                     setAbcFinaleState(prev => ({ ...prev, phase: "idle", reviewMode: true }));
@@ -25466,6 +25525,8 @@ export default function App() {
                     setBoardState(prev => prev ? { ...prev, selectedRow: null, selectedCol: null } : null);
                   }}
                   onBackHome={() => {
+                    clearPendingVictoryTimers();
+                    setIsVictoryActive(false);
                     setShowGameOverModal(false);
                     setShowCelebrationConfetti(false);
                     setAbcFinaleState(prev => ({ phase: "idle", reviewMode: false, burstKey: prev.burstKey }));
@@ -25474,6 +25535,8 @@ export default function App() {
                     navigateToScreen("home");
                   }}
                   onPlayAgain={() => {
+                    clearPendingVictoryTimers();
+                    setIsVictoryActive(false);
                     setShowGameOverModal(false);
                     setWasDisconnectedMultiplayer(false);
                     if (isTrueMultiplayer) {

@@ -143,22 +143,16 @@
   }
 }
 
-/* Color Sudoku Victory Finale Center-Outward Bounce Wave across all 81 tiles */
-@keyframes colorSudokuVictoryBounce {
-  0% {
-    transform: translateZ(0) scale(1);
-  }
-  22% {
-    transform: translateZ(0) scale(0.88);
-  }
-  50% {
-    transform: translateZ(0) scale(1.24);
-  }
-  76% {
-    transform: translateZ(0) scale(0.95);
-  }
+/* Color Sudoku Victory Finale Lightweight GPU Breath (transform + opacity only) */
+@keyframes colorSudokuGentleExitPulse {
+  0%,
   100% {
     transform: translateZ(0) scale(1);
+    opacity: 1;
+  }
+  45% {
+    transform: translateZ(0) scale(1.045);
+    opacity: 0.94;
   }
 }
 

@@ -217,6 +217,25 @@ export const SudokuBoard: React.FC<SudokuBoardProps> = React.memo(({
     return { completedColorCells: cellKeys, completedColorUnits: unitCoordsMap };
   }, [boardState?.grid, resolvedVariantForHooks, errorCells, solutionGrid]);
 
+  const isWinningGameOver = useMemo(() => {
+    if (!boardState?.isGameOver) return false;
+    const isBoardDefeat = Boolean(
+      boardState.maxMistakesLimit !== undefined &&
+      boardState.maxMistakesLimit !== null &&
+      (boardState.maxMistakesLimit === 0
+        ? (boardState.currentMistakesCount ?? 0) > 0
+        : (boardState.currentMistakesCount ?? 0) >= boardState.maxMistakesLimit)
+    );
+    if (isBoardDefeat) return false;
+    if (!solutionGrid || solutionGrid.length !== 9) return false;
+    return !solutionGrid.some((row, rIdx) =>
+      row.some((val, cIdx) => {
+        const cellVal = boardState.grid[rIdx]?.[cIdx]?.value ?? 0;
+        return cellVal === 0 || cellVal !== val;
+      })
+    );
+  }, [boardState, solutionGrid]);
+
   useEffect(() => {
     return () => {
       starWaveTimersRef.current.forEach((tid) => window.clearTimeout(tid));
@@ -225,6 +244,20 @@ export const SudokuBoard: React.FC<SudokuBoardProps> = React.memo(({
   }, []);
 
   useEffect(() => {
+    if (resolvedVariantForHooks !== "color" && resolvedVariantForHooks !== "abc") {
+      prevCompletedUnitsRef.current = null;
+      return;
+    }
+    if (isWinningGameOver) {
+      starWaveTimersRef.current.forEach((tid) => window.clearTimeout(tid));
+      starWaveTimersRef.current = [];
+      setStarPopMap({});
+      prevCompletedUnitsRef.current = {
+        session: gameSessionKey,
+        units: new Set(completedColorUnits.keys()),
+      };
+      return;
+    }
     if (resolvedVariantForHooks !== "color") {
       prevCompletedUnitsRef.current = null;
       return;
@@ -358,6 +391,7 @@ export const SudokuBoard: React.FC<SudokuBoardProps> = React.memo(({
     gameSessionKey,
     hookSelCol,
     hookSelRow,
+    isWinningGameOver,
     resolvedVariantForHooks,
   ]);
 
@@ -498,24 +532,20 @@ export const SudokuBoard: React.FC<SudokuBoardProps> = React.memo(({
   useEffect(() => {
     if (isVictoryActive) {
       setIsClearingHighlights(true);
+      setIsVictoryWaveActive(true);
+
+      let colorWaveTimer: ReturnType<typeof setTimeout> | null = null;
       if (resolvedVariantForHooks === "color") {
-        // Strictly for Color Sudoku: 1.0s Board-Wide Center-Outward Victory Finale Wave across all 81 shapes
-        setIsVictoryWaveActive(false);
+        // Lightweight GPU inward exit pulse synced cleanly to the 650ms inward ring wave
         setIsColorVictoryFinaleActive(true);
         setColorVictoryWaveKey((k) => k + 1);
-        const colorWaveTimer = setTimeout(() => {
+        colorWaveTimer = setTimeout(() => {
           setIsColorVictoryFinaleActive(false);
-        }, 1020);
-        const holdTimer = setTimeout(() => {
-          setIsClearingHighlights(false);
-        }, 2000);
-        return () => {
-          clearTimeout(colorWaveTimer);
-          clearTimeout(holdTimer);
-        };
+        }, 650);
+      } else {
+        setIsColorVictoryFinaleActive(false);
       }
 
-      setIsVictoryWaveActive(true);
       // Inward wave finishes after outer-to-inner stagger (180ms stagger + 450ms animation = 630ms -> 650ms)
       const waveTimer = setTimeout(() => {
         setIsVictoryWaveActive(false);
@@ -525,6 +555,7 @@ export const SudokuBoard: React.FC<SudokuBoardProps> = React.memo(({
         setIsClearingHighlights(false);
       }, 2000);
       return () => {
+        if (colorWaveTimer) clearTimeout(colorWaveTimer);
         clearTimeout(waveTimer);
         clearTimeout(holdTimer);
       };
@@ -811,26 +842,20 @@ export const SudokuBoard: React.FC<SudokuBoardProps> = React.memo(({
 
     const isColorUnitCompleted =
       effectiveVariant === "color" && completedColorCells.has(`${r}-${c}`);
-    const starPopEntry = isColorUnitCompleted ? starPopMap[`${r}-${c}`] : undefined;
+    const starPopEntry =
+      !isWinningGameOver && isColorUnitCompleted ? starPopMap[`${r}-${c}`] : undefined;
     const isColorFinaleCell =
       effectiveVariant === "color" && isColorVictoryFinaleActive && Boolean(cell && cell.value !== 0);
-    // Center-outward concentric stagger (0ms center -> ~351ms corners) for ~1.0s Color Victory Finale Wave
-    const colorVictoryDelayMs = Math.round(dist * 62);
 
     const isSheenOverlayActive =
       effectiveVariant === "color"
-        ? Boolean(isRevealing || starPopEntry || isColorFinaleCell)
+        ? Boolean(isRevealing || starPopEntry || (isVictoryWaveActive && cell && cell.value !== 0))
         : Boolean(isPulseActive || (isVictoryWaveActive && cell && cell.value !== 0) || isRevealing);
 
     let overlayAnimation = "";
     let overlayDelayMs = 0;
 
-    if (effectiveVariant === "color" && isColorFinaleCell && !isRevealing) {
-      overlayAnimation = darkMode
-        ? "inkWaveSheenDark 560ms cubic-bezier(0.22, 1, 0.36, 1) forwards"
-        : "inkWaveSheenLight 560ms cubic-bezier(0.22, 1, 0.36, 1) forwards";
-      overlayDelayMs = colorVictoryDelayMs;
-    } else if (effectiveVariant === "color" && starPopEntry && !isRevealing) {
+    if (effectiveVariant === "color" && starPopEntry && !isRevealing && !isVictoryWaveActive) {
       overlayAnimation = darkMode
         ? "inkWaveSheenDark 520ms cubic-bezier(0.22, 1, 0.36, 1) forwards"
         : "inkWaveSheenLight 520ms cubic-bezier(0.22, 1, 0.36, 1) forwards";
@@ -917,7 +942,7 @@ export const SudokuBoard: React.FC<SudokuBoardProps> = React.memo(({
                 starPopKey={starPopEntry?.key || 0}
                 starPopDelayMs={starPopEntry?.delayMs || 0}
                 victoryWaveKey={isColorFinaleCell ? colorVictoryWaveKey : 0}
-                victoryWaveDelayMs={isColorFinaleCell ? colorVictoryDelayMs : 0}
+                victoryWaveDelayMs={isColorFinaleCell ? victoryDelayMs : 0}
               />
             </div>
           ) : (
@@ -953,9 +978,9 @@ export const SudokuBoard: React.FC<SudokuBoardProps> = React.memo(({
               style={{
                 ...(isMoldedBoard && cell.isOriginalClue && !isConflict && moldedGivenStyle
                   ? {
-                      color: moldedGivenStyle.color,
-                      textShadow: moldedGivenStyle.textShadow,
-                    }
+                    color: moldedGivenStyle.color,
+                    textShadow: moldedGivenStyle.textShadow,
+                  }
                   : {}),
                 fontSize:
                   cell.isOriginalClue || cell.isAutoSolved
