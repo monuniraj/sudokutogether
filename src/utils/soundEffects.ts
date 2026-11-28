@@ -577,3 +577,263 @@ export const playBubblePopSound = playWoodenLatchSnapSound;
 export const playNumberExhaustionSound = playWoodenLatchSnapSound;
 export const playErrorSound = playWoodBlockErrorSound;
 export const playMistakeSound = playWoodBlockErrorSound;
+
+// ============================================================================
+// MO LOGIC 3-ZONE STUDIO AUDIO: ZONE 1 (AIR-DEW MICRO-CLICK) & ZONE 3 (WHOOSH)
+// ============================================================================
+
+let sharedMoUiAudioCtx: AudioContext | null = null;
+let activeAirDewGain: GainNode | null = null;
+let activeWhooshGain: GainNode | null = null;
+let cachedPinkNoiseBuffer: AudioBuffer | null = null;
+
+function getSharedMoUiAudioCtx(explicitCtx?: AudioContext | null): AudioContext | null {
+  if (explicitCtx) {
+    if (explicitCtx.state === "suspended") {
+      explicitCtx.resume().catch(() => {});
+    }
+    return explicitCtx;
+  }
+  if (typeof window === "undefined") return null;
+  try {
+    if (!sharedMoUiAudioCtx || sharedMoUiAudioCtx.state === "closed") {
+      const AudioCtx =
+        window.AudioContext ||
+        (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+      if (!AudioCtx) return null;
+      sharedMoUiAudioCtx = new AudioCtx();
+      cachedPinkNoiseBuffer = null;
+    }
+    if (sharedMoUiAudioCtx.state === "suspended") {
+      sharedMoUiAudioCtx.resume().catch(() => {});
+    }
+    return sharedMoUiAudioCtx;
+  } catch {
+    return null;
+  }
+}
+
+function getVelvetPinkNoiseBuffer(ctx: AudioContext): AudioBuffer {
+  if (cachedPinkNoiseBuffer && cachedPinkNoiseBuffer.sampleRate === ctx.sampleRate) {
+    return cachedPinkNoiseBuffer;
+  }
+  const length = Math.max(1, Math.floor(ctx.sampleRate * 0.28));
+  const buffer = ctx.createBuffer(1, length, ctx.sampleRate);
+  const channel = buffer.getChannelData(0);
+  // Paul Kellet pink-noise approximation blended lightly with crisp air
+  let b0 = 0, b1 = 0, b2 = 0, b3 = 0, b4 = 0, b5 = 0, b6 = 0;
+  for (let i = 0; i < length; i++) {
+    const white = Math.random() * 2 - 1;
+    b0 = 0.99886 * b0 + white * 0.0555179;
+    b1 = 0.99332 * b1 + white * 0.0750759;
+    b2 = 0.96900 * b2 + white * 0.1538520;
+    b3 = 0.86650 * b3 + white * 0.3104856;
+    b4 = 0.55000 * b4 + white * 0.5329522;
+    b5 = -0.7616 * b5 - white * 0.0168980;
+    const pink = (b0 + b1 + b2 + b3 + b4 + b5 + b6 + white * 0.5362) * 0.11;
+    b6 = white * 0.115926;
+    channel[i] = Math.max(-1, Math.min(1, pink * 0.78 + white * 0.22));
+  }
+  cachedPinkNoiseBuffer = buffer;
+  return buffer;
+}
+
+/**
+ * Zone 1 — Universal Mo Logic "Air-Dew" Micro-Click:
+ * ~35ms delicate airy crystal-dew click with soft high-shelf shimmer, 0ms onset,
+ * zero heavy wood knock and zero melodic pitch notes.
+ */
+export function playMoAirDewClick(
+  isEnabled: boolean = true,
+  explicitCtx?: AudioContext | null
+): void {
+  if (!isEnabled) return;
+  const ctx = getSharedMoUiAudioCtx(explicitCtx);
+  if (!ctx) return;
+
+  try {
+    const now = ctx.currentTime;
+
+    // Audio Tail Protection: fade any overlapping rapid micro-click
+    if (activeAirDewGain) {
+      try {
+        activeAirDewGain.gain.cancelScheduledValues(now);
+        activeAirDewGain.gain.setValueAtTime(Math.max(0.0001, activeAirDewGain.gain.value), now);
+        activeAirDewGain.gain.exponentialRampToValueAtTime(0.0001, now + 0.008);
+      } catch {}
+    }
+
+    const masterGain = ctx.createGain();
+    masterGain.gain.setValueAtTime(1, now);
+    masterGain.connect(ctx.destination);
+    activeAirDewGain = masterGain;
+
+    // 1. Whisper-light high-shelf air puff (~14ms crisp transient)
+    const airSource = ctx.createBufferSource();
+    airSource.buffer = getVelvetPinkNoiseBuffer(ctx);
+
+    const airBand = ctx.createBiquadFilter();
+    airBand.type = "bandpass";
+    airBand.frequency.setValueAtTime(3400, now);
+    airBand.Q.setValueAtTime(1.1, now);
+
+    const airGain = ctx.createGain();
+    airGain.gain.setValueAtTime(0.0001, now);
+    airGain.gain.linearRampToValueAtTime(0.024, now + 0.002);
+    airGain.gain.exponentialRampToValueAtTime(0.0001, now + 0.016);
+
+    airSource.connect(airBand);
+    airBand.connect(airGain);
+    airGain.connect(masterGain);
+    airSource.start(now);
+    airSource.stop(now + 0.02);
+
+    // 2. Neutral-sweet rounded dew shimmer (~34ms decay, zero wood thud)
+    const dewOsc = ctx.createOscillator();
+    const dewFilter = ctx.createBiquadFilter();
+    const dewGain = ctx.createGain();
+
+    dewOsc.type = "sine";
+    dewOsc.frequency.setValueAtTime(1850, now);
+    dewOsc.frequency.exponentialRampToValueAtTime(2480, now + 0.028);
+
+    dewFilter.type = "highshelf";
+    dewFilter.frequency.setValueAtTime(2200, now);
+    dewFilter.gain.setValueAtTime(3.5, now);
+
+    dewGain.gain.setValueAtTime(0.0001, now);
+    dewGain.gain.linearRampToValueAtTime(0.042, now + 0.0025);
+    dewGain.gain.exponentialRampToValueAtTime(0.0001, now + 0.036);
+
+    dewOsc.connect(dewFilter);
+    dewFilter.connect(dewGain);
+    dewGain.connect(masterGain);
+
+    dewOsc.start(now);
+    dewOsc.stop(now + 0.04);
+    dewOsc.onended = () => {
+      if (activeAirDewGain === masterGain) activeAirDewGain = null;
+      try {
+        airSource.disconnect();
+        airBand.disconnect();
+        airGain.disconnect();
+        dewOsc.disconnect();
+        dewFilter.disconnect();
+        dewGain.disconnect();
+        masterGain.disconnect();
+      } catch {}
+    };
+  } catch {}
+}
+
+/**
+ * Zone 3 — Aerodynamic Silk-Whoosh + Whisper-Soft Material Settle:
+ * ~240ms velocity-shaped pink/white noise sweep paired with a game-authentic
+ * non-melodic physical settle cue ("silk" card settle or "silicone" cushion settle).
+ */
+export function playMoCarouselAirWhoosh(
+  ctx: AudioContext | null,
+  outputNode: AudioNode | null,
+  isEnabled: boolean = true,
+  settleMaterial: "silk" | "silicone" = "silk"
+): void {
+  if (!isEnabled || !ctx || !outputNode) return;
+
+  try {
+    if (ctx.state === "suspended") {
+      ctx.resume().catch(() => {});
+    }
+    const now = ctx.currentTime;
+
+    // Audio Tail Protection for rapid swipes/chevron clicks
+    if (activeWhooshGain) {
+      try {
+        activeWhooshGain.gain.cancelScheduledValues(now);
+        activeWhooshGain.gain.setValueAtTime(Math.max(0.0001, activeWhooshGain.gain.value), now);
+        activeWhooshGain.gain.exponentialRampToValueAtTime(0.0001, now + 0.025);
+      } catch {}
+    }
+
+    const voiceGain = ctx.createGain();
+    voiceGain.gain.setValueAtTime(1, now);
+    voiceGain.connect(outputNode);
+    activeWhooshGain = voiceGain;
+
+    // 1. Aerodynamic ~240ms silk air wave (420Hz -> 1420Hz -> 580Hz)
+    const noiseSrc = ctx.createBufferSource();
+    noiseSrc.buffer = getVelvetPinkNoiseBuffer(ctx);
+
+    const sweepFilter = ctx.createBiquadFilter();
+    sweepFilter.type = "bandpass";
+    sweepFilter.Q.setValueAtTime(1.05, now);
+    sweepFilter.frequency.setValueAtTime(420, now);
+    sweepFilter.frequency.exponentialRampToValueAtTime(1420, now + 0.11);
+    sweepFilter.frequency.exponentialRampToValueAtTime(580, now + 0.24);
+
+    const sweepGain = ctx.createGain();
+    sweepGain.gain.setValueAtTime(0.0001, now);
+    sweepGain.gain.linearRampToValueAtTime(0.056, now + 0.085);
+    sweepGain.gain.exponentialRampToValueAtTime(0.012, now + 0.205);
+    sweepGain.gain.exponentialRampToValueAtTime(0.0001, now + 0.245);
+
+    noiseSrc.connect(sweepFilter);
+    sweepFilter.connect(sweepGain);
+    sweepGain.connect(voiceGain);
+    noiseSrc.start(now);
+    noiseSrc.stop(now + 0.255);
+
+    // 2. Whisper-soft physical settle cue near end of rotation (no melody note)
+    const settleAt = now + 0.195;
+    if (settleMaterial === "silk") {
+      const cardOsc = ctx.createOscillator();
+      const cardFilter = ctx.createBiquadFilter();
+      const cardGain = ctx.createGain();
+      cardOsc.type = "triangle";
+      cardOsc.frequency.setValueAtTime(360, settleAt);
+      cardOsc.frequency.exponentialRampToValueAtTime(220, settleAt + 0.028);
+
+      cardFilter.type = "lowpass";
+      cardFilter.frequency.setValueAtTime(540, settleAt);
+
+      cardGain.gain.setValueAtTime(0.0001, settleAt);
+      cardGain.gain.linearRampToValueAtTime(0.026, settleAt + 0.004);
+      cardGain.gain.exponentialRampToValueAtTime(0.0001, settleAt + 0.036);
+
+      cardOsc.connect(cardFilter);
+      cardFilter.connect(cardGain);
+      cardGain.connect(voiceGain);
+      cardOsc.start(settleAt);
+      cardOsc.stop(settleAt + 0.042);
+    } else {
+      const thudOsc = ctx.createOscillator();
+      const thudFilter = ctx.createBiquadFilter();
+      const thudGain = ctx.createGain();
+      thudOsc.type = "sine";
+      thudOsc.frequency.setValueAtTime(160, settleAt);
+      thudOsc.frequency.exponentialRampToValueAtTime(86, settleAt + 0.038);
+
+      thudFilter.type = "lowpass";
+      thudFilter.frequency.setValueAtTime(340, settleAt);
+
+      thudGain.gain.setValueAtTime(0.0001, settleAt);
+      thudGain.gain.linearRampToValueAtTime(0.055, settleAt + 0.005);
+      thudGain.gain.exponentialRampToValueAtTime(0.0001, settleAt + 0.046);
+
+      thudOsc.connect(thudFilter);
+      thudFilter.connect(thudGain);
+      thudGain.connect(voiceGain);
+      thudOsc.start(settleAt);
+      thudOsc.stop(settleAt + 0.052);
+    }
+
+    noiseSrc.onended = () => {
+      if (activeWhooshGain === voiceGain) activeWhooshGain = null;
+      try {
+        noiseSrc.disconnect();
+        sweepFilter.disconnect();
+        sweepGain.disconnect();
+        voiceGain.disconnect();
+      } catch {}
+    };
+  } catch {}
+}

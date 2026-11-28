@@ -7,6 +7,7 @@ import {
   Hand,
   HelpCircle,
   Sparkles,
+  Trophy,
   Undo2,
   Users,
   Volume2,
@@ -14,19 +15,27 @@ import {
   X,
 } from "lucide-react";
 import { BlockSyncConfettiRain } from "./BlockSyncConfettiRain";
+import {
+  ActiveSustainedAudioVoice,
+  activeSustainedBlocksVoices,
+  getBlocksAudioContext,
+  getBlocksAudioOutput,
+  playBlocksBoardOpenChime,
+  playBlocksRoyalFanfare,
+  playBlocksTrayDealTick,
+  stopSustainedBlocksAudio,
+} from "./blocksAudio";
 import { isHapticsEnabled, setGlobalHapticsEnabled } from "../../utils/haptics";
 import { Language } from "../../i18n/translations";
 import { useTranslation } from "../../i18n/useTranslation";
 import {
   BlocksMatchStandingEntry,
   BlocksSavedSession,
-  clearBlocksSavedSession,
   getBlocksMatchHistory,
   getSettings,
   loadBlocksSavedSession,
   loadBlocksVault,
   recordBlocksMatchHistory,
-  saveBlocksSavedSession,
   saveSettings,
   updateBlocksBestScore,
 } from "../../utils/storageEngine";
@@ -36,9 +45,14 @@ import {
   BlockSyncSoloRunEntry,
 } from "./BlockSyncEndGameModal";
 import {
-  BlockSyncSettingsAudioCue,
-  BlockSyncSettingsModal,
-} from "./BlockSyncSettingsModal";
+  clearBlocksSoloSessionLocalOnly,
+  hasSeenBlocksTutorial,
+  markBlocksTutorialSeen,
+  notifyBlocksStorageUpdated,
+  recordBlocksDailyCompletion,
+  saveBlocksSoloSessionLocalOnly,
+  type BlockSyncLaunchConfig,
+} from "./blocksStorage";
 import {
   BLOCK_POLYOMINO_SHAPES,
   clearPendingBlocksRoomSession,
@@ -61,13 +75,20 @@ import {
 } from "./blocksRoomEngine";
 
 export type {
+  BlockSyncLaunchConfig,
   BlockSyncRoomConfig,
   BlockSyncRoomMode,
   BlockSyncRoomResultPayload,
   PolyominoPiece,
 };
 
-const TUTORIAL_SEEN_KEY = "blocks_hasSeenHowToPlay";
+type BlockSyncSettingsAudioCue =
+  | "open"
+  | "close"
+  | "toggleOn"
+  | "toggleOff"
+  | "rowTap"
+  | "replayConfirm";
 
 export interface BlockSyncGameProps {
   darkMode: boolean;
@@ -78,6 +99,7 @@ export interface BlockSyncGameProps {
   isSettingsOpen?: boolean;
   hasPendingMultiplayerRoom?: boolean;
   suppressAutoHowToPlay?: boolean;
+  launchConfig?: BlockSyncLaunchConfig | null;
   onCloseSettings?: () => void;
   onToggleSoundEffects?: (enabled: boolean) => void;
   onToggleVibrations?: (enabled: boolean) => void;
@@ -85,6 +107,9 @@ export interface BlockSyncGameProps {
   onBackHome?: () => void;
   onOpenMoreGames?: () => void;
   onOpenMultiplayer?: () => void;
+  onModalOpenChange?: (isOpen: boolean) => void;
+  closeModalRef?: React.MutableRefObject<(() => boolean) | null>;
+  registerReplayTrigger?: (fn: (() => void) | null) => void;
   // Optional Phase 3A Multiplayer Room props (Solo remains 100% unchanged when omitted)
   multiplayerRoom?: BlockSyncRoomConfig | null;
   roomStandings?: BlockSyncRoomStandingEntry[];
@@ -187,67 +212,71 @@ const POLYOMINO_SHAPES: readonly BlockShapeSpec[] = BLOCK_POLYOMINO_SHAPES;
 // Vibrant saturated Soft-Square finishes (-300 lightest baseline stepping UP to -400/-500)
 const PASTEL_TILE_CLASSES_LIGHT: Record<PastelColorKey, string> = {
   yellow:
-    "bg-yellow-300 border border-amber-400/65 shadow-[inset_0_2px_3px_rgba(255,255,255,0.8),inset_0_-2px_4px_rgba(180,83,9,0.22),0_4px_14px_rgba(0,0,0,0.16)]",
+    "bg-yellow-300 border border-amber-400/70 shadow-[inset_0_2px_3px_rgba(255,255,255,0.82),inset_0_-3px_4px_rgba(180,83,9,0.28),0_4px_14px_rgba(0,0,0,0.16)]",
   emerald:
-    "bg-emerald-300 border border-emerald-400/65 shadow-[inset_0_2px_3px_rgba(255,255,255,0.78),inset_0_-2px_4px_rgba(4,120,87,0.2),0_4px_14px_rgba(0,0,0,0.16)]",
+    "bg-emerald-300 border border-emerald-400/70 shadow-[inset_0_2px_3px_rgba(255,255,255,0.80),inset_0_-3px_4px_rgba(4,120,87,0.26),0_4px_14px_rgba(0,0,0,0.16)]",
   "emerald-mid":
-    "bg-emerald-400 border border-emerald-500/70 shadow-[inset_0_2px_3px_rgba(255,255,255,0.68),inset_0_-2px_4px_rgba(6,95,70,0.24),0_4px_14px_rgba(0,0,0,0.16)]",
+    "bg-emerald-400 border border-emerald-500/75 shadow-[inset_0_2px_3px_rgba(255,255,255,0.72),inset_0_-3px_4px_rgba(6,95,70,0.30),0_4px_14px_rgba(0,0,0,0.16)]",
   teal:
-    "bg-teal-400 border border-teal-500/70 shadow-[inset_0_2px_3px_rgba(255,255,255,0.68),inset_0_-2px_4px_rgba(17,94,89,0.24),0_4px_14px_rgba(0,0,0,0.16)]",
+    "bg-teal-400 border border-teal-500/75 shadow-[inset_0_2px_3px_rgba(255,255,255,0.72),inset_0_-3px_4px_rgba(17,94,89,0.30),0_4px_14px_rgba(0,0,0,0.16)]",
   "emerald-rich":
-    "bg-emerald-500 border border-emerald-600/75 shadow-[inset_0_2px_3px_rgba(255,255,255,0.58),inset_0_-2px_4px_rgba(6,78,59,0.28),0_4px_14px_rgba(0,0,0,0.18)]",
+    "bg-emerald-500 border border-emerald-600/80 shadow-[inset_0_2px_3px_rgba(255,255,255,0.62),inset_0_-3px_4px_rgba(6,78,59,0.34),0_4px_14px_rgba(0,0,0,0.18)]",
   orange:
-    "bg-orange-300 border border-orange-400/65 shadow-[inset_0_2px_3px_rgba(255,255,255,0.78),inset_0_-2px_4px_rgba(194,65,12,0.2),0_4px_14px_rgba(0,0,0,0.16)]",
+    "bg-orange-300 border border-orange-400/70 shadow-[inset_0_2px_3px_rgba(255,255,255,0.80),inset_0_-3px_4px_rgba(194,65,12,0.26),0_4px_14px_rgba(0,0,0,0.16)]",
   amber:
-    "bg-amber-400 border border-amber-500/70 shadow-[inset_0_2px_3px_rgba(255,255,255,0.68),inset_0_-2px_4px_rgba(180,83,9,0.24),0_4px_14px_rgba(0,0,0,0.16)]",
+    "bg-amber-400 border border-amber-500/75 shadow-[inset_0_2px_3px_rgba(255,255,255,0.72),inset_0_-3px_4px_rgba(180,83,9,0.30),0_4px_14px_rgba(0,0,0,0.16)]",
   "orange-deep":
-    "bg-orange-400 border border-orange-500/70 shadow-[inset_0_2px_3px_rgba(255,255,255,0.68),inset_0_-2px_4px_rgba(154,52,18,0.24),0_4px_14px_rgba(0,0,0,0.16)]",
+    "bg-orange-400 border border-orange-500/75 shadow-[inset_0_2px_3px_rgba(255,255,255,0.72),inset_0_-3px_4px_rgba(154,52,18,0.30),0_4px_14px_rgba(0,0,0,0.16)]",
   sky:
-    "bg-sky-300 border border-sky-400/70 shadow-[inset_0_2px_3px_rgba(255,255,255,0.8),inset_0_-2px_4px_rgba(3,105,161,0.22),0_4px_14px_rgba(0,0,0,0.16)]",
+    "bg-sky-300 border border-sky-400/75 shadow-[inset_0_2px_3px_rgba(255,255,255,0.82),inset_0_-3px_4px_rgba(3,105,161,0.28),0_4px_14px_rgba(0,0,0,0.16)]",
   indigo:
-    "bg-indigo-400 border border-indigo-500/70 shadow-[inset_0_2px_3px_rgba(255,255,255,0.65),inset_0_-2px_4px_rgba(55,48,163,0.24),0_4px_14px_rgba(0,0,0,0.16)]",
+    "bg-indigo-400 border border-indigo-500/75 shadow-[inset_0_2px_3px_rgba(255,255,255,0.68),inset_0_-3px_4px_rgba(55,48,163,0.30),0_4px_14px_rgba(0,0,0,0.16)]",
   cyan:
-    "bg-cyan-400 border border-cyan-500/70 shadow-[inset_0_2px_3px_rgba(255,255,255,0.7),inset_0_-2px_4px_rgba(14,116,144,0.22),0_4px_14px_rgba(0,0,0,0.16)]",
+    "bg-cyan-400 border border-cyan-500/75 shadow-[inset_0_2px_3px_rgba(255,255,255,0.74),inset_0_-3px_4px_rgba(14,116,144,0.28),0_4px_14px_rgba(0,0,0,0.16)]",
   violet:
-    "bg-violet-400 border border-violet-500/70 shadow-[inset_0_2px_3px_rgba(255,255,255,0.66),inset_0_-2px_4px_rgba(91,33,182,0.24),0_4px_14px_rgba(0,0,0,0.16)]",
+    "bg-violet-400 border border-violet-500/75 shadow-[inset_0_2px_3px_rgba(255,255,255,0.70),inset_0_-3px_4px_rgba(91,33,182,0.30),0_4px_14px_rgba(0,0,0,0.16)]",
   purple:
-    "bg-purple-300 border border-purple-400/70 shadow-[inset_0_2px_3px_rgba(255,255,255,0.74),inset_0_-2px_4px_rgba(107,33,168,0.22),0_4px_14px_rgba(0,0,0,0.16)]",
+    "bg-purple-300 border border-purple-400/75 shadow-[inset_0_2px_3px_rgba(255,255,255,0.78),inset_0_-3px_4px_rgba(107,33,168,0.28),0_4px_14px_rgba(0,0,0,0.16)]",
   rose:
-    "bg-rose-400 border border-rose-500/70 shadow-[inset_0_2px_3px_rgba(255,255,255,0.66),inset_0_-2px_4px_rgba(159,18,57,0.24),0_4px_14px_rgba(0,0,0,0.16)]",
+    "bg-rose-400 border border-rose-500/75 shadow-[inset_0_2px_3px_rgba(255,255,255,0.70),inset_0_-3px_4px_rgba(159,18,57,0.30),0_4px_14px_rgba(0,0,0,0.16)]",
 };
 
-// Night-Safe Matte-Silicone Dark Palette (82-92% rich jewel saturation, lower luminance, soft 0.15 specular)
-// Calibrated for #0E141B / #19222C / #283747 dark surfaces: warm gold separated from tangerine orange, rich non-chalky purple
+// Night-Safe Matte-Silicone Dark Palette (crisp rgba(255,255,255,0.26) top specular + deeper same-hue bottom bevel)
+// Calibrated for #141A21 / #0E141B / #19222C / #283747 dark surfaces: warm gold separated from tangerine orange, rich non-chalky purple
 const PASTEL_TILE_CLASSES_DARK: Record<PastelColorKey, string> = {
   yellow:
-    "bg-[#E8B417] border border-[#BA860E]/75 shadow-[inset_0_2px_3px_rgba(255,255,255,0.15),inset_0_-3px_5px_rgba(140,82,4,0.52),0_5px_14px_rgba(0,0,0,0.45)]",
+    "bg-[#E8B417] border border-[#BA860E]/80 shadow-[inset_0_2px_3px_rgba(255,255,255,0.26),inset_0_-3px_5px_rgba(128,74,2,0.58),0_5px_14px_rgba(0,0,0,0.45)]",
   emerald:
-    "bg-[#20BD7A] border border-[#13945D]/75 shadow-[inset_0_2px_3px_rgba(255,255,255,0.15),inset_0_-3px_5px_rgba(6,95,70,0.54),0_5px_14px_rgba(0,0,0,0.45)]",
+    "bg-[#20BD7A] border border-[#13945D]/80 shadow-[inset_0_2px_3px_rgba(255,255,255,0.26),inset_0_-3px_5px_rgba(4,86,62,0.60),0_5px_14px_rgba(0,0,0,0.45)]",
   "emerald-mid":
-    "bg-[#15A86E] border border-[#0E8254]/75 shadow-[inset_0_2px_3px_rgba(255,255,255,0.14),inset_0_-3px_5px_rgba(6,78,59,0.56),0_5px_14px_rgba(0,0,0,0.45)]",
+    "bg-[#15A86E] border border-[#0E8254]/80 shadow-[inset_0_2px_3px_rgba(255,255,255,0.26),inset_0_-3px_5px_rgba(4,72,53,0.62),0_5px_14px_rgba(0,0,0,0.45)]",
   teal:
-    "bg-[#149B9E] border border-[#0D777A]/75 shadow-[inset_0_2px_3px_rgba(255,255,255,0.14),inset_0_-3px_5px_rgba(17,94,89,0.56),0_5px_14px_rgba(0,0,0,0.45)]",
+    "bg-[#149B9E] border border-[#0D777A]/80 shadow-[inset_0_2px_3px_rgba(255,255,255,0.26),inset_0_-3px_5px_rgba(12,80,76,0.62),0_5px_14px_rgba(0,0,0,0.45)]",
   "emerald-rich":
-    "bg-[#119464] border border-[#0B6E49]/75 shadow-[inset_0_2px_3px_rgba(255,255,255,0.14),inset_0_-3px_5px_rgba(4,66,46,0.58),0_5px_14px_rgba(0,0,0,0.46)]",
+    "bg-[#119464] border border-[#0B6E49]/80 shadow-[inset_0_2px_3px_rgba(255,255,255,0.26),inset_0_-3px_5px_rgba(3,58,40,0.64),0_5px_14px_rgba(0,0,0,0.46)]",
   orange:
-    "bg-[#E66A1C] border border-[#B84D0E]/75 shadow-[inset_0_2px_3px_rgba(255,255,255,0.15),inset_0_-3px_5px_rgba(154,52,18,0.54),0_5px_14px_rgba(0,0,0,0.45)]",
+    "bg-[#E66A1C] border border-[#B84D0E]/80 shadow-[inset_0_2px_3px_rgba(255,255,255,0.26),inset_0_-3px_5px_rgba(140,45,14,0.60),0_5px_14px_rgba(0,0,0,0.45)]",
   amber:
-    "bg-[#DF8616] border border-[#B3630B]/75 shadow-[inset_0_2px_3px_rgba(255,255,255,0.15),inset_0_-3px_5px_rgba(146,64,14,0.54),0_5px_14px_rgba(0,0,0,0.45)]",
+    "bg-[#DF8616] border border-[#B3630B]/80 shadow-[inset_0_2px_3px_rgba(255,255,255,0.26),inset_0_-3px_5px_rgba(132,56,10,0.60),0_5px_14px_rgba(0,0,0,0.45)]",
   "orange-deep":
-    "bg-[#DE4B1E] border border-[#AC330F]/75 shadow-[inset_0_2px_3px_rgba(255,255,255,0.14),inset_0_-3px_5px_rgba(124,45,18,0.56),0_5px_14px_rgba(0,0,0,0.45)]",
+    "bg-[#DE4B1E] border border-[#AC330F]/80 shadow-[inset_0_2px_3px_rgba(255,255,255,0.26),inset_0_-3px_5px_rgba(116,38,14,0.62),0_5px_14px_rgba(0,0,0,0.45)]",
   sky:
-    "bg-[#1FA1E8] border border-[#147CB8]/75 shadow-[inset_0_2px_3px_rgba(255,255,255,0.15),inset_0_-3px_5px_rgba(7,89,133,0.54),0_5px_14px_rgba(0,0,0,0.45)]",
+    "bg-[#1FA1E8] border border-[#147CB8]/80 shadow-[inset_0_2px_3px_rgba(255,255,255,0.26),inset_0_-3px_5px_rgba(6,80,122,0.60),0_5px_14px_rgba(0,0,0,0.45)]",
   indigo:
-    "bg-[#4B5AE0] border border-[#3642B5]/75 shadow-[inset_0_2px_3px_rgba(255,255,255,0.14),inset_0_-3px_5px_rgba(49,46,129,0.58),0_5px_14px_rgba(0,0,0,0.45)]",
+    "bg-[#4B5AE0] border border-[#3642B5]/80 shadow-[inset_0_2px_3px_rgba(255,255,255,0.26),inset_0_-3px_5px_rgba(42,38,116,0.64),0_5px_14px_rgba(0,0,0,0.45)]",
   cyan:
-    "bg-[#17B5C9] border border-[#0E8C9C]/75 shadow-[inset_0_2px_3px_rgba(255,255,255,0.15),inset_0_-3px_5px_rgba(14,116,144,0.54),0_5px_14px_rgba(0,0,0,0.45)]",
+    "bg-[#17B5C9] border border-[#0E8C9C]/80 shadow-[inset_0_2px_3px_rgba(255,255,255,0.26),inset_0_-3px_5px_rgba(11,102,128,0.60),0_5px_14px_rgba(0,0,0,0.45)]",
   violet:
-    "bg-[#7A42DE] border border-[#5B2BB5]/75 shadow-[inset_0_2px_3px_rgba(255,255,255,0.14),inset_0_-3px_5px_rgba(76,29,149,0.58),0_5px_14px_rgba(0,0,0,0.45)]",
+    "bg-[#7A42DE] border border-[#5B2BB5]/80 shadow-[inset_0_2px_3px_rgba(255,255,255,0.26),inset_0_-3px_5px_rgba(66,24,136,0.64),0_5px_14px_rgba(0,0,0,0.45)]",
   purple:
-    "bg-[#9B42D6] border border-[#782AA8]/75 shadow-[inset_0_2px_3px_rgba(255,255,255,0.14),inset_0_-3px_5px_rgba(88,28,135,0.56),0_5px_14px_rgba(0,0,0,0.45)]",
+    "bg-[#9B42D6] border border-[#782AA8]/80 shadow-[inset_0_2px_3px_rgba(255,255,255,0.26),inset_0_-3px_5px_rgba(78,22,122,0.62),0_5px_14px_rgba(0,0,0,0.45)]",
   rose:
-    "bg-[#E03158] border border-[#B01E40]/75 shadow-[inset_0_2px_3px_rgba(255,255,255,0.15),inset_0_-3px_5px_rgba(136,19,55,0.56),0_5px_14px_rgba(0,0,0,0.45)]",
+    "bg-[#E03158] border border-[#B01E40]/80 shadow-[inset_0_2px_3px_rgba(255,255,255,0.26),inset_0_-3px_5px_rgba(122,14,48,0.62),0_5px_14px_rgba(0,0,0,0.45)]",
 };
+
+export function getBlockSyncTileClasses(darkMode: boolean): Record<string, string> {
+  return darkMode ? PASTEL_TILE_CLASSES_DARK : PASTEL_TILE_CLASSES_LIGHT;
+}
 
 const HOVER_PREVIEW_CLASSES_LIGHT: Record<PastelColorKey, string> = {
   yellow:
@@ -1056,52 +1085,6 @@ function resolveGridPlacement(
   };
 }
 
-let sharedBlocksAudioCtx: AudioContext | null = null;
-let sharedBlocksMasterGain: GainNode | null = null;
-
-function getBlocksAudioContext(): AudioContext | null {
-  if (typeof window === "undefined") return null;
-  try {
-    if (!sharedBlocksAudioCtx) {
-      const AudioCtx =
-        window.AudioContext ||
-        (window as Window & { webkitAudioContext?: typeof AudioContext })
-          .webkitAudioContext;
-      if (!AudioCtx) return null;
-      const ctx = new AudioCtx();
-      const masterGain = ctx.createGain();
-      masterGain.gain.value = 0.85;
-
-      // Master bus soft compressor prevents multi-note marimba clipping on loud speakers
-      if (typeof ctx.createDynamicsCompressor === "function") {
-        const compressor = ctx.createDynamicsCompressor();
-        compressor.threshold.setValueAtTime(-14, ctx.currentTime);
-        compressor.knee.setValueAtTime(16, ctx.currentTime);
-        compressor.ratio.setValueAtTime(4, ctx.currentTime);
-        compressor.attack.setValueAtTime(0.003, ctx.currentTime);
-        compressor.release.setValueAtTime(0.14, ctx.currentTime);
-        masterGain.connect(compressor);
-        compressor.connect(ctx.destination);
-      } else {
-        masterGain.connect(ctx.destination);
-      }
-
-      sharedBlocksAudioCtx = ctx;
-      sharedBlocksMasterGain = masterGain;
-    }
-    if (sharedBlocksAudioCtx.state === "suspended") {
-      void sharedBlocksAudioCtx.resume();
-    }
-    return sharedBlocksAudioCtx;
-  } catch {
-    return null;
-  }
-}
-
-function getBlocksAudioOutput(ctx: AudioContext): AudioNode {
-  return sharedBlocksMasterGain ?? ctx.destination;
-}
-
 /**
  * Generates a subtle, soft matte silicone pickup cue when lifting a piece from the tray.
  */
@@ -1239,8 +1222,8 @@ function playSiliconeThudSound(soundEnabled = true, isDucked = false): void {
 }
 
 /**
- * Generates a warm, low-pass filtered ascending clear chime when Sudoku rows, columns,
- * or 3x3 sub-grids clear, scaling cleanly with lines/boxes cleared without harsh partials.
+ * Generates a warm, low-pass filtered rising C Major Pentatonic zen chime
+ * (0ms onset, ±4% organic micro-pitch drift, Audio Tail Protection) on line/box clears.
  */
 function playMarimbaClearSound(
   comboCount = 1,
@@ -1252,34 +1235,34 @@ function playMarimbaClearSound(
   if (!ctx) return;
 
   try {
-    const now = ctx.currentTime + 0.02;
+    const now = ctx.currentTime;
     const output = getBlocksAudioOutput(ctx);
     const effectiveCombo = Math.max(1, comboCount);
     const effectiveStreak = Math.max(1, streakCount);
+    const microDrift = 0.96 + Math.random() * 0.08; // ±4% organic pitch variation
 
     const clearFilter = ctx.createBiquadFilter();
     clearFilter.type = "lowpass";
-    clearFilter.frequency.setValueAtTime(2100, now);
+    clearFilter.frequency.setValueAtTime(2200, now);
     clearFilter.Q.setValueAtTime(0.65, now);
     clearFilter.connect(output);
 
+    // Pure C Major Pentatonic (C5, D5, E5, G5, A5, C6)
     const baseNotes =
       effectiveCombo >= 3
-        ? [523.25, 659.25, 783.99, 987.77, 1046.5, 1318.51]
+        ? [523.25, 587.33, 659.25, 783.99, 880.0, 1046.5]
         : effectiveCombo === 2 || effectiveStreak >= 2
-          ? [523.25, 659.25, 783.99, 987.77, 1046.5]
-          : [523.25, 659.25, 783.99, 987.77];
+          ? [523.25, 659.25, 783.99, 880.0, 1046.5]
+          : [523.25, 659.25, 783.99, 1046.5];
 
     // Gentle semitone lift on consecutive clear streaks (capped at +4 semitones)
-    const pitchMultiplier = Math.pow(
-      2,
-      Math.min(effectiveStreak - 1, 4) / 12
-    );
+    const pitchMultiplier =
+      Math.pow(2, Math.min(effectiveStreak - 1, 4) / 12) * microDrift;
     const noteGainPeak = Math.max(0.16, 0.23 - baseNotes.length * 0.01);
 
     baseNotes.forEach((rawFreq, idx) => {
       const freq = rawFreq * pitchMultiplier;
-      const start = now + idx * 0.05;
+      const start = now + idx * 0.046;
       const osc = ctx.createOscillator();
       const shimmer = ctx.createOscillator();
       const gain = ctx.createGain();
@@ -1292,12 +1275,18 @@ function playMarimbaClearSound(
       shimmer.frequency.setValueAtTime(freq * 2, start);
 
       gain.gain.setValueAtTime(0.0001, start);
-      gain.gain.linearRampToValueAtTime(noteGainPeak, start + 0.01);
-      gain.gain.exponentialRampToValueAtTime(0.0001, start + 0.28);
+      gain.gain.linearRampToValueAtTime(noteGainPeak, start + 0.007);
+      gain.gain.exponentialRampToValueAtTime(0.0001, start + 0.29);
 
       shimmerGain.gain.setValueAtTime(0.0001, start);
-      shimmerGain.gain.linearRampToValueAtTime(0.028, start + 0.008);
+      shimmerGain.gain.linearRampToValueAtTime(0.028, start + 0.007);
       shimmerGain.gain.exponentialRampToValueAtTime(0.0001, start + 0.14);
+
+      const voice: ActiveSustainedAudioVoice = { gain, oscs: [osc, shimmer] };
+      activeSustainedBlocksVoices.add(voice);
+      osc.onended = () => {
+        activeSustainedBlocksVoices.delete(voice);
+      };
 
       osc.connect(gain);
       shimmer.connect(shimmerGain);
@@ -1306,44 +1295,14 @@ function playMarimbaClearSound(
 
       osc.start(start);
       shimmer.start(start);
-      osc.stop(start + 0.3);
+      osc.stop(start + 0.31);
       shimmer.stop(start + 0.16);
     });
   } catch { }
 }
 
-interface ActiveSustainedAudioVoice {
-  gain: GainNode;
-  oscs: OscillatorNode[];
-}
-
-const activeSustainedBlocksVoices = new Set<ActiveSustainedAudioVoice>();
-
-function stopSustainedBlocksAudio(fadeSeconds = 0.05): void {
-  const ctx = sharedBlocksAudioCtx;
-  if (!ctx) {
-    activeSustainedBlocksVoices.clear();
-    return;
-  }
-  const now = ctx.currentTime;
-  activeSustainedBlocksVoices.forEach((voice) => {
-    try {
-      voice.gain.gain.cancelScheduledValues(now);
-      const currentVal = Math.max(0.0001, voice.gain.gain.value || 0.0001);
-      voice.gain.gain.setValueAtTime(currentVal, now);
-      voice.gain.gain.exponentialRampToValueAtTime(0.0001, now + fadeSeconds);
-      voice.oscs.forEach((osc) => {
-        try {
-          osc.stop(now + fadeSeconds + 0.015);
-        } catch { }
-      });
-    } catch { }
-  });
-  activeSustainedBlocksVoices.clear();
-}
-
 /**
- * Short fire-and-forget 2-note Zen shimmer when crossing previous best mid-game.
+ * Short C Major Pentatonic 3-note Zen sparkle when crossing previous best mid-game.
  */
 function playMidGameBestShimmerSound(soundEnabled = true): void {
   if (!soundEnabled || getSettings().soundEffects === false) return;
@@ -1353,10 +1312,10 @@ function playMidGameBestShimmerSound(soundEnabled = true): void {
   try {
     const now = ctx.currentTime;
     const output = getBlocksAudioOutput(ctx);
-    const notes = [783.99, 1174.66]; // G5 -> D6
+    const notes = [783.99, 1046.5, 1318.51]; // G5 -> C6 -> E6 (C Major Pentatonic)
 
     notes.forEach((freq, idx) => {
-      const start = now + idx * 0.075;
+      const start = now + idx * 0.068;
       const osc = ctx.createOscillator();
       const filter = ctx.createBiquadFilter();
       const gain = ctx.createGain();
@@ -1365,17 +1324,23 @@ function playMidGameBestShimmerSound(soundEnabled = true): void {
       osc.frequency.setValueAtTime(freq, start);
 
       filter.type = "lowpass";
-      filter.frequency.setValueAtTime(2400, start);
+      filter.frequency.setValueAtTime(2450, start);
 
       gain.gain.setValueAtTime(0.0001, start);
-      gain.gain.linearRampToValueAtTime(0.16, start + 0.008);
-      gain.gain.exponentialRampToValueAtTime(0.0001, start + 0.24);
+      gain.gain.linearRampToValueAtTime(0.14, start + 0.008);
+      gain.gain.exponentialRampToValueAtTime(0.0001, start + 0.26);
+
+      const voice: ActiveSustainedAudioVoice = { gain, oscs: [osc] };
+      activeSustainedBlocksVoices.add(voice);
+      osc.onended = () => {
+        activeSustainedBlocksVoices.delete(voice);
+      };
 
       osc.connect(filter);
       filter.connect(gain);
       gain.connect(output);
       osc.start(start);
-      osc.stop(start + 0.26);
+      osc.stop(start + 0.28);
     });
   } catch { }
 }
@@ -1564,7 +1529,7 @@ function playRushMinuteMarkerSound(soundEnabled = true): void {
   try {
     const now = ctx.currentTime;
     const output = getBlocksAudioOutput(ctx);
-    [784, 987.77].forEach((freq, idx) => {
+    [659.25, 783.99].forEach((freq, idx) => {
       const start = now + idx * 0.085;
       const osc = ctx.createOscillator();
       const gain = ctx.createGain();
@@ -1792,8 +1757,14 @@ function triggerBlockSyncHaptic(kind: BlockSyncHapticKind): void {
   } catch { }
 }
 
-function triggerHapticSnap(isCombo = false): void {
-  triggerBlockSyncHaptic(isCombo ? "combo" : "light");
+function triggerHapticSnap(groupsCleared = 0, isCelebration = false): void {
+  if (isCelebration || groupsCleared >= 2) {
+    triggerBlockSyncHaptic("success-double");
+  } else if (groupsCleared > 0) {
+    triggerBlockSyncHaptic("success");
+  } else {
+    triggerBlockSyncHaptic("medium");
+  }
 }
 
 function checkBlockSyncReducedMotion(): boolean {
@@ -1802,6 +1773,155 @@ function checkBlockSyncReducedMotion(): boolean {
   }
   return window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 }
+
+/**
+ * Shared sculpted 3D metallic gold-and-pastel specular emblem for Block Sync
+ * mid-game record crossings and Beat 3 celebration crest (zero flat wireframe outline).
+ */
+const BlockSyncSculptedGlint: React.FC<{
+  tone: "record" | "podium" | "time_up" | "quiet";
+  darkMode: boolean;
+  uidSuffix: string;
+  sizeClass?: string;
+}> = ({ tone, darkMode, uidSuffix, sizeClass = "w-12 h-12 sm:w-14 sm:h-14" }) => {
+  const isCoolTone = tone === "time_up";
+  const bodyGradId = `bs-glint-body-${uidSuffix}`;
+  const bevelGradId = `bs-glint-bevel-${uidSuffix}`;
+  const specGradId = `bs-glint-spec-${uidSuffix}`;
+  const gemGradId = `bs-glint-gem-${uidSuffix}`;
+
+  return (
+    <svg
+      viewBox="0 0 64 64"
+      aria-hidden="true"
+      className={`relative shrink-0 ${sizeClass} ${isCoolTone
+        ? darkMode
+          ? "drop-shadow-[0_6px_18px_rgba(56,189,248,0.45)]"
+          : "drop-shadow-[0_6px_16px_rgba(43,140,238,0.34)]"
+        : darkMode
+          ? "drop-shadow-[0_6px_20px_rgba(251,191,36,0.5)]"
+          : "drop-shadow-[0_6px_18px_rgba(217,119,6,0.36)]"
+        }`}
+      fill="none"
+    >
+      <defs>
+        <linearGradient id={bodyGradId} x1="12" y1="10" x2="52" y2="54" gradientUnits="userSpaceOnUse">
+          {isCoolTone ? (
+            <>
+              <stop offset="0%" stopColor="#F0F9FF" />
+              <stop offset="42%" stopColor="#7DD3FC" />
+              <stop offset="100%" stopColor="#0284C7" />
+            </>
+          ) : (
+            <>
+              <stop offset="0%" stopColor="#FFFBEB" />
+              <stop offset="38%" stopColor="#FDE047" />
+              <stop offset="78%" stopColor="#F59E0B" />
+              <stop offset="100%" stopColor="#B45309" />
+            </>
+          )}
+        </linearGradient>
+        <linearGradient id={bevelGradId} x1="32" y1="30" x2="32" y2="54" gradientUnits="userSpaceOnUse">
+          {isCoolTone ? (
+            <>
+              <stop offset="0%" stopColor="#38BDF8" />
+              <stop offset="100%" stopColor="#0369A1" />
+            </>
+          ) : (
+            <>
+              <stop offset="0%" stopColor="#FBBF24" />
+              <stop offset="100%" stopColor="#92400E" />
+            </>
+          )}
+        </linearGradient>
+        <linearGradient id={specGradId} x1="16" y1="12" x2="46" y2="34" gradientUnits="userSpaceOnUse">
+          <stop offset="0%" stopColor="#FFFFFF" stopOpacity="0.92" />
+          <stop offset="65%" stopColor="#FFFFFF" stopOpacity="0.22" />
+          <stop offset="100%" stopColor="#FFFFFF" stopOpacity="0" />
+        </linearGradient>
+        <radialGradient id={gemGradId} cx="35%" cy="30%" r="70%">
+          <stop offset="0%" stopColor="#FFFFFF" />
+          <stop offset="55%" stopColor={isCoolTone ? "#BAE6FD" : "#FEF3C7"} />
+          <stop offset="100%" stopColor={isCoolTone ? "#0EA5E9" : "#D97706"} />
+        </radialGradient>
+      </defs>
+
+      {isCoolTone ? (
+        <>
+          {/* Sculpted Faceted Diamond Starburst Emblem */}
+          <path d="M32 6 L44 22 L32 32 L20 22 Z" fill={`url(#${bodyGradId})`} />
+          <path d="M32 6 L32 32 L20 22 Z" fill={`url(#${specGradId})`} />
+          <path d="M20 22 L32 32 L12 38 Z" fill={`url(#${bodyGradId})`} opacity="0.92" />
+          <path d="M44 22 L52 38 L32 32 Z" fill={`url(#${bevelGradId})`} />
+          <path d="M12 38 L32 32 L32 58 Z" fill={`url(#${bevelGradId})`} opacity="0.94" />
+          <path d="M52 38 L32 58 L32 32 Z" fill={`url(#${bevelGradId})`} />
+          <circle cx="32" cy="31" r="4.5" fill={`url(#${gemGradId})`} />
+        </>
+      ) : (
+        <>
+          {/* Sculpted 3D Metallic Gold-and-Pastel Crown & Top Diamond Glint */}
+          <path
+            d="M11 43 L14 21 L24 31 L32 14 L40 31 L50 21 L53 43 Z"
+            fill={`url(#${bodyGradId})`}
+          />
+          {/* Left-side specular highlight facet */}
+          <path
+            d="M14 21 L24 31 L32 14 L32 43 L11 43 Z"
+            fill={`url(#${specGradId})`}
+          />
+          {/* Rich lower gold/amber bevel base bar */}
+          <rect x="11" y="43" width="42" height="8" rx="4" fill={`url(#${bevelGradId})`} />
+          <rect x="13" y="43.8" width="38" height="2" rx="1" fill="#FFFFFF" opacity="0.45" />
+          {/* Sculpted pastel-pearl tip spheres & center jewel */}
+          <circle cx="14" cy="19.5" r="3" fill={`url(#${gemGradId})`} />
+          <circle cx="32" cy="12" r="3.8" fill={`url(#${gemGradId})`} />
+          <circle cx="50" cy="19.5" r="3" fill={`url(#${gemGradId})`} />
+          <path d="M32 25 L36.5 32 L32 39 L27.5 32 Z" fill={`url(#${gemGradId})`} />
+        </>
+      )}
+    </svg>
+  );
+};
+
+/**
+ * Cornerless, borderless multi-stop radial atmospheric mist backdrop:
+ * dense theme color directly behind text for 100% legibility -> seamless fade to 0 alpha.
+ */
+const BlockSyncFeatheredAura: React.FC<{
+  tone: "record" | "podium" | "time_up" | "quiet";
+  darkMode: boolean;
+}> = ({ tone, darkMode }) => {
+  const isCool = tone === "time_up";
+  return (
+    <div
+      aria-hidden="true"
+      className="pointer-events-none absolute -inset-x-28 -inset-y-16 select-none"
+    >
+      {/* Primary dense theme mist core fading to 0 well before container edges */}
+      <div
+        className="absolute inset-0 blur-xl"
+        style={{
+          background: darkMode
+            ? "radial-gradient(ellipse 56% 46% at 50% 54%, rgba(20, 26, 33, 0.96) 0%, rgba(20, 26, 33, 0.88) 38%, rgba(20, 26, 33, 0.45) 64%, rgba(20, 26, 33, 0) 86%)"
+            : "radial-gradient(ellipse 56% 46% at 50% 54%, rgba(244, 248, 251, 0.97) 0%, rgba(244, 248, 251, 0.9) 38%, rgba(244, 248, 251, 0.48) 64%, rgba(244, 248, 251, 0) 86%)",
+        }}
+      />
+      {/* Soft warm gold or cool sky atmospheric shimmer mist */}
+      <div
+        className="absolute inset-0 blur-2xl"
+        style={{
+          background: isCool
+            ? darkMode
+              ? "radial-gradient(ellipse 46% 38% at 50% 42%, rgba(56, 189, 248, 0.24) 0%, rgba(20, 26, 33, 0) 76%)"
+              : "radial-gradient(ellipse 46% 38% at 50% 42%, rgba(56, 189, 248, 0.22) 0%, rgba(244, 248, 251, 0) 76%)"
+            : darkMode
+              ? "radial-gradient(ellipse 46% 38% at 50% 42%, rgba(251, 191, 36, 0.24) 0%, rgba(20, 26, 33, 0) 76%)"
+              : "radial-gradient(ellipse 46% 38% at 50% 42%, rgba(251, 191, 36, 0.26) 0%, rgba(244, 248, 251, 0) 76%)",
+        }}
+      />
+    </div>
+  );
+};
 
 /**
  * Block Sync (/blocks) — Zen 9x9 Sudoku-Block Hybrid.
@@ -1814,17 +1934,21 @@ export const BlockSyncGame: React.FC<BlockSyncGameProps> = ({
   uid,
   soundEffects,
   vibrations,
-  language,
+  language: _language,
   isSettingsOpen = false,
   hasPendingMultiplayerRoom = false,
   suppressAutoHowToPlay = false,
+  launchConfig = null,
   onCloseSettings,
   onToggleSoundEffects,
   onToggleVibrations,
-  onLanguageChange,
+  onLanguageChange: _onLanguageChange,
   onBackHome,
-  onOpenMoreGames,
+  onOpenMoreGames: _onOpenMoreGames,
   onOpenMultiplayer,
+  onModalOpenChange,
+  closeModalRef,
+  registerReplayTrigger,
   multiplayerRoom = null,
   roomStandings,
   onSubmitRoomResult,
@@ -1834,7 +1958,12 @@ export const BlockSyncGame: React.FC<BlockSyncGameProps> = ({
   const tRef = useRef(t);
   tRef.current = t;
   const isRoomMode = Boolean(multiplayerRoom);
-  const isUndoAllowed = !multiplayerRoom || multiplayerRoom.undoAllowed;
+  const effectiveMode: BlockSyncRoomMode = multiplayerRoom?.mode ?? launchConfig?.mode ?? "classic";
+  const effectiveTimeLimitSec = multiplayerRoom?.timeLimitSec ?? launchConfig?.timeLimitSec ?? 180;
+  const activeSeed: number | null = multiplayerRoom?.roomSeed ?? launchConfig?.seed ?? null;
+  const isUndoAllowed = multiplayerRoom
+    ? multiplayerRoom.undoAllowed
+    : (launchConfig?.undoAllowed ?? true);
 
   const initialSessionRef = useRef<BlocksSavedSession | null | undefined>(undefined);
   const initialPendingRoomRef = useRef<BlockSyncPendingRoomSession | null | undefined>(undefined);
@@ -1849,7 +1978,10 @@ export const BlockSyncGame: React.FC<BlockSyncGameProps> = ({
           candidateRoom.config.mode === multiplayerRoom.mode
           ? candidateRoom
           : null;
-    } else {
+    } else if (launchConfig?.resumeSession) {
+      initialPendingRoomRef.current = null;
+      initialSessionRef.current = launchConfig.resumeSession;
+    } else if (effectiveMode === "classic" && activeSeed === null) {
       initialPendingRoomRef.current = null;
       const candidate = loadBlocksSavedSession(uid);
       initialSessionRef.current =
@@ -1860,6 +1992,9 @@ export const BlockSyncGame: React.FC<BlockSyncGameProps> = ({
           candidate.currentBlocks.every((p) => !p || p.color in PASTEL_TILE_CLASSES_LIGHT)
           ? candidate
           : null;
+    } else {
+      initialPendingRoomRef.current = null;
+      initialSessionRef.current = null;
     }
   }
   const restoredSession = initialSessionRef.current;
@@ -1918,8 +2053,8 @@ export const BlockSyncGame: React.FC<BlockSyncGameProps> = ({
         restoredPendingRoom.roomTrayIndex
       );
     }
-    if (multiplayerRoom) {
-      return generateSeededBlockTray(multiplayerRoom.roomSeed, 0);
+    if (activeSeed !== null) {
+      return generateSeededBlockTray(activeSeed, 0);
     }
     return spawnThreeBlocks(0);
   });
@@ -1932,14 +2067,22 @@ export const BlockSyncGame: React.FC<BlockSyncGameProps> = ({
     () => loadBlocksVault(uid).bestScore
   );
   const [rushRemainingSec, setRushRemainingSec] = useState<number | null>(() => {
-    if (multiplayerRoom?.mode !== "rush") return null;
+    if (effectiveMode !== "rush") return null;
     if (restoredPendingRoom?.rushEndAt) {
       return Math.max(0, Math.ceil((restoredPendingRoom.rushEndAt - Date.now()) / 1000));
     }
-    return multiplayerRoom.timeLimitSec;
+    return effectiveTimeLimitSec;
   });
   const [clearFeedback, setClearFeedback] = useState<ClearFeedback | null>(null);
   const [isBoardLockedBeat, setIsBoardLockedBeat] = useState<boolean>(false);
+  const [trayDealState, setTrayDealState] = useState<{
+    key: number;
+    shouldAnimate: boolean;
+  }>({ key: 1, shouldAnimate: false });
+  const [placedPopKeys, setPlacedPopKeys] = useState<Set<string>>(() => new Set());
+  const [clearShockwaves, setClearShockwaves] = useState<
+    Array<{ id: number; cxPct: number; cyPct: number; isCombo: boolean }>
+  >([]);
   const [midGameBestBanner, setMidGameBestBanner] = useState<{
     id: number;
     exiting: boolean;
@@ -1949,6 +2092,31 @@ export const BlockSyncGame: React.FC<BlockSyncGameProps> = ({
     burstKey: number;
   }>({ active: false, burstKey: 0 });
   const [bestCardGoldPulse, setBestCardGoldPulse] = useState<boolean>(false);
+  const [endFinalePhase, setEndFinalePhase] = useState<
+    "idle" | "beat1_settle" | "beat2_elevate" | "beat3_crest" | "beat4_modal"
+  >("idle");
+  const [showFinaleRibbon, setShowFinaleRibbon] = useState<boolean>(false);
+  const [crestDissolving, setCrestDissolving] = useState<boolean>(false);
+  const [finaleContext, setFinaleContext] = useState<{
+    isCelebratory: boolean;
+    headline: string;
+    tone: "record" | "podium" | "time_up" | "quiet";
+    isNewBest: boolean;
+    selfRank: number | null;
+  }>({
+    isCelebratory: false,
+    headline: "",
+    tone: "quiet",
+    isNewBest: false,
+    selfRank: null,
+  });
+  const [finaleConfetti, setFinaleConfetti] = useState<{
+    active: boolean;
+    burstKey: number;
+    intensity: "full" | "podium";
+  }>({ active: false, burstKey: 0, intensity: "podium" });
+  const [isEndGamePeeking, setIsEndGamePeeking] = useState<boolean>(false);
+  const [hasPeekedThisRun, setHasPeekedThisRun] = useState<boolean>(false);
   const [gameOverSummary, setGameOverSummary] = useState<GameOverSummary | null>(null);
   const [dragState, setDragState] = useState<ActiveDragState | null>(null);
   const [hoverCells, setHoverCells] = useState<GridCoord[]>([]);
@@ -1986,7 +2154,7 @@ export const BlockSyncGame: React.FC<BlockSyncGameProps> = ({
     try {
       return (
         typeof window !== "undefined" &&
-        localStorage.getItem(TUTORIAL_SEEN_KEY) !== "1" &&
+        !hasSeenBlocksTutorial(uid) &&
         loadBlocksVault(uid).gamesPlayed === 0 &&
         getBlocksMatchHistory(uid).length === 0
       );
@@ -2023,12 +2191,7 @@ export const BlockSyncGame: React.FC<BlockSyncGameProps> = ({
       tutorialAutoTimerRef.current = null;
     }
 
-    let alreadySeen = false;
-    try {
-      alreadySeen = localStorage.getItem(TUTORIAL_SEEN_KEY) === "1";
-    } catch {
-      alreadySeen = true;
-    }
+    const alreadySeen = hasSeenBlocksTutorial(uid);
     const hasCompletedMatches =
       loadBlocksVault(uid).gamesPlayed > 0 || getBlocksMatchHistory(uid).length > 0;
 
@@ -2046,11 +2209,7 @@ export const BlockSyncGame: React.FC<BlockSyncGameProps> = ({
     tutorialAutoTimerRef.current = window.setTimeout(() => {
       tutorialAutoTimerRef.current = null;
       setIsFirstTimeTutorialPending(false);
-      try {
-        if (localStorage.getItem(TUTORIAL_SEEN_KEY) === "1") return;
-      } catch {
-        return;
-      }
+      if (hasSeenBlocksTutorial(uidRef.current)) return;
       if (
         suppressAutoHowToPlayRef.current ||
         isSettingsOpenRef.current ||
@@ -2115,22 +2274,34 @@ export const BlockSyncGame: React.FC<BlockSyncGameProps> = ({
   const midGameBannerExitTimerRef = useRef<number | null>(null);
   const milestoneRainTimerRef = useRef<number | null>(null);
   const bestPulseTimerRef = useRef<number | null>(null);
+  const trayDealTimersRef = useRef<number[]>([]);
+  const placedPopTimerRef = useRef<number | null>(null);
+  const shockwaveTimersRef = useRef<Set<number>>(new Set());
+  const finaleTimersRef = useRef<number[]>([]);
+  const finaleAudioPlayedRef = useRef<boolean>(false);
+  const endFinalePhaseRef = useRef<
+    "idle" | "beat1_settle" | "beat2_elevate" | "beat3_crest" | "beat4_modal"
+  >("idle");
+  const isEndGamePeekingRef = useRef<boolean>(false);
+  const finaleContextRef = useRef(finaleContext);
+  finaleContextRef.current = finaleContext;
   const clearBatchSeqRef = useRef<number>(0);
+  const shockwaveSeqRef = useRef<number>(0);
   const feedbackSeqRef = useRef<number>(0);
   const midGameSeqRef = useRef<number>(0);
   const clearStreakRef = useRef<number>(restoredSession?.clearStreak ?? 0);
   const hasCrossedBestThisRunRef = useRef<boolean>(
     Boolean(
       initialSessionBest > 0 &&
-        ((restoredSession && restoredSession.score > initialSessionBest) ||
-          (restoredPendingRoom && restoredPendingRoom.score > initialSessionBest))
+      ((restoredSession && restoredSession.score > initialSessionBest) ||
+        (restoredPendingRoom && restoredPendingRoom.score > initialSessionBest))
     )
   );
   const matchRecordedForCurrentRunRef = useRef<boolean>(false);
   const hasPlacedPieceInRunRef = useRef<boolean>(
     Boolean(
       (restoredSession && restoredSession.score > 0) ||
-        (restoredPendingRoom && restoredPendingRoom.score > 0)
+      (restoredPendingRoom && restoredPendingRoom.score > 0)
     )
   );
   const lastTrayShapeIdsRef = useRef<BlockShapeId[]>(
@@ -2163,13 +2334,14 @@ export const BlockSyncGame: React.FC<BlockSyncGameProps> = ({
   );
 
   const roomTrayIndexRef = useRef<number>(restoredPendingRoom?.roomTrayIndex ?? 0);
+  const soloTrayIndexRef = useRef<number>(0);
   const linesClearedRef = useRef<number>(restoredPendingRoom?.linesCleared ?? 0);
   const bestComboRef = useRef<number>(restoredPendingRoom?.bestCombo ?? 0);
   const roomStartedAtRef = useRef<number>(restoredPendingRoom?.startedAt ?? Date.now());
   const roomSubmittedForCurrentRunRef = useRef<boolean>(false);
   const rushEndAtRef = useRef<number | null>(
-    multiplayerRoom?.mode === "rush"
-      ? (restoredPendingRoom?.rushEndAt ?? Date.now() + multiplayerRoom.timeLimitSec * 1000)
+    effectiveMode === "rush"
+      ? (restoredPendingRoom?.rushEndAt ?? Date.now() + effectiveTimeLimitSec * 1000)
       : null
   );
   const [rushMinutePulse, setRushMinutePulse] = useState<boolean>(false);
@@ -2198,6 +2370,10 @@ export const BlockSyncGame: React.FC<BlockSyncGameProps> = ({
   const onSubmitRoomResultRef = useRef(onSubmitRoomResult);
   const onLeaveMultiplayerRoomRef = useRef(onLeaveMultiplayerRoom);
   const isUndoAllowedRef = useRef<boolean>(isUndoAllowed);
+  const launchConfigRef = useRef<BlockSyncLaunchConfig | null>(launchConfig);
+  const effectiveModeRef = useRef<BlockSyncRoomMode>(effectiveMode);
+  const effectiveTimeLimitSecRef = useRef<number>(effectiveTimeLimitSec);
+  const activeSeedRef = useRef<number | null>(activeSeed);
 
   dragStateRef.current = dragState;
   boardStateRef.current = boardState;
@@ -2205,6 +2381,8 @@ export const BlockSyncGame: React.FC<BlockSyncGameProps> = ({
   scoreRef.current = score;
   isGameOverRef.current = isGameOver;
   isBoardLockedBeatRef.current = isBoardLockedBeat;
+  endFinalePhaseRef.current = endFinalePhase;
+  isEndGamePeekingRef.current = isEndGamePeeking;
   initialSessionBestRef.current = initialSessionBest;
   uidRef.current = uid;
   soundOnRef.current = soundOn;
@@ -2218,6 +2396,10 @@ export const BlockSyncGame: React.FC<BlockSyncGameProps> = ({
   onSubmitRoomResultRef.current = onSubmitRoomResult;
   onLeaveMultiplayerRoomRef.current = onLeaveMultiplayerRoom;
   isUndoAllowedRef.current = isUndoAllowed;
+  launchConfigRef.current = launchConfig;
+  effectiveModeRef.current = effectiveMode;
+  effectiveTimeLimitSecRef.current = effectiveTimeLimitSec;
+  activeSeedRef.current = activeSeed;
 
   const applySoundSetting = useCallback(
     (next: boolean, playBoardThud = false) => {
@@ -2266,9 +2448,7 @@ export const BlockSyncGame: React.FC<BlockSyncGameProps> = ({
   }, [isSettingsOpen]);
 
   const closeHowToPlayModal = useCallback(() => {
-    try {
-      localStorage.setItem(TUTORIAL_SEEN_KEY, "1");
-    } catch { }
+    markBlocksTutorialSeen(uidRef.current);
     setIsFirstTimeTutorialPending(false);
     if (!showTutorialRef.current || tutorialClosingRef.current) return;
 
@@ -2367,8 +2547,48 @@ export const BlockSyncGame: React.FC<BlockSyncGameProps> = ({
       window.clearTimeout(bestPulseTimerRef.current);
       bestPulseTimerRef.current = null;
     }
+    trayDealTimersRef.current.forEach((id) => window.clearTimeout(id));
+    trayDealTimersRef.current = [];
+    if (placedPopTimerRef.current !== null) {
+      window.clearTimeout(placedPopTimerRef.current);
+      placedPopTimerRef.current = null;
+    }
+    shockwaveTimersRef.current.forEach((id) => window.clearTimeout(id));
+    shockwaveTimersRef.current.clear();
+    finaleTimersRef.current.forEach((id) => window.clearTimeout(id));
+    finaleTimersRef.current = [];
     setMilestoneRain((prev) => (prev.active ? { ...prev, active: false } : prev));
+    setFinaleConfetti((prev) => (prev.active ? { ...prev, active: false } : prev));
+    setShowFinaleRibbon(false);
+    setCrestDissolving(false);
   }, []);
+
+  const scheduleTrayDealAudio = useCallback(
+    (initialDelayMs: number, filledSlots: boolean[]) => {
+      trayDealTimersRef.current.forEach((id) => window.clearTimeout(id));
+      trayDealTimersRef.current = [];
+      if (reducedMotion || typeof window === "undefined") return;
+      [0, 1, 2].forEach((slotIndex) => {
+        if (!filledSlots[slotIndex]) return;
+        const timerId = window.setTimeout(() => {
+          playBlocksTrayDealTick(slotIndex, soundOnRef.current);
+        }, initialDelayMs + slotIndex * 40);
+        trayDealTimersRef.current.push(timerId);
+      });
+    },
+    [reducedMotion]
+  );
+
+  // Instant 60fps Board Opening sound without blocking tray piece touch readiness
+  useEffect(() => {
+    if (!reducedMotion) {
+      playBlocksBoardOpenChime(soundOnRef.current);
+    }
+    return () => {
+      trayDealTimersRef.current.forEach((id) => window.clearTimeout(id));
+      trayDealTimersRef.current = [];
+    };
+  }, [reducedMotion]);
 
   // Reload isolated vault whenever identity changes (Guest <-> Authenticated UID)
   useEffect(() => {
@@ -2421,7 +2641,7 @@ export const BlockSyncGame: React.FC<BlockSyncGameProps> = ({
         midGameBannerExitTimerRef.current = null;
         setMidGameBestBanner(null);
       }, 240);
-    }, 1920);
+    }, 1700);
 
     milestoneRainTimerRef.current = window.setTimeout(() => {
       milestoneRainTimerRef.current = null;
@@ -2540,8 +2760,9 @@ export const BlockSyncGame: React.FC<BlockSyncGameProps> = ({
     }
 
     if (historyStackRef.current.length === 0 && scoreRef.current === 0) return;
+    if (launchConfigRef.current?.isDaily || effectiveModeRef.current === "rush") return;
 
-    saveBlocksSavedSession(
+    saveBlocksSoloSessionLocalOnly(
       {
         boardState: cloneStableBoard(stableBoardRef.current),
         currentBlocks: cloneTrayBlocks(currentBlocksRef.current),
@@ -2596,8 +2817,8 @@ export const BlockSyncGame: React.FC<BlockSyncGameProps> = ({
       const activeRoom = multiplayerRoomRef.current;
       if (activeRoom) {
         clearPendingBlocksRoomSession(uidRef.current, activeRoom.roomCode);
-      } else {
-        clearBlocksSavedSession(uidRef.current);
+      } else if (!launchConfigRef.current?.isDaily && effectiveModeRef.current === "classic") {
+        clearBlocksSoloSessionLocalOnly(uidRef.current);
       }
       setPendingRoomRevision((v) => v + 1);
       setIsBoardLockedBeat(false);
@@ -2704,6 +2925,16 @@ export const BlockSyncGame: React.FC<BlockSyncGameProps> = ({
           ...(mappedStandings ? { roomStandings: mappedStandings } : {}),
           boardSnapshot,
         });
+        if (!activeRoom && launchConfigRef.current?.isDaily && launchConfigRef.current.dailyDateKey) {
+          recordBlocksDailyCompletion(uidRef.current, launchConfigRef.current.dailyDateKey, {
+            score: finalScore,
+            linesCleared: linesClearedRef.current,
+            bestCombo: bestComboRef.current,
+            mode: effectiveModeRef.current,
+          });
+        } else {
+          notifyBlocksStorageUpdated(uidRef.current, { source: "local", skipCloudSync: false });
+        }
       }
 
       const willCelebratePodium = Boolean(
@@ -2714,10 +2945,31 @@ export const BlockSyncGame: React.FC<BlockSyncGameProps> = ({
           (selfOptimisticRank === 3 && mergedStandingsForHistory.length >= 3))
       );
 
-      if (!vaultOutcome.isNewBest && !willCelebratePodium && endReason !== "time_up") {
-        playOutOfMovesSighSound(soundOnRef.current);
-        triggerBlockSyncHaptic("warning");
-      }
+      const isCelebratoryFinale = Boolean(
+        vaultOutcome.isNewBest || willCelebratePodium || endReason === "time_up"
+      );
+      const finaleHeadline = vaultOutcome.isNewBest
+        ? tRef.current("blocks_new_record")
+        : willCelebratePodium
+          ? selfOptimisticRank === 1
+            ? mergedStandingsForHistory.length > 1
+              ? tRef.current("blocks_winner")
+              : tRef.current("blocks_leader")
+            : selfOptimisticRank === 2
+              ? tRef.current("blocks_rank_2nd")
+              : tRef.current("blocks_rank_3rd")
+          : endReason === "time_up"
+            ? tRef.current("blocks_times_up")
+            : "";
+      const finaleTone: "record" | "podium" | "time_up" | "quiet" =
+        vaultOutcome.isNewBest
+          ? "record"
+          : willCelebratePodium
+            ? "podium"
+            : endReason === "time_up"
+              ? "time_up"
+              : "quiet";
+
       const soloRuns: BlockSyncSoloRunEntry[] = vaultOutcome.topRuns.map((entry) => ({
         id: entry.id,
         score: entry.score,
@@ -2730,6 +2982,22 @@ export const BlockSyncGame: React.FC<BlockSyncGameProps> = ({
               ? tRef.current("blocks_prior_best")
               : undefined,
       }));
+
+      finaleTimersRef.current.forEach((id) => window.clearTimeout(id));
+      finaleTimersRef.current = [];
+      finaleAudioPlayedRef.current = false;
+      setIsEndGamePeeking(false);
+      setHasPeekedThisRun(false);
+      setShowFinaleRibbon(false);
+      setCrestDissolving(false);
+      setFinaleContext({
+        isCelebratory: isCelebratoryFinale,
+        headline: finaleHeadline,
+        tone: finaleTone,
+        isNewBest: vaultOutcome.isNewBest,
+        selfRank: selfOptimisticRank > 0 ? selfOptimisticRank : null,
+      });
+
       setGameOverSummary({
         finalScore,
         previousBestScore: vaultOutcome.previousBestScore,
@@ -2742,20 +3010,154 @@ export const BlockSyncGame: React.FC<BlockSyncGameProps> = ({
         didImproveRoomScore,
         soloRuns,
       });
+
+      const triggerCelebrationMedia = () => {
+        if (!finaleAudioPlayedRef.current) {
+          finaleAudioPlayedRef.current = true;
+          if (vaultOutcome.isNewBest || (willCelebratePodium && selfOptimisticRank === 1) || endReason === "time_up") {
+            playBlocksRoyalFanfare(soundOnRef.current);
+            triggerBlockSyncHaptic(
+              vaultOutcome.isNewBest || selfOptimisticRank === 1 ? "success-double" : "success"
+            );
+          } else if (willCelebratePodium) {
+            playPodiumChimeSound(selfOptimisticRank, soundOnRef.current);
+            triggerBlockSyncHaptic("success");
+          }
+        }
+      };
+
+      if (!isCelebratoryFinale) {
+        playOutOfMovesSighSound(soundOnRef.current);
+        triggerBlockSyncHaptic("warning");
+        setEndFinalePhase("beat4_modal");
+        endFinalePhaseRef.current = "beat4_modal";
+        finaleAudioPlayedRef.current = true;
+        return;
+      }
+
+      if (reducedMotion || typeof window === "undefined") {
+        triggerCelebrationMedia();
+        setEndFinalePhase("beat4_modal");
+        endFinalePhaseRef.current = "beat4_modal";
+        return;
+      }
+
+      // Smooth 4-Beat Clean-Canvas Celebration Choreography (~3.8s total)
+      const beat1RemainingMs = endReason === "time_up" ? 450 : 100;
+
+      setEndFinalePhase("beat1_settle");
+      endFinalePhaseRef.current = "beat1_settle";
+
+      // Beat 2 (~450ms): Fade out HUD/tray into Clean Theme Canvas, elevate 9x9 board, reveal Zero-Gravity blocks, play Royal Fanfare & launch Crystal Rain
+      const enterBeat2Timer = window.setTimeout(() => {
+        setEndFinalePhase("beat2_elevate");
+        endFinalePhaseRef.current = "beat2_elevate";
+        triggerCelebrationMedia();
+
+        midGameSeqRef.current += 1;
+        setFinaleConfetti({
+          active: true,
+          burstKey: midGameSeqRef.current,
+          intensity: vaultOutcome.isNewBest || selfOptimisticRank === 1 ? "full" : "podium",
+        });
+      }, beat1RemainingMs);
+
+      // Beat 3 (~950ms): Editorial Royal Achievement Crest enters smoothly
+      const enterBeat3Timer = window.setTimeout(() => {
+        setEndFinalePhase("beat3_crest");
+        endFinalePhaseRef.current = "beat3_crest";
+        setCrestDissolving(false);
+        setShowFinaleRibbon(true);
+      }, beat1RemainingMs + 500);
+
+      // Beat 4 (~3400ms): Smoothly dissolve Royal Crest & glide End-Game Modal in over 400ms
+      const enterBeat4Timer = window.setTimeout(() => {
+        setCrestDissolving(true);
+        setEndFinalePhase("beat4_modal");
+        endFinalePhaseRef.current = "beat4_modal";
+      }, beat1RemainingMs + 2950);
+
+      // Clean unmount of dissolved crest after 400ms cross-morph completes (~3800ms)
+      const clearCrestTimer = window.setTimeout(() => {
+        setShowFinaleRibbon(false);
+        setCrestDissolving(false);
+      }, beat1RemainingMs + 3350);
+
+      finaleTimersRef.current.push(
+        enterBeat2Timer,
+        enterBeat3Timer,
+        enterBeat4Timer,
+        clearCrestTimer
+      );
     },
-    []
+    [reducedMotion]
   );
 
+  const skipToAct3Modal = useCallback(() => {
+    if (
+      endFinalePhaseRef.current !== "beat1_settle" &&
+      endFinalePhaseRef.current !== "beat2_elevate" &&
+      endFinalePhaseRef.current !== "beat3_crest"
+    ) {
+      return;
+    }
+    finaleTimersRef.current.forEach((id) => window.clearTimeout(id));
+    finaleTimersRef.current = [];
+
+    const ctx = finaleContextRef.current;
+    if (!finaleAudioPlayedRef.current && ctx.isCelebratory) {
+      finaleAudioPlayedRef.current = true;
+      if (ctx.isNewBest || (ctx.tone === "podium" && ctx.selfRank === 1) || ctx.tone === "time_up") {
+        playBlocksRoyalFanfare(soundOnRef.current);
+        triggerBlockSyncHaptic(ctx.isNewBest || ctx.selfRank === 1 ? "success-double" : "success");
+      } else if (ctx.tone === "podium" && ctx.selfRank) {
+        playPodiumChimeSound(ctx.selfRank, soundOnRef.current);
+        triggerBlockSyncHaptic("success");
+      }
+    }
+
+    if (showFinaleRibbon) {
+      setCrestDissolving(true);
+      const cleanupId = window.setTimeout(() => {
+        setShowFinaleRibbon(false);
+        setCrestDissolving(false);
+      }, 400);
+      finaleTimersRef.current.push(cleanupId);
+    } else {
+      setCrestDissolving(false);
+    }
+
+    setEndFinalePhase("beat4_modal");
+    endFinalePhaseRef.current = "beat4_modal";
+  }, [showFinaleRibbon]);
+
+  const handlePeekBoard = useCallback(() => {
+    stopSustainedBlocksAudio(0.04);
+    finaleTimersRef.current.forEach((id) => window.clearTimeout(id));
+    finaleTimersRef.current = [];
+    setShowFinaleRibbon(false);
+    setCrestDissolving(false);
+    setIsEndGamePeeking(true);
+    setHasPeekedThisRun(true);
+  }, []);
+
+  const handleReopenEndGameFromTrophy = useCallback(() => {
+    setHasPeekedThisRun(true);
+    setIsEndGamePeeking(false);
+    setEndFinalePhase("beat4_modal");
+    endFinalePhaseRef.current = "beat4_modal";
+  }, []);
+
   const isRushFirstTimeTutorialPaused = Boolean(
-    multiplayerRoom?.mode === "rush" &&
-      !isGameOver &&
-      (isFirstTimeTutorialPending || (showTutorial && isFirstTimeTutorialActive))
+    effectiveMode === "rush" &&
+    !isGameOver &&
+    (isFirstTimeTutorialPending || (showTutorial && isFirstTimeTutorialActive))
   );
 
   // Wall-clock Time Rush countdown (`mode === "rush"`) + behavioral tension psychology
   useEffect(() => {
-    if (!multiplayerRoom || multiplayerRoom.mode !== "rush" || isGameOver) {
-      if (!multiplayerRoom || multiplayerRoom.mode !== "rush") {
+    if (effectiveMode !== "rush" || isGameOver) {
+      if (effectiveMode !== "rush") {
         setRushRemainingSec(null);
         setRushMinutePulse(false);
         lastRushWholeSecRef.current = null;
@@ -2772,7 +3174,7 @@ export const BlockSyncGame: React.FC<BlockSyncGameProps> = ({
           ? rushPausedRemainingMsRef.current
           : rushEndAtRef.current !== null
             ? Math.max(0, rushEndAtRef.current - Date.now())
-            : multiplayerRoom.timeLimitSec * 1000;
+            : effectiveTimeLimitSec * 1000;
       rushPausedRemainingMsRef.current = pausedMs;
       rushEndAtRef.current = null;
       const heldSec = Math.ceil(pausedMs / 1000);
@@ -2785,7 +3187,7 @@ export const BlockSyncGame: React.FC<BlockSyncGameProps> = ({
       rushEndAtRef.current = Date.now() + rushPausedRemainingMsRef.current;
       rushPausedRemainingMsRef.current = null;
     } else if (rushEndAtRef.current === null) {
-      rushEndAtRef.current = Date.now() + multiplayerRoom.timeLimitSec * 1000;
+      rushEndAtRef.current = Date.now() + effectiveTimeLimitSec * 1000;
     }
 
     // Seed initial baseline second cleanly so mount doesn't false-fire minute mark at T=0
@@ -2808,7 +3210,7 @@ export const BlockSyncGame: React.FC<BlockSyncGameProps> = ({
         for (let s = prevSec - 1; s >= nextSec; s -= 1) {
           if (
             s > 0 &&
-            s < multiplayerRoom.timeLimitSec &&
+            s < effectiveTimeLimitSec &&
             s % 60 === 0 &&
             lastRushMinuteMarkTriggeredRef.current !== s
           ) {
@@ -2876,8 +3278,8 @@ export const BlockSyncGame: React.FC<BlockSyncGameProps> = ({
     };
   }, [
     multiplayerRoom?.roomCode,
-    multiplayerRoom?.mode,
-    multiplayerRoom?.timeLimitSec,
+    effectiveMode,
+    effectiveTimeLimitSec,
     isGameOver,
     isRushFirstTimeTutorialPaused,
     clearHoverPreview,
@@ -2892,8 +3294,8 @@ export const BlockSyncGame: React.FC<BlockSyncGameProps> = ({
     clearReturnTimer();
     clearAllVanishTimers();
     clearFeedbackTimer();
-    if (!activeRoom) {
-      clearBlocksSavedSession(uidRef.current);
+    if (!activeRoom && !launchConfigRef.current?.isDaily && effectiveModeRef.current === "classic") {
+      clearBlocksSoloSessionLocalOnly(uidRef.current);
     }
 
     const freshVaultBest = loadBlocksVault(uidRef.current).bestScore;
@@ -2905,23 +3307,27 @@ export const BlockSyncGame: React.FC<BlockSyncGameProps> = ({
     hasPlacedPieceInRunRef.current = false;
     setPendingRoomRevision((v) => v + 1);
     roomTrayIndexRef.current = 0;
+    soloTrayIndexRef.current = 0;
     linesClearedRef.current = 0;
     bestComboRef.current = 0;
     roomStartedAtRef.current = Date.now();
     roomSubmittedForCurrentRunRef.current = false;
 
     const emptyBoard = createEmptyBoard();
-    const freshTray = activeRoom
-      ? generateSeededBlockTray(activeRoom.roomSeed, 0)
-      : spawnThreeBlocks(0, lastTrayShapeIdsRef.current);
+    const freshSeed = activeRoom?.roomSeed ?? activeSeedRef.current;
+    const freshTray =
+      freshSeed !== null
+        ? generateSeededBlockTray(freshSeed, 0)
+        : spawnThreeBlocks(0, lastTrayShapeIdsRef.current);
     lastTrayShapeIdsRef.current = freshTray
       .filter((p): p is PolyominoPiece => p !== null)
       .map((p) => p.shapeId);
 
-    if (activeRoom?.mode === "rush") {
-      rushEndAtRef.current = Date.now() + activeRoom.timeLimitSec * 1000;
-      setRushRemainingSec(activeRoom.timeLimitSec);
-      lastRushWholeSecRef.current = activeRoom.timeLimitSec;
+    if (effectiveModeRef.current === "rush") {
+      const limitSec = activeRoom?.timeLimitSec ?? effectiveTimeLimitSecRef.current;
+      rushEndAtRef.current = Date.now() + limitSec * 1000;
+      setRushRemainingSec(limitSec);
+      lastRushWholeSecRef.current = limitSec;
     } else {
       rushEndAtRef.current = null;
       lastRushWholeSecRef.current = null;
@@ -2951,16 +3357,31 @@ export const BlockSyncGame: React.FC<BlockSyncGameProps> = ({
     setIsBoardLockedBeat(false);
     setMidGameBestBanner(null);
     setBestCardGoldPulse(false);
+    setPlacedPopKeys(new Set());
+    setClearShockwaves([]);
+    setEndFinalePhase("idle");
+    endFinalePhaseRef.current = "idle";
+    setShowFinaleRibbon(false);
+    setCrestDissolving(false);
+    setIsEndGamePeeking(false);
+    setHasPeekedThisRun(false);
+    finaleAudioPlayedRef.current = false;
     clearHoverPreview();
     setClearFeedback(null);
     setDragState(null);
     setGameOverSummary(null);
+
+    if (!reducedMotion) {
+      setTrayDealState((prev) => ({ key: prev.key + 1, shouldAnimate: false }));
+      playBlocksBoardOpenChime(soundOnRef.current);
+    }
   }, [
     clearAllVanishTimers,
     clearCelebrationTimers,
     clearFeedbackTimer,
     clearHoverPreview,
     clearReturnTimer,
+    reducedMotion,
   ]);
 
   // Restore saved per-room progress or reset cleanly if multiplayerRoom identity/config changes while mounted
@@ -3046,6 +3467,10 @@ export const BlockSyncGame: React.FC<BlockSyncGameProps> = ({
       setIsBoardLockedBeat(false);
       setMidGameBestBanner(null);
       setBestCardGoldPulse(false);
+      setEndFinalePhase("idle");
+      endFinalePhaseRef.current = "idle";
+      setIsEndGamePeeking(false);
+      setHasPeekedThisRun(false);
       clearHoverPreview();
       setClearFeedback(null);
       setDragState(null);
@@ -3112,6 +3537,10 @@ export const BlockSyncGame: React.FC<BlockSyncGameProps> = ({
       setIsBoardLockedBeat(false);
       setMidGameBestBanner(null);
       setBestCardGoldPulse(false);
+      setEndFinalePhase("idle");
+      endFinalePhaseRef.current = "idle";
+      setIsEndGamePeeking(false);
+      setHasPeekedThisRun(false);
       clearHoverPreview();
       setClearFeedback(null);
       setDragState(null);
@@ -3172,7 +3601,7 @@ export const BlockSyncGame: React.FC<BlockSyncGameProps> = ({
 
     persistActiveSession();
     playSiliconeLiftSound(soundOnRef.current);
-    triggerHapticSnap(false);
+    triggerBlockSyncHaptic("light");
   }, [clearAllVanishTimers, clearFeedbackTimer, clearHoverPreview, clearReturnTimer, persistActiveSession]);
 
   const handleNavigateHomeClick = useCallback(() => {
@@ -3209,6 +3638,34 @@ export const BlockSyncGame: React.FC<BlockSyncGameProps> = ({
     },
     []
   );
+
+  useEffect(() => {
+    registerReplayTrigger?.(() => handlePlayAgain());
+    return () => registerReplayTrigger?.(null);
+  }, [registerReplayTrigger, handlePlayAgain]);
+
+  useEffect(() => {
+    onModalOpenChange?.(
+      Boolean(
+        showTutorial ||
+        (isGameOver && endFinalePhase === "beat4_modal" && !isEndGamePeeking)
+      )
+    );
+  }, [showTutorial, isGameOver, endFinalePhase, isEndGamePeeking, onModalOpenChange]);
+
+  useEffect(() => {
+    if (!closeModalRef) return;
+    closeModalRef.current = () => {
+      if (showTutorialRef.current) {
+        closeHowToPlayModal();
+        return true;
+      }
+      return false;
+    };
+    return () => {
+      if (closeModalRef) closeModalRef.current = null;
+    };
+  }, [closeModalRef, closeHowToPlayModal]);
 
   // Scoped & guarded Web Keyboard Shortcut Parity inside Block Sync
   useEffect(() => {
@@ -3281,21 +3738,40 @@ export const BlockSyncGame: React.FC<BlockSyncGameProps> = ({
         return;
       }
 
-      // Escape / Backspace: Close non-terminal Block Sync modals (Help/Rules); never dismiss Game Over
+      // Escape / Backspace: Skip Spotlight finale cleanly or close Help/Rules
       if (e.key === "Escape" || e.key === "Backspace") {
         if (showTutorialRef.current) {
           e.preventDefault();
           closeHowToPlayModal();
+        } else if (
+          endFinalePhaseRef.current === "beat1_settle" ||
+          endFinalePhaseRef.current === "beat2_elevate" ||
+          endFinalePhaseRef.current === "beat3_crest"
+        ) {
+          e.preventDefault();
+          skipToAct3Modal();
         }
         return;
       }
 
-      // Enter: Trigger Play Again when End-Game modal is open and settled
-      if (e.key === "Enter") {
+      // Enter / Space: Tap-to-Skip Celebration Finale OR trigger Play Again when settled
+      if (e.key === "Enter" || e.key === " ") {
+        if (
+          endFinalePhaseRef.current === "beat1_settle" ||
+          endFinalePhaseRef.current === "beat2_elevate" ||
+          endFinalePhaseRef.current === "beat3_crest"
+        ) {
+          e.preventDefault();
+          skipToAct3Modal();
+          return;
+        }
         if (
           gameOverSummaryRef.current &&
+          endFinalePhaseRef.current === "beat4_modal" &&
+          !isEndGamePeekingRef.current &&
           endGameModalSettledRef.current &&
-          activeEl?.id !== "block-sync-back-home-button"
+          activeEl?.id !== "block-sync-back-home-button" &&
+          activeEl?.id !== "block-sync-endgame-close-button"
         ) {
           e.preventDefault();
           endGamePlayAgainTriggerRef.current?.();
@@ -3307,7 +3783,7 @@ export const BlockSyncGame: React.FC<BlockSyncGameProps> = ({
     return () => {
       window.removeEventListener("keydown", handleKeyDown);
     };
-  }, [handleToggleSound, handleUndo]);
+  }, [handleToggleSound, handleUndo, skipToAct3Modal]);
 
   const updateHoverPreview = useCallback(
     (nextDrag: ActiveDragState | null) => {
@@ -3348,8 +3824,9 @@ export const BlockSyncGame: React.FC<BlockSyncGameProps> = ({
       if (e.button !== 0 && e.pointerType === "mouse") return;
       e.preventDefault();
 
-      // Unlock/resume Web Audio and play a subtle tactile lift cue
+      // Unlock/resume Web Audio and fire immediate (<60ms) Light pickup feedback
       playSiliconeLiftSound(soundOnRef.current);
+      triggerBlockSyncHaptic("light");
 
       clearReturnTimer();
 
@@ -3446,15 +3923,31 @@ export const BlockSyncGame: React.FC<BlockSyncGameProps> = ({
         ];
         setCanUndo(true);
 
-        // 1. Place the block squares onto a cloned board
+        // 1. Place the block squares onto a cloned board & trigger 140ms cell snap pop
         const placedBoard = boardStateRef.current.map((row) =>
           row.map((cell) => (cell ? { ...cell } : null))
         );
+        const snappedKeys = new Set<string>();
+        let centroidRowSum = 0;
+        let centroidColSum = 0;
         for (const cell of placement.cells) {
           placedBoard[cell.row][cell.col] = {
             color: latestDrag.piece.color,
             isClearing: false,
           };
+          snappedKeys.add(`${cell.row},${cell.col}`);
+          centroidRowSum += cell.row;
+          centroidColSum += cell.col;
+        }
+        if (!reducedMotion && snappedKeys.size > 0) {
+          setPlacedPopKeys(snappedKeys);
+          if (placedPopTimerRef.current !== null) {
+            window.clearTimeout(placedPopTimerRef.current);
+          }
+          placedPopTimerRef.current = window.setTimeout(() => {
+            setPlacedPopKeys(new Set());
+            placedPopTimerRef.current = null;
+          }, 150);
         }
 
         // 2. Analyze 3-Way Sudoku clears (Rows, Columns, 3x3 Sub-Grids)
@@ -3560,8 +4053,23 @@ export const BlockSyncGame: React.FC<BlockSyncGameProps> = ({
         playSiliconeThudSound(soundOnRef.current, groupsCleared > 0);
         if (groupsCleared > 0) {
           playMarimbaClearSound(groupsCleared, nextStreak, soundOnRef.current);
+          if (!reducedMotion && placement.cells.length > 0) {
+            shockwaveSeqRef.current += 1;
+            const waveId = shockwaveSeqRef.current;
+            const cxPct = ((centroidColSum / placement.cells.length + 0.5) / BOARD_SIZE) * 100;
+            const cyPct = ((centroidRowSum / placement.cells.length + 0.5) / BOARD_SIZE) * 100;
+            setClearShockwaves((prev) => [
+              ...prev.slice(-3),
+              { id: waveId, cxPct, cyPct, isCombo: isCelebrationClear },
+            ]);
+            const waveTimer = window.setTimeout(() => {
+              shockwaveTimersRef.current.delete(waveTimer);
+              setClearShockwaves((prev) => prev.filter((w) => w.id !== waveId));
+            }, 460);
+            shockwaveTimersRef.current.add(waveTimer);
+          }
         }
-        triggerHapticSnap(isCelebrationClear);
+        triggerHapticSnap(groupsCleared, isCelebrationClear);
 
         // 5. Update tray & respawn 3 progressive-scaled blocks when empty
         const consumedTray = currentBlocksRef.current.map((slot, idx) =>
@@ -3576,6 +4084,13 @@ export const BlockSyncGame: React.FC<BlockSyncGameProps> = ({
               multiplayerRoomRef.current.roomSeed,
               nextTrayIdx
             );
+          } else if (activeSeedRef.current !== null) {
+            const nextSoloIdx = soloTrayIndexRef.current + 1;
+            soloTrayIndexRef.current = nextSoloIdx;
+            nextTray = generateSeededBlockTray(
+              activeSeedRef.current,
+              nextSoloIdx
+            );
           } else {
             nextTray = spawnThreeBlocks(
               nextTotalScore,
@@ -3587,6 +4102,13 @@ export const BlockSyncGame: React.FC<BlockSyncGameProps> = ({
           lastTrayShapeIdsRef.current = nextTray
             .filter((p): p is PolyominoPiece => p !== null)
             .map((p) => p.shapeId);
+          if (!reducedMotion) {
+            setTrayDealState((prev) => ({ key: prev.key + 1, shouldAnimate: true }));
+            scheduleTrayDealAudio(
+              0,
+              nextTray.map((p) => Boolean(p))
+            );
+          }
         } else {
           nextTray = consumedTray;
         }
@@ -3603,8 +4125,8 @@ export const BlockSyncGame: React.FC<BlockSyncGameProps> = ({
           isGameOverRef.current = true;
           isBoardLockedBeatRef.current = true;
           setIsBoardLockedBeat(true);
-          if (!multiplayerRoomRef.current) {
-            clearBlocksSavedSession(uidRef.current);
+          if (!multiplayerRoomRef.current && !launchConfigRef.current?.isDaily && effectiveModeRef.current === "classic") {
+            clearBlocksSoloSessionLocalOnly(uidRef.current);
           }
           if (clarityBeatTimerRef.current !== null) {
             window.clearTimeout(clarityBeatTimerRef.current);
@@ -3612,15 +4134,16 @@ export const BlockSyncGame: React.FC<BlockSyncGameProps> = ({
           clarityBeatTimerRef.current = window.setTimeout(() => {
             clarityBeatTimerRef.current = null;
             finalizeGameOver(nextTotalScore, "out_of_moves");
-          }, 320);
+          }, 380);
         } else {
           persistActiveSession();
         }
         return;
       }
 
-      // Invalid drop: spring-animate dragged block smoothly back to its tray slot
+      // Invalid drop: crisp 180ms spring return + Warning haptic back to tray slot
       playSiliconeReturnSound(soundOnRef.current);
+      triggerBlockSyncHaptic("warning");
       setDragState({
         ...latestDrag,
         isReturning: true,
@@ -3630,7 +4153,7 @@ export const BlockSyncGame: React.FC<BlockSyncGameProps> = ({
       returnTimerRef.current = window.setTimeout(() => {
         setDragState(null);
         returnTimerRef.current = null;
-      }, 240);
+      }, 185);
     };
 
     window.addEventListener("pointermove", handlePointerMove, { passive: true });
@@ -3650,6 +4173,8 @@ export const BlockSyncGame: React.FC<BlockSyncGameProps> = ({
     dragState?.pointerId,
     finalizeGameOver,
     persistActiveSession,
+    reducedMotion,
+    scheduleTrayDealAudio,
     triggerMidGameBestCross,
     updateHoverPreview,
   ]);
@@ -3661,14 +4186,14 @@ export const BlockSyncGame: React.FC<BlockSyncGameProps> = ({
       ? { x: dragState.homeCenterX, y: dragState.homeCenterY }
       : getDragVisualCenter(dragState);
 
-    const scale = dragState.isReturning ? dragState.trayReturnScale : 1.04;
+    const scale = dragState.isReturning ? dragState.trayReturnScale : 1.06;
 
     return {
       left: 0,
       top: 0,
       transform: `translate3d(${x}px, ${y}px, 0) translate(-50%, -50%) scale(${scale})`,
       transition: dragState.isReturning
-        ? "transform 240ms cubic-bezier(0.34, 1.38, 0.64, 1)"
+        ? "transform 180ms cubic-bezier(0.22, 1, 0.36, 1)"
         : "none",
       willChange: "transform",
     };
@@ -3875,11 +4400,87 @@ export const BlockSyncGame: React.FC<BlockSyncGameProps> = ({
           45% { transform: scale(1.18); }
           100% { transform: scale(1); }
         }
+        @keyframes bsTrayDealIn {
+          0% { transform: translateY(10px) scale(0.92); opacity: 0.3; }
+          100% { transform: translateY(0) scale(1); opacity: 1; }
+        }
+        @keyframes bsCellSnapPop {
+          0% { transform: scale(1.1); }
+          60% { transform: scale(0.96); }
+          100% { transform: scale(1); }
+        }
+        @keyframes bsShockwaveRipple {
+          0% { transform: translate(-50%, -50%) scale(0.22); opacity: 0.72; }
+          100% { transform: translate(-50%, -50%) scale(2.05); opacity: 0; }
+        }
+        @keyframes bsZeroGFadeIn {
+          0% { opacity: 0; transform: scale(0.92); }
+          100% { opacity: 1; transform: scale(1); }
+        }
+        @keyframes bsZeroGDriftA {
+          0%, 100% { transform: translate3d(0px, 0px, 0) rotate(-8deg); }
+          50% { transform: translate3d(6px, -14px, 0) rotate(6deg); }
+        }
+        @keyframes bsZeroGDriftB {
+          0%, 100% { transform: translate3d(0px, 0px, 0) rotate(10deg); }
+          50% { transform: translate3d(-8px, -16px, 0) rotate(-4deg); }
+        }
+        @keyframes bsZeroGDriftC {
+          0%, 100% { transform: translate3d(0px, 0px, 0) rotate(4deg); }
+          50% { transform: translate3d(7px, 12px, 0) rotate(-9deg); }
+        }
+        @keyframes bsCrestEnter {
+          0% { transform: translateY(8px); opacity: 0; }
+          100% { transform: translateY(0); opacity: 1; }
+        }
+        @keyframes bsCrestDissolve {
+          0% { transform: translateY(0); opacity: 1; }
+          100% { transform: translateY(-10px); opacity: 0; }
+        }
         .bs-help-button-pulse {
           animation: bsHelpButtonPulse 320ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
         }
+        .bs-cell-snap-pop {
+          animation: bsCellSnapPop 140ms cubic-bezier(0.22, 1, 0.36, 1) both;
+        }
+        .bs-shockwave-ripple {
+          animation: bsShockwaveRipple 440ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+          will-change: transform, opacity;
+        }
+        .bs-zerog-layer {
+          animation: bsZeroGFadeIn 500ms ease-out both;
+          will-change: transform, opacity;
+        }
+        .bs-zerog-a {
+          animation: bsZeroGDriftA 7.2s ease-in-out infinite;
+          will-change: transform;
+        }
+        .bs-zerog-b {
+          animation: bsZeroGDriftB 8.4s ease-in-out infinite;
+          will-change: transform;
+        }
+        .bs-zerog-c {
+          animation: bsZeroGDriftC 6.8s ease-in-out infinite;
+          will-change: transform;
+        }
+        .bs-crest-enter {
+          animation: bsCrestEnter 320ms cubic-bezier(0.22, 1, 0.36, 1) both;
+          will-change: transform, opacity;
+        }
+        .bs-crest-dissolve {
+          animation: bsCrestDissolve 400ms ease-out forwards;
+          will-change: transform, opacity;
+        }
         @media (prefers-reduced-motion: reduce) {
-          .bs-help-button-pulse {
+          .bs-help-button-pulse,
+          .bs-cell-snap-pop,
+          .bs-shockwave-ripple,
+          .bs-zerog-layer,
+          .bs-zerog-a,
+          .bs-zerog-b,
+          .bs-zerog-c,
+          .bs-crest-enter,
+          .bs-crest-dissolve {
             animation: none !important;
           }
         }
@@ -3893,6 +4494,137 @@ export const BlockSyncGame: React.FC<BlockSyncGameProps> = ({
         intensity="milestone"
       />
 
+      {/* Beat 2–4 Crystal-Pastel Rain (stops spawning at ~2600ms, bottom 25% smooth alpha fade, never cuts mid-air) */}
+      <BlockSyncConfettiRain
+        active={finaleConfetti.active}
+        burstKey={finaleConfetti.burstKey}
+        isDarkMode={darkMode}
+        intensity={finaleConfetti.intensity}
+        emitDurationMs={2600}
+      />
+
+      {/* Beats 2–4 Zero-Gravity Floating 3D Pastel Silicone Polyomino Space (continues behind Modal & Board-Peek) */}
+      {!reducedMotion &&
+        finaleContext.isCelebratory &&
+        (endFinalePhase === "beat2_elevate" ||
+          endFinalePhase === "beat3_crest" ||
+          endFinalePhase === "beat4_modal") && (
+          <div
+            aria-hidden="true"
+            className="bs-zerog-layer pointer-events-none fixed inset-0 z-[5] overflow-hidden"
+          >
+            {[
+              {
+                key: "zg-tl",
+                posCls: "top-[12%] left-[5%] sm:left-[10%]",
+                driftCls: "bs-zerog-a",
+                color: "sky" as PastelColorKey,
+                shape: [
+                  [1, 1],
+                  [1, 0],
+                ],
+                cellPx: 14,
+              },
+              {
+                key: "zg-tr",
+                posCls: "top-[15%] right-[6%] sm:right-[11%]",
+                driftCls: "bs-zerog-b",
+                color: "amber" as PastelColorKey,
+                shape: [[1, 1, 1]],
+                cellPx: 13,
+              },
+              {
+                key: "zg-ml",
+                posCls: "top-[48%] left-[3%] sm:left-[7%]",
+                driftCls: "bs-zerog-c",
+                color: "emerald" as PastelColorKey,
+                shape: [
+                  [1, 0],
+                  [1, 1],
+                ],
+                cellPx: 13,
+              },
+              {
+                key: "zg-mr",
+                posCls: "top-[44%] right-[3%] sm:right-[8%]",
+                driftCls: "bs-zerog-a",
+                color: "violet" as PastelColorKey,
+                shape: [
+                  [1, 1],
+                  [0, 1],
+                ],
+                cellPx: 13,
+              },
+              {
+                key: "zg-bl",
+                posCls: "bottom-[14%] left-[8%] sm:left-[14%]",
+                driftCls: "bs-zerog-b",
+                color: "rose" as PastelColorKey,
+                shape: [[1, 1]],
+                cellPx: 14,
+              },
+              {
+                key: "zg-br",
+                posCls: "bottom-[12%] right-[8%] sm:right-[14%]",
+                driftCls: "bs-zerog-c",
+                color: "cyan" as PastelColorKey,
+                shape: [
+                  [1, 1],
+                  [1, 1],
+                ],
+                cellPx: 12,
+              },
+            ].map((item) => (
+              <div key={item.key} className={`absolute ${item.posCls} opacity-75`}>
+                <div
+                  className={`${item.driftCls} p-1.5 rounded-xl backdrop-blur-[1px] ${darkMode
+                    ? "bg-[#1B242E]/75 shadow-[0_12px_28px_rgba(0,0,0,0.45)]"
+                    : "bg-white/70 shadow-[0_10px_24px_rgba(43,140,238,0.12)]"
+                    }`}
+                >
+                  <div
+                    className="grid gap-[3px]"
+                    style={{
+                      gridTemplateColumns: `repeat(${item.shape[0].length}, ${item.cellPx}px)`,
+                      gridTemplateRows: `repeat(${item.shape.length}, ${item.cellPx}px)`,
+                    }}
+                  >
+                    {item.shape.map((row, rIdx) =>
+                      row.map((filled, cIdx) =>
+                        filled === 1 ? (
+                          <span
+                            key={`${item.key}-${rIdx}-${cIdx}`}
+                            className={`w-full h-full rounded-[26%] ${tileClasses[item.color]}`}
+                          />
+                        ) : (
+                          <span key={`${item.key}-e-${rIdx}-${cIdx}`} className="w-full h-full" />
+                        )
+                      )
+                    )}
+                  </div>
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
+
+      {/* Beats 2–3 Clean Theme Canvas Tap-to-Skip Hit Layer */}
+      {(endFinalePhase === "beat2_elevate" || endFinalePhase === "beat3_crest") && (
+        <div
+          role="button"
+          tabIndex={0}
+          aria-label={t("blocks_match_summary")}
+          onClick={skipToAct3Modal}
+          onKeyDown={(e) => {
+            if (e.key === "Enter" || e.key === " " || e.key === "Escape") {
+              e.preventDefault();
+              skipToAct3Modal();
+            }
+          }}
+          className="fixed inset-0 z-[38] cursor-pointer bg-transparent"
+        />
+      )}
+
       {/* Adaptive Optical Upper-Middle Top Spacer (~36/64 weighted split) */}
       <div
         aria-hidden="true"
@@ -3902,30 +4634,48 @@ export const BlockSyncGame: React.FC<BlockSyncGameProps> = ({
 
       <div className="w-full max-w-[448px] mx-auto flex flex-col items-center justify-center gap-2.5 sm:gap-3 shrink-0">
         {/* Sudoku-Aligned Board Group: Compact Room Badge (when active) + Symmetric 3-Module HUD + 9x9 Board */}
-        <div className="w-full max-w-[min(92vw,424px,47dvh)] flex flex-col gap-1.5 shrink-0">
-          {multiplayerRoom && (
+        <div className="relative z-10 w-full max-w-[min(92vw,424px,47dvh)] flex flex-col gap-1.5 shrink-0">
+          {(multiplayerRoom || effectiveMode === "rush" || launchConfig?.isDaily) && (
             <div
               id="block-sync-room-hud-bar"
-              className="w-full flex items-center justify-between gap-2 px-0.5 min-w-0"
+              className={`w-full flex items-center justify-between gap-2 px-0.5 min-w-0 transition-opacity duration-[500ms] ease-out ${endFinalePhase === "beat2_elevate" ||
+                endFinalePhase === "beat3_crest" ||
+                (endFinalePhase === "beat4_modal" && finaleContext.isCelebratory && !isEndGamePeeking)
+                ? "opacity-0 pointer-events-none"
+                : "opacity-100"
+                }`}
             >
-              <span
-                className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-2xl text-[10.5px] font-mono font-bold tracking-wider uppercase truncate ${darkMode
-                  ? "bg-[#1B242E] text-slate-200 shadow-[0_4px_12px_rgba(0,0,0,0.3)]"
-                  : "bg-[#E6F1F8]/95 text-[#2C3E50] shadow-[0_4px_12px_rgba(44,62,80,0.05)]"
-                  }`}
-              >
-                <span className="opacity-60">{t("blocks_room")}</span>
-                <span aria-hidden="true" className="opacity-40">
-                  ·
+              {multiplayerRoom ? (
+                <span
+                  className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-2xl text-[10.5px] font-mono font-bold tracking-wider uppercase truncate ${darkMode
+                    ? "bg-[#1B242E] text-slate-200 shadow-[0_4px_12px_rgba(0,0,0,0.3)]"
+                    : "bg-[#E6F1F8]/95 text-[#2C3E50] shadow-[0_4px_12px_rgba(44,62,80,0.05)]"
+                    }`}
+                >
+                  <span className="opacity-60">{t("blocks_room")}</span>
+                  <span aria-hidden="true" className="opacity-40">
+                    ·
+                  </span>
+                  <span className="tabular-nums">{multiplayerRoom.roomCode}</span>
                 </span>
-                <span className="tabular-nums">{multiplayerRoom.roomCode}</span>
-              </span>
+              ) : (
+                <span
+                  className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-2xl text-[10.5px] font-mono font-bold tracking-wider uppercase truncate ${darkMode
+                    ? "bg-[#1B242E] text-[#7DD3FC] shadow-[0_4px_12px_rgba(0,0,0,0.3)]"
+                    : "bg-[#E6F1F8]/95 text-[#1D74C8] shadow-[0_4px_12px_rgba(44,62,80,0.05)]"
+                    }`}
+                >
+                  {launchConfig?.isDaily
+                    ? `${t("blocks_daily_label")} · ${launchConfig.dailyDateKey || ""}`
+                    : t("blocks_mode_rush")}
+                </span>
+              )}
 
-              {multiplayerRoom.mode === "rush" ? (
+              {effectiveMode === "rush" ? (
                 (() => {
                   const displaySec = Math.max(
                     0,
-                    rushRemainingSec ?? multiplayerRoom.timeLimitSec
+                    rushRemainingSec ?? effectiveTimeLimitSec
                   );
                   const mins = Math.floor(displaySec / 60);
                   const secs = displaySec % 60;
@@ -3970,7 +4720,14 @@ export const BlockSyncGame: React.FC<BlockSyncGameProps> = ({
           )}
 
           {/* Symmetric 3-Module Instrument HUD Bar Aligned 1:1 with 9x9 Board */}
-          <div className="w-full grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-2 mb-0.5">
+          <div
+            className={`w-full grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-2 mb-0.5 transition-opacity duration-[500ms] ease-out ${endFinalePhase === "beat2_elevate" ||
+              endFinalePhase === "beat3_crest" ||
+              (endFinalePhase === "beat4_modal" && finaleContext.isCelebratory && !isEndGamePeeking)
+              ? "opacity-0 pointer-events-none"
+              : "opacity-100"
+              }`}
+          >
             {/* Left (1fr): Current Score Card */}
             <div
               aria-label={t("blocks_score")}
@@ -4015,9 +4772,21 @@ export const BlockSyncGame: React.FC<BlockSyncGameProps> = ({
                 },
                 {
                   id: "block-sync-multiplayer-button",
-                  label: t("blocks_aria_multiplayer"),
-                  onClick: () => onOpenMultiplayer?.(),
-                  icon: <Users className="w-4 h-4" />,
+                  label: isGameOver ? t("blocks_match_summary") : t("blocks_aria_multiplayer"),
+                  onClick: () => {
+                    if (isGameOver) {
+                      handleReopenEndGameFromTrophy();
+                    } else {
+                      onOpenMultiplayer?.();
+                    }
+                  },
+                  icon: isGameOver ? (
+                    <Trophy
+                      className={`w-4 h-4 transition-transform duration-200 ${isEndGamePeeking ? "scale-110 text-amber-500" : "scale-105"}`}
+                    />
+                  ) : (
+                    <Users className="w-4 h-4 transition-transform duration-200" />
+                  ),
                 },
                 {
                   id: "block-sync-tutorial-button",
@@ -4034,17 +4803,17 @@ export const BlockSyncGame: React.FC<BlockSyncGameProps> = ({
                   aria-label={btn.label}
                   title={btn.label}
                   onClick={btn.onClick}
-                  className={`relative w-9 h-9 rounded-xl border-none flex items-center justify-center cursor-pointer transition-all duration-150 active:scale-90 ${
-                    btn.id === "block-sync-tutorial-button" && helpButtonPulse
-                      ? "bs-help-button-pulse"
-                      : ""
-                  } ${darkMode
-                    ? "text-slate-200 hover:bg-[#24303D]"
-                    : "text-[#49637A] hover:bg-[#D5E6F3]/80"
+                  className={`relative w-9 h-9 rounded-xl border-none flex items-center justify-center cursor-pointer transition-all duration-150 active:scale-90 ${btn.id === "block-sync-tutorial-button" && helpButtonPulse
+                    ? "bs-help-button-pulse"
+                    : ""
+                    } ${darkMode
+                      ? "text-slate-200 hover:bg-[#24303D]"
+                      : "text-[#49637A] hover:bg-[#D5E6F3]/80"
                     }`}
                 >
                   {btn.icon}
                   {btn.id === "block-sync-multiplayer-button" &&
+                    !isGameOver &&
                     hasPendingRoomIndicator && (
                       <span
                         id="block-sync-multiplayer-pending-dot"
@@ -4053,17 +4822,15 @@ export const BlockSyncGame: React.FC<BlockSyncGameProps> = ({
                       >
                         {!reducedMotion && (
                           <span
-                            className={`absolute inset-0 rounded-full animate-ping motion-reduce:animate-none ${
-                              darkMode ? "bg-[#38BDF8]/40" : "bg-[#2B8CEE]/40"
-                            }`}
+                            className={`absolute inset-0 rounded-full animate-ping motion-reduce:animate-none ${darkMode ? "bg-[#38BDF8]/40" : "bg-[#2B8CEE]/40"
+                              }`}
                           />
                         )}
                         <span
-                          className={`relative h-2 w-2 rounded-full ring-2 ${
-                            darkMode
-                              ? "bg-[#38BDF8] ring-[#19222C]"
-                              : "bg-[#2B8CEE] ring-[#E8F2FA]"
-                          }`}
+                          className={`relative h-2 w-2 rounded-full ring-2 ${darkMode
+                            ? "bg-[#38BDF8] ring-[#19222C]"
+                            : "bg-[#2B8CEE] ring-[#E8F2FA]"
+                            }`}
                         />
                       </span>
                     )}
@@ -4106,15 +4873,69 @@ export const BlockSyncGame: React.FC<BlockSyncGameProps> = ({
             </div>
           </div>
 
-          {/* Centered 9x9 Board with Crisp Outer Border & 3x3 Sub-Grid Tinting */}
+          {/* Centered 9x9 Board — Instant 60fps Mount, Smooth Elevation & Editorial Royal Crest */}
           <section
             aria-label="Block Sync 9 by 9 Board"
-            className={`relative w-full aspect-square p-2.5 sm:p-3.5 rounded-[clamp(16px,4.8vw,24px)] backdrop-blur-md transition-colors duration-300 ${darkMode
-              ? "bg-[#19222C] border border-slate-700/50 shadow-[0_14px_38px_rgba(0,0,0,0.52)]"
-              : "bg-[#D1E4F3]/95 border border-[#B7D2E8]/60 shadow-[0_12px_36px_rgba(44,62,80,0.08)]"
+            onClick={
+              endFinalePhase === "beat2_elevate" || endFinalePhase === "beat3_crest"
+                ? skipToAct3Modal
+                : undefined
+            }
+            style={{
+              transition:
+                "transform 550ms cubic-bezier(0.22, 1, 0.36, 1), box-shadow 500ms ease-out",
+              transform:
+                !reducedMotion &&
+                finaleContext.isCelebratory &&
+                !isEndGamePeeking &&
+                (endFinalePhase === "beat2_elevate" ||
+                  endFinalePhase === "beat3_crest" ||
+                  endFinalePhase === "beat4_modal")
+                  ? "translate3d(0, -12px, 0) scale(1.02)"
+                  : "translate3d(0, 0, 0) scale(1)",
+            }}
+            className={`relative w-full aspect-square p-2.5 sm:p-3.5 rounded-[clamp(16px,4.8vw,24px)] backdrop-blur-md ${endFinalePhase === "beat2_elevate" || endFinalePhase === "beat3_crest"
+              ? "z-[45] cursor-pointer"
+              : "z-10"
+              } ${darkMode
+                ? "bg-[#19222C] border border-slate-700/50 shadow-[0_14px_38px_rgba(0,0,0,0.52)]"
+                : "bg-[#D1E4F3]/95 border border-[#B7D2E8]/60 shadow-[0_12px_36px_rgba(44,62,80,0.08)]"
               }`}
           >
-            {/* Non-Blocking Center-of-Board Mid-Game Best Cross Designer Crown Pill */}
+            {/* Beat 3 Edgeless Feathered Theme Aura + Sculpted 3D Metallic Gold-Pastel Glint (zero box/border/wireframe) */}
+            {showFinaleRibbon && finaleContext.headline && (
+              <div
+                aria-live="polite"
+                className="pointer-events-none absolute inset-0 z-[50] flex items-center justify-center p-4"
+              >
+                <div
+                  id="block-sync-finale-ribbon"
+                  className={`${crestDissolving ? "bs-crest-dissolve" : "bs-crest-enter"} relative flex flex-col items-center justify-center gap-2 text-center select-none`}
+                >
+                  <BlockSyncFeatheredAura tone={finaleContext.tone} darkMode={darkMode} />
+                  <BlockSyncSculptedGlint
+                    tone={finaleContext.tone}
+                    darkMode={darkMode}
+                    uidSuffix="finale"
+                    sizeClass="w-12 h-12 sm:w-14 sm:h-14"
+                  />
+                  <span
+                    className={`relative text-xl sm:text-2xl font-black uppercase tracking-[0.18em] leading-none whitespace-nowrap ${finaleContext.tone === "record" || finaleContext.tone === "podium"
+                      ? darkMode
+                        ? "text-[#FEF08A] drop-shadow-[0_2px_14px_rgba(20,26,33,0.92)]"
+                        : "text-[#78350F] drop-shadow-[0_1px_10px_rgba(244,248,251,0.95)]"
+                      : darkMode
+                        ? "text-[#E0F2FE] drop-shadow-[0_2px_14px_rgba(20,26,33,0.92)]"
+                        : "text-[#1E3A5F] drop-shadow-[0_1px_10px_rgba(244,248,251,0.95)]"
+                      }`}
+                  >
+                    {finaleContext.headline}
+                  </span>
+                </div>
+              </div>
+            )}
+
+            {/* Non-Blocking Center-of-Board Mid-Game Edgeless Feathered Theme Aura + Sculpted Glint */}
             {midGameBestBanner && (
               <div
                 key={`midgame-best-${midGameBestBanner.id}`}
@@ -4133,16 +4954,23 @@ export const BlockSyncGame: React.FC<BlockSyncGameProps> = ({
                         willChange: "transform, opacity",
                       }
                   }
-                  className={`inline-flex items-center gap-2 px-4 py-2 rounded-full text-xs sm:text-sm font-black uppercase tracking-[0.14em] whitespace-nowrap ${darkMode
-                    ? "bg-[#16202B]/95 text-[#F8FAFC] border border-[#FBBF24]/45 shadow-[0_10px_30px_rgba(251,191,36,0.22)]"
-                    : "bg-white/95 text-[#1E293B] border border-[#F59E0B]/45 shadow-[0_10px_28px_rgba(245,158,11,0.22)]"
-                    }`}
+                  className="relative flex flex-col items-center justify-center gap-1.5 text-center select-none"
                 >
-                  <Crown
-                    className={`w-4 h-4 shrink-0 ${darkMode ? "text-[#FBBF24]" : "text-[#D97706]"}`}
-                    aria-hidden="true"
+                  <BlockSyncFeatheredAura tone="record" darkMode={darkMode} />
+                  <BlockSyncSculptedGlint
+                    tone="record"
+                    darkMode={darkMode}
+                    uidSuffix={`mid-${midGameBestBanner.id}`}
+                    sizeClass="w-10 h-10 sm:w-11 sm:h-11"
                   />
-                  <span>{t("blocks_new_best_banner")}</span>
+                  <span
+                    className={`relative text-base sm:text-lg font-black uppercase tracking-[0.18em] leading-none whitespace-nowrap ${darkMode
+                      ? "text-[#FEF08A] drop-shadow-[0_2px_12px_rgba(20,26,33,0.92)]"
+                      : "text-[#78350F] drop-shadow-[0_1px_8px_rgba(244,248,251,0.95)]"
+                      }`}
+                  >
+                    {t("blocks_new_best_banner")}
+                  </span>
                 </div>
               </div>
             )}
@@ -4166,7 +4994,7 @@ export const BlockSyncGame: React.FC<BlockSyncGameProps> = ({
                     <div
                       id="block-sync-combo-pill"
                       key={`combo-pill-${clearFeedback.id}`}
-                      className={`block-sync-fade-in inline-flex items-center gap-1.5 px-3.5 py-1 rounded-full border-none text-xs font-semibold tracking-wide whitespace-nowrap ${isCelebration
+                      className={`block-sync-fade-in inline-flex items-center gap-1.5 px-3.5 py-1 rounded-full border-none text-xs font-semibold tabular-nums tracking-wide whitespace-nowrap ${isCelebration
                         ? darkMode
                           ? "bg-[#2C243D] text-[#D8B4FE] shadow-[0_6px_18px_rgba(0,0,0,0.48)]"
                           : "bg-purple-200 text-[#432C7A] shadow-[0_6px_18px_rgba(67,44,122,0.14)]"
@@ -4187,12 +5015,31 @@ export const BlockSyncGame: React.FC<BlockSyncGameProps> = ({
 
             <div
               ref={boardGridRef}
-              className="w-full h-full grid grid-cols-9 grid-rows-9 gap-1 sm:gap-1.5"
+              className="relative w-full h-full grid grid-cols-9 grid-rows-9 gap-1 sm:gap-1.5"
             >
+              {/* Directional GPU-only Silicone Shockwave Ripples on Row/Col/Box Clears */}
+              {!reducedMotion &&
+                clearShockwaves.map((wave) => (
+                  <div
+                    key={`shockwave-${wave.id}`}
+                    aria-hidden="true"
+                    style={{ left: `${wave.cxPct}%`, top: `${wave.cyPct}%` }}
+                    className={`bs-shockwave-ripple pointer-events-none absolute z-[18] w-28 h-28 rounded-full border-2 ${wave.isCombo
+                      ? darkMode
+                        ? "border-purple-300/75 shadow-[0_0_22px_rgba(216,180,254,0.35)]"
+                        : "border-purple-400/70 shadow-[0_0_20px_rgba(168,85,247,0.28)]"
+                      : darkMode
+                        ? "border-sky-300/70 shadow-[0_0_18px_rgba(125,211,252,0.28)]"
+                        : "border-sky-400/65 shadow-[0_0_16px_rgba(56,189,248,0.24)]"
+                      }`}
+                  />
+                ))}
+
               {boardState.map((rowArr, rowIdx) =>
                 rowArr.map((cell, colIdx) => {
                   const cellKey = `${rowIdx},${colIdx}`;
                   const isHovered = hoverCellSet.has(cellKey);
+                  const isJustPlaced = !reducedMotion && placedPopKeys.has(cellKey);
                   const clearWaveStep =
                     dragState && !dragState.isReturning
                       ? clearPreviewSteps.get(cellKey)
@@ -4225,7 +5072,7 @@ export const BlockSyncGame: React.FC<BlockSyncGameProps> = ({
                     <div
                       key={`block-sync-cell-${rowIdx}-${colIdx}`}
                       className={`relative w-full h-full aspect-square rounded-[24%] transition-all duration-150 ${cell
-                        ? `${tileClasses[cell.color]} ${cell.isClearing
+                        ? `${tileClasses[cell.color]} ${isJustPlaced ? "bs-cell-snap-pop" : ""} ${cell.isClearing
                           ? `${cell.isComboClear
                             ? "block-sync-combo-vanishing-cell"
                             : "block-sync-vanishing-cell"
@@ -4244,7 +5091,10 @@ export const BlockSyncGame: React.FC<BlockSyncGameProps> = ({
                           style={{
                             animation: `blockSyncClearPreviewEnter 190ms cubic-bezier(0.22, 1, 0.36, 1) ${waveDelayMs}ms backwards, blockSyncClearPreviewWave 1350ms ease-in-out ${waveDelayMs + 190}ms infinite`,
                           }}
-                          className={`pointer-events-none absolute -inset-px rounded-[inherit] block-sync-clear-preview-wave ${tileClasses[dragState.piece.color]}`}
+                          className={`pointer-events-none absolute -inset-px rounded-[inherit] block-sync-clear-preview-wave ${tileClasses[dragState.piece.color]} ${darkMode
+                            ? "ring-[1.5px] ring-white/80 shadow-[0_0_12px_rgba(255,255,255,0.28)]"
+                            : "ring-[1.5px] ring-white/95 shadow-[0_0_12px_rgba(255,255,255,0.55)]"
+                            }`}
                         />
                       )}
                     </div>
@@ -4259,9 +5109,14 @@ export const BlockSyncGame: React.FC<BlockSyncGameProps> = ({
         <section
           ref={trayContainerRef}
           aria-label="Block Sync Piece Spawner Tray"
-          className={`w-full max-w-[min(92vw,424px,47dvh)] h-24 sm:h-28 px-2.5 sm:px-3.5 py-2 rounded-[clamp(16px,4.8vw,24px)] backdrop-blur-md flex items-center justify-between gap-2 sm:gap-2.5 overflow-hidden shrink-0 transition-colors duration-300 ${darkMode
-            ? "bg-[#1B242E] border-none shadow-[0_10px_30px_rgba(0,0,0,0.42)]"
-            : "bg-[#E8F2FA]/90 border border-[#C4DCEF]/75 shadow-[0_10px_30px_rgba(44,62,80,0.06)]"
+          className={`w-full max-w-[min(92vw,424px,47dvh)] h-24 sm:h-28 px-2.5 sm:px-3.5 py-2 rounded-[clamp(16px,4.8vw,24px)] backdrop-blur-md flex items-center justify-between gap-2 sm:gap-2.5 overflow-hidden shrink-0 transition-opacity duration-[500ms] ease-out ${endFinalePhase === "beat2_elevate" ||
+            endFinalePhase === "beat3_crest" ||
+            (endFinalePhase === "beat4_modal" && finaleContext.isCelebratory && !isEndGamePeeking)
+            ? "opacity-0 pointer-events-none"
+            : "opacity-100"
+            } ${darkMode
+              ? "bg-[#1B242E] border-none shadow-[0_10px_30px_rgba(0,0,0,0.42)]"
+              : "bg-[#E8F2FA]/90 border border-[#C4DCEF]/75 shadow-[0_10px_30px_rgba(44,62,80,0.06)]"
             }`}
         >
           {currentBlocks.map((piece, slotIndex) => {
@@ -4289,11 +5144,19 @@ export const BlockSyncGame: React.FC<BlockSyncGameProps> = ({
               >
                 {piece && (
                   <div
+                    key={`tray-deal-${trayDealState.key}-${slotIndex}`}
                     role="button"
                     tabIndex={0}
                     aria-label={`Draggable ${piece.variantId} block`}
                     onPointerDown={(e) => handlePiecePointerDown(slotIndex, piece, e)}
-                    style={{ touchAction: "none" }}
+                    style={{
+                      touchAction: "none",
+                      ...(trayDealState.shouldAnimate && !reducedMotion
+                        ? {
+                          animation: `bsTrayDealIn 180ms cubic-bezier(0.22, 1, 0.36, 1) ${slotIndex * 35}ms both`,
+                        }
+                        : {}),
+                    }}
                     className={`w-full h-full min-w-0 min-h-0 flex items-center justify-center rounded-2xl transition-[transform,opacity] duration-200 ${isGameOver || isBoardLockedBeat
                       ? "opacity-45 cursor-default pointer-events-none"
                       : isBeingDragged
@@ -4333,7 +5196,14 @@ export const BlockSyncGame: React.FC<BlockSyncGameProps> = ({
 
         {/* Bottom-Left Compact Undo Control Below Spawner Tray (hidden when room disables Undo) */}
         {isUndoAllowed && (
-          <div className="w-full min-w-0 max-w-[min(92vw,424px,47dvh)] flex items-center justify-start shrink-0">
+          <div
+            className={`w-full min-w-0 max-w-[min(92vw,424px,47dvh)] flex items-center justify-start shrink-0 transition-opacity duration-[500ms] ease-out ${endFinalePhase === "beat2_elevate" ||
+              endFinalePhase === "beat3_crest" ||
+              (endFinalePhase === "beat4_modal" && finaleContext.isCelebratory && !isEndGamePeeking)
+              ? "opacity-0 pointer-events-none"
+              : "opacity-100"
+              }`}
+          >
             <button
               id="block-sync-undo-button"
               type="button"
@@ -4384,8 +5254,8 @@ export const BlockSyncGame: React.FC<BlockSyncGameProps> = ({
         </div>
       )}
 
-      {/* Stage 2 End-Game Celebration Modal with Snapshot, Choreography, Audio/Haptics & Scrollable Standings */}
-      {gameOverSummary && percentileData && (
+      {/* Beat 4 End-Game Celebration Modal with Clean Zero-Gravity Space, Board-Peek & Silent Trophy Reopen */}
+      {gameOverSummary && percentileData && endFinalePhase === "beat4_modal" && !isEndGamePeeking && (
         <BlockSyncEndGameModal
           darkMode={darkMode}
           finalScore={gameOverSummary.finalScore}
@@ -4402,6 +5272,10 @@ export const BlockSyncGame: React.FC<BlockSyncGameProps> = ({
           savedRoomBestScore={gameOverSummary.savedRoomBestScore}
           didImproveRoomScore={gameOverSummary.didImproveRoomScore}
           endReason={gameOverSummary.endReason}
+          skipCelebration={finaleContext.isCelebratory || hasPeekedThisRun}
+          skipCountUp={hasPeekedThisRun}
+          cleanSpaceBackdrop={finaleContext.isCelebratory}
+          onExitToHome={handleNavigateHomeClick}
           standings={
             isRoomMode
               ? (() => {
@@ -4470,9 +5344,8 @@ export const BlockSyncGame: React.FC<BlockSyncGameProps> = ({
               closeHowToPlayModal();
             }
           }}
-          className={`fixed inset-0 z-[60] flex items-center justify-center p-4 backdrop-blur-sm transition-opacity duration-[260ms] ease-[cubic-bezier(0.32,0.72,0,1)] ${
-            tutorialExitState?.active ? "opacity-0 pointer-events-none" : "opacity-100"
-          } ${darkMode ? "bg-black/60" : "bg-[#2C3E50]/25"
+          className={`fixed inset-0 z-[60] flex items-center justify-center p-4 backdrop-blur-sm transition-opacity duration-[260ms] ease-[cubic-bezier(0.32,0.72,0,1)] ${tutorialExitState?.active ? "opacity-0 pointer-events-none" : "opacity-100"
+            } ${darkMode ? "bg-black/60" : "bg-[#2C3E50]/25"
             }`}
         >
           <div
@@ -4481,21 +5354,20 @@ export const BlockSyncGame: React.FC<BlockSyncGameProps> = ({
             style={
               tutorialExitState
                 ? {
-                    transform: tutorialExitState.active
-                      ? `translate3d(${tutorialExitState.dx}px, ${tutorialExitState.dy}px, 0) scale(0.12)`
-                      : "translate3d(0px, 0px, 0) scale(1)",
-                    opacity: tutorialExitState.active ? 0 : 1,
-                    transition:
-                      "transform 260ms cubic-bezier(0.32, 0.72, 0, 1), opacity 220ms cubic-bezier(0.32, 0.72, 0, 1)",
-                    willChange: "transform, opacity",
-                  }
+                  transform: tutorialExitState.active
+                    ? `translate3d(${tutorialExitState.dx}px, ${tutorialExitState.dy}px, 0) scale(0.12)`
+                    : "translate3d(0px, 0px, 0) scale(1)",
+                  opacity: tutorialExitState.active ? 0 : 1,
+                  transition:
+                    "transform 260ms cubic-bezier(0.32, 0.72, 0, 1), opacity 220ms cubic-bezier(0.32, 0.72, 0, 1)",
+                  willChange: "transform, opacity",
+                }
                 : undefined
             }
-            className={`relative ${
-              tutorialExitState ? "" : "block-sync-fade-in"
-            } w-full max-w-[360px] max-h-[calc(100dvh-32px)] overflow-y-auto px-5 py-5 rounded-3xl border-none flex flex-col items-center gap-3 text-center ${darkMode
-              ? "bg-[#1B242E] text-slate-100 shadow-[0_24px_60px_rgba(0,0,0,0.55)]"
-              : "bg-[#F8FBFE] text-[#2C3E50] shadow-[0_24px_60px_rgba(44,62,80,0.14)]"
+            className={`relative ${tutorialExitState ? "" : "block-sync-fade-in"
+              } w-full max-w-[360px] max-h-[calc(100dvh-32px)] overflow-y-auto px-5 py-5 rounded-3xl border-none flex flex-col items-center gap-3 text-center ${darkMode
+                ? "bg-[#1B242E] text-slate-100 shadow-[0_24px_60px_rgba(0,0,0,0.55)]"
+                : "bg-[#F8FBFE] text-[#2C3E50] shadow-[0_24px_60px_rgba(44,62,80,0.14)]"
               }`}
           >
             <div className="w-full flex items-center justify-between gap-2 shrink-0">
@@ -4831,45 +5703,7 @@ export const BlockSyncGame: React.FC<BlockSyncGameProps> = ({
         </div>
       )}
 
-      {/* Stage 2 Context-Aware Block Sync Settings & Match History Modal */}
-      {isSettingsOpen && (
-        <BlockSyncSettingsModal
-          darkMode={darkMode}
-          uid={uid}
-          currentScore={score}
-          tileClasses={tileClasses}
-          soundOn={soundOn}
-          musicOn={musicOn}
-          vibrationsOn={vibrationsOn}
-          language={language}
-          onToggleSound={() => applySoundSetting(!soundOnRef.current, false)}
-          onToggleMusic={handleToggleMusic}
-          onToggleVibrations={handleToggleVibrations}
-          onChangeLanguage={onLanguageChange}
-          onReplay={() => {
-            onCloseSettings?.();
-            handlePlayAgain();
-          }}
-          onGoHome={() => {
-            onCloseSettings?.();
-            handleNavigateHomeClick();
-          }}
-          onOpenMoreGames={() => {
-            persistActiveSession();
-            onCloseSettings?.();
-            if (onOpenMoreGames) {
-              onOpenMoreGames();
-            } else {
-              handleNavigateHomeClick();
-            }
-          }}
-          onClose={() => onCloseSettings?.()}
-          onPlayUiSound={(cue) =>
-            playBlockSyncSettingsUiSound(cue, soundOnRef.current)
-          }
-          onTriggerHaptic={(kind) => triggerBlockSyncHaptic(kind)}
-        />
-      )}
+      {/* Settings are rendered by the shared persistent App-level <GameSettingsShell /> */}
     </main>
   );
 };

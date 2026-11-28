@@ -956,7 +956,7 @@ export interface BlocksVault {
 }
 
 const MAX_BLOCKS_TOP_RUNS = 15;
-const MAX_BLOCKS_RECENT_MATCHES = 20;
+const MAX_BLOCKS_RECENT_MATCHES = 50;
 
 function sanitizeBlocksTopRuns(raw: unknown): BlocksRunEntry[] {
   if (!Array.isArray(raw)) return [];
@@ -1206,7 +1206,7 @@ export function updateBlocksBestScore(
 }
 
 /**
- * Records a completed Block Sync match into UID-isolated `recentMatches` (up to 20
+ * Records a completed Block Sync match into UID-isolated `recentMatches` (up to 50
  * reverse-chronological entries) without breaking `bestScore`, `gamesPlayed`, or `topRuns`.
  */
 export function recordBlocksMatchHistory(
@@ -1274,7 +1274,7 @@ export function recordBlocksMatchHistory(
 }
 
 /**
- * Returns up to 20 recent Block Sync matches in reverse-chronological order for the UID.
+ * Returns up to 50 recent Block Sync matches in reverse-chronological order for the UID.
  */
 export function getBlocksMatchHistory(uid?: string | null): BlocksMatchRecord[] {
   return loadBlocksVault(uid).recentMatches ?? [];

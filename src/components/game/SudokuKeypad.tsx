@@ -2,6 +2,9 @@ import React from "react";
 import { RotateCcw, Trash2, Pencil, Lightbulb, Check, Zap } from "lucide-react";
 import { triggerHapticTap } from "../../utils/haptics";
 import { useTranslation } from "../../i18n/useTranslation";
+import { resolveSudokuVariant, type SudokuVariant } from "../../games/sudoku/colorSudokuConfig";
+import { ColorSudokuTile } from "../../games/sudoku/ColorSudokuTile";
+import { digitToAbcLetter } from "../../games/sudoku/abcSudokuConfig";
 
 export interface SudokuKeypadProps {
   boardState: {
@@ -34,6 +37,7 @@ export interface SudokuKeypadProps {
   vibrations?: boolean;
   exhaustedNum?: number | null;
   hideUtilityDeck?: boolean;
+  variant?: SudokuVariant;
 }
 
 export const SudokuKeypad: React.FC<SudokuKeypadProps> = React.memo(({
@@ -59,10 +63,21 @@ export const SudokuKeypad: React.FC<SudokuKeypadProps> = React.memo(({
   playEraseSound,
   vibrations = true,
   exhaustedNum,
-  hideUtilityDeck = false
+  hideUtilityDeck = false,
+  variant
 }) => {
   const { t } = useTranslation();
   const isGameOver = boardState?.isGameOver ?? false;
+  const effectiveVariant = resolveSudokuVariant(variant ?? (boardState as any)?.variant);
+  const [keypadJellySeq, setKeypadJellySeq] = React.useState(0);
+  const activeKeyForEffect = isGameOver
+    ? (activeKeypadNum ?? lockedNum ?? null)
+    : (isNumberFirstInputMode ? lockedNum : activeKeypadNum ?? null);
+  React.useEffect(() => {
+    if (effectiveVariant === "color" && activeKeyForEffect) {
+      setKeypadJellySeq((k) => k + 1);
+    }
+  }, [effectiveVariant, activeKeyForEffect]);
 
   const currentDiff = (((difficulty || boardState?.difficulty) ?? "MEDIUM").toUpperCase());
   const activeKeypadTheme = darkMode ? (
@@ -292,7 +307,7 @@ export const SudokuKeypad: React.FC<SudokuKeypadProps> = React.memo(({
       )}
 
       {/* 2. NUMBER PAD: 1-9 */}
-      <div className="shrink-0 w-full mt-1 lg:mt-0 pb-0.5 lg:pb-0 overflow-visible px-1 sm:px-0" id="game-number-pad-deck">
+      <div className="shrink-0 w-full mt-1 lg:mt-0 pb-0.5 lg:pb-0 overflow-visible px-1 sm:px-0 py-1" id="game-number-pad-deck">
         <style>{`
           @keyframes sudokuKeypadMicroElevation {
             0% { transform: scale(1) translateY(0); }
@@ -300,7 +315,7 @@ export const SudokuKeypad: React.FC<SudokuKeypadProps> = React.memo(({
             100% { transform: scale(1) translateY(0); }
           }
         `}</style>
-        <div className="grid grid-cols-9 lg:grid-cols-3 gap-1 sm:gap-1.5 lg:gap-2 xl:gap-2.5 w-full select-none overflow-visible">
+        <div className="grid grid-cols-9 lg:grid-cols-3 gap-1 sm:gap-1.5 lg:gap-2 xl:gap-2.5 w-full select-none overflow-visible py-1">
           {Array.from({ length: 9 }).map((_, i) => {
             const num = i + 1;
             const isSelected = isGameOver 
@@ -309,6 +324,7 @@ export const SudokuKeypad: React.FC<SudokuKeypadProps> = React.memo(({
             const remainingCount = remainingCounts[num] ?? 0;
 
             const isJustExhausted = exhaustedNum === num;
+            const isColorComplete = effectiveVariant === "color" && remainingCount <= 0;
 
             return (
               <button
@@ -326,33 +342,56 @@ export const SudokuKeypad: React.FC<SudokuKeypadProps> = React.memo(({
                     playClickSound();
                     triggerHapticTap(vibrations);
                   }
+                  if (effectiveVariant === "color") {
+                    setKeypadJellySeq((k) => k + 1);
+                  }
                   onNumberSelect(num);
                 }}
                 disabled={!boardState || visualizingBacktrack || (!isGameOver && remainingCount <= 0)}
                 style={isJustExhausted ? { animation: "sudokuKeypadMicroElevation 320ms cubic-bezier(0.16, 1, 0.3, 1) both" } : undefined}
-                className={`aspect-[1/1.55] lg:aspect-[1/1.02] w-full relative flex items-center justify-center cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed select-none transition-all rounded-xl lg:rounded-2xl border-none hover:translate-y-[-1px] active:scale-95 active:shadow-none shadow-md ${
-                  isSelected 
-                    ? activeKeypadTheme
-                    : (darkMode 
-                        ? "bg-zinc-900 text-sky-450 hover:bg-zinc-850 border border-zinc-805 shadow-[0_4px_10px_rgba(0,0,0,0.4)]" 
-                        : "bg-white/95 text-[#2B6CB0] hover:bg-white active:bg-stone-250 shadow-[0_8px_16px_rgba(43,108,176,0.08),_0_2px_4px_rgba(0,0,0,0.02)]")
+                className={`aspect-[1/1.55] lg:aspect-[1/1.02] w-full relative flex items-center justify-center cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed select-none transition-all rounded-xl lg:rounded-2xl border-none overflow-visible hover:translate-y-[-1px] active:scale-95 active:shadow-none shadow-md ${
+                  effectiveVariant === "color"
+                    ? isSelected
+                      ? darkMode
+                        ? "z-10 bg-zinc-900/95 text-white shadow-[0_6px_14px_rgba(0,0,0,0.45)]"
+                        : "z-10 bg-white text-slate-900 shadow-[0_8px_16px_rgba(15,23,42,0.10)]"
+                      : darkMode
+                        ? "bg-zinc-900 text-zinc-200 hover:bg-zinc-850 border border-zinc-805 shadow-[0_4px_10px_rgba(0,0,0,0.4)]"
+                        : "bg-white/95 text-slate-700 hover:bg-white active:bg-stone-250 shadow-[0_8px_16px_rgba(43,108,176,0.08),_0_2px_4px_rgba(0,0,0,0.02)]"
+                    : isSelected
+                      ? activeKeypadTheme
+                      : (darkMode 
+                          ? "bg-zinc-900 text-sky-450 hover:bg-zinc-850 border border-zinc-805 shadow-[0_4px_10px_rgba(0,0,0,0.4)]" 
+                          : "bg-white/95 text-[#2B6CB0] hover:bg-white active:bg-stone-250 shadow-[0_8px_16px_rgba(43,108,176,0.08),_0_2px_4px_rgba(0,0,0,0.02)]")
                 }`}
               >
                 {/* Symmetrically Padded Outer Stage (10% Top, 10% Bottom, 4% Sides) */}
                 <div 
-                  className="absolute inset-0 flex flex-col items-center justify-between select-none pointer-events-none pt-[10%] pb-[10%] px-[4%]"
+                  className="absolute inset-0 flex flex-col items-center justify-between select-none pointer-events-none pt-[10%] pb-[10%] px-[4%] overflow-visible"
                   style={{ containerType: 'size' }}
                 >
                   {showRemainingNumbers ? (
                     <>
-                      {/* 1. Primary Digit Track: Exactly 53.6% of outer button height (67% of 80% budget) */}
+                      {/* 1. Primary Digit Track (or Color Swatch in Color Sudoku) */}
                       <div 
                         className="h-[67%] w-full flex items-center justify-center overflow-visible"
                         style={{ fontSize: 'clamp(34px, 58cqh, 60px)' }}
                       >
-                        <span className="handwriting font-normal text-[1em] leading-[0.8] select-none flex items-center justify-center translate-y-[3%]">
-                          {num}
-                        </span>
+                        {effectiveVariant === "color" ? (
+                          <ColorSudokuTile
+                            value={num}
+                            darkMode={darkMode}
+                            isColorHighlighted={isSelected}
+                            isPrimarySelected={isSelected}
+                            isCompleted={isColorComplete}
+                            jellyTriggerKey={keypadJellySeq}
+                            sizeVariant="keypad"
+                          />
+                        ) : (
+                          <span className="handwriting font-normal text-[1em] leading-[0.8] select-none flex items-center justify-center translate-y-[3%]">
+                            {effectiveVariant === "abc" ? digitToAbcLetter(num) : num}
+                          </span>
+                        )}
                       </div>
 
                       {/* 2. Inter-Digit Middle Gap: Exactly 5% dedicated vertical gap spacer (6.25% of 80% budget) */}
@@ -377,14 +416,26 @@ export const SudokuKeypad: React.FC<SudokuKeypadProps> = React.memo(({
                       </div>
                     </>
                   ) : (
-                    /* When completed or remaining counts disabled: 80% area for centered single digit */
+                    /* When completed or remaining counts disabled: 80% area for centered single digit or swatch */
                     <div 
                       className="h-full w-full flex items-center justify-center overflow-visible"
                       style={{ fontSize: 'clamp(44px, 76cqh, 78px)' }}
                     >
-                      <span className="handwriting font-normal text-[1em] leading-[0.8] select-none flex items-center justify-center">
-                        {num}
-                      </span>
+                      {effectiveVariant === "color" ? (
+                        <ColorSudokuTile
+                          value={num}
+                          darkMode={darkMode}
+                          isColorHighlighted={isSelected}
+                          isPrimarySelected={isSelected}
+                          isCompleted={isColorComplete}
+                          jellyTriggerKey={keypadJellySeq}
+                          sizeVariant="keypad"
+                        />
+                      ) : (
+                        <span className="handwriting font-normal text-[1em] leading-[0.8] select-none flex items-center justify-center">
+                          {effectiveVariant === "abc" ? digitToAbcLetter(num) : num}
+                        </span>
+                      )}
                     </div>
                   )}
                 </div>

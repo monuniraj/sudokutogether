@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useMemo, useRef } from "react";
 import { motion, AnimatePresence } from "motion/react";
+import { MoModal } from "../../core/ui/MoModal";
 import {
   X,
   Copy,
@@ -24,6 +25,12 @@ import { IncognitoIcon } from "../common/IncognitoIcon";
 import { BlockSyncLogo } from "../../games/blocks/BlockSyncLogo";
 import { MemorySyncLogo } from "../../games/memory/MemorySyncLogo";
 import { MEMORY_CATEGORIES } from "../../games/memory/cardPacks";
+import {
+  ENABLE_COLOR_SUDOKU,
+  resolveSudokuVariant,
+  type SudokuVariant,
+} from "../../games/sudoku/colorSudokuConfig";
+import { SudokuTilePackStrip } from "../../games/sudoku/SudokuTilePackStrip";
 import type {
   ClassicGridSize as MemoryClassicGridSize,
   FlashTileCount as MemoryFlashTileCount,
@@ -112,6 +119,7 @@ export interface CreateChallengeModalProps {
     isLocked?: boolean;
     pin?: string;
     difficulty?: Difficulty;
+    sudokuVariant?: SudokuVariant;
     mistakesLimit?: number;
     hintsLimit?: number;
     timerEnabled?: boolean;
@@ -150,12 +158,15 @@ export interface CreateChallengeModalProps {
   onMistakeLimitAbove3?: () => void;
   onHintLimitAbove3?: () => void;
   isOnline: boolean;
+  onOfflineToast?: () => void;
   darkMode: boolean;
   playClickSound: () => void;
   // Optional Unified Multi-Game Controls
   isDailyChallenge?: boolean;
   selectedGame?: CreateRoomGameId;
   onSelectGame?: (game: CreateRoomGameId) => void;
+  sudokuVariant?: SudokuVariant;
+  onChangeSudokuVariant?: (variant: SudokuVariant) => void;
   blocksRoomMode?: BlocksRoomMode;
   onChangeBlocksRoomMode?: (mode: BlocksRoomMode) => void;
   blocksRoomUndo?: boolean;
@@ -212,11 +223,14 @@ export const CreateChallengeModal: React.FC<CreateChallengeModalProps> = ({
   onMistakeLimitAbove3,
   onHintLimitAbove3,
   isOnline,
+  onOfflineToast,
   darkMode,
   playClickSound,
   isDailyChallenge = false,
   selectedGame,
   onSelectGame,
+  sudokuVariant,
+  onChangeSudokuVariant,
   blocksRoomMode,
   onChangeBlocksRoomMode,
   blocksRoomUndo,
@@ -255,6 +269,7 @@ export const CreateChallengeModal: React.FC<CreateChallengeModalProps> = ({
 
   // Safe local defaults for optional Multi-Game props
   const [localSelectedGame, setLocalSelectedGame] = useState<CreateRoomGameId>("sudoku");
+  const [localSudokuVariant, setLocalSudokuVariant] = useState<SudokuVariant>("classic");
   const [localBlocksMode, setLocalBlocksMode] = useState<BlocksRoomMode>("classic");
   const [localBlocksUndo, setLocalBlocksUndo] = useState<boolean>(false);
   const [localBlocksTimeLimitSec, setLocalBlocksTimeLimitSec] = useState<120 | 180 | 300 | 600>(180);
@@ -268,6 +283,17 @@ export const CreateChallengeModal: React.FC<CreateChallengeModalProps> = ({
   const effectiveSelectedGame: CreateRoomGameId = isDailyChallenge
     ? "sudoku"
     : selectedGame ?? localSelectedGame;
+
+  const notifyOffline = () => {
+    if (onOfflineToast) {
+      onOfflineToast();
+    } else {
+      showCopiedToast(t("noInternetConnection") || "No internet connection");
+    }
+  };
+  const effectiveSudokuVariant: SudokuVariant = isDailyChallenge
+    ? "classic"
+    : resolveSudokuVariant(sudokuVariant ?? localSudokuVariant);
   const effectiveBlocksMode: BlocksRoomMode = blocksRoomMode ?? localBlocksMode;
   const effectiveBlocksUndo: boolean = blocksRoomUndo ?? localBlocksUndo;
   const effectiveBlocksTimeLimitSec: 120 | 180 | 300 | 600 =
@@ -636,8 +662,6 @@ export const CreateChallengeModal: React.FC<CreateChallengeModalProps> = ({
     },
   });
 
-  if (!isOpen) return null;
-
   const activeRoomCode = String(
     challengeSeed || (boardState?.seed ? String(boardState.seed).slice(-6) : "849201")
   )
@@ -766,21 +790,22 @@ export const CreateChallengeModal: React.FC<CreateChallengeModalProps> = ({
     : "bg-[#EFEAFF] hover:bg-[#E4DCFF] text-[#5B21B6] shadow-[0_6px_16px_rgba(124,58,237,0.08)]";
 
   return (
-    <motion.div
-      ref={modalRef}
-      role="dialog"
-      aria-modal="true"
-      aria-label="Create Room"
-      data-create-room-kbd={isKeyboardNavActive ? "true" : "false"}
-      data-create-room-theme={effectiveSelectedGame}
-      key="multiplayer-create-modal"
-      initial={{ scale: 0.96, opacity: 0 }}
-      animate={{ scale: 1, opacity: 1 }}
-      exit={{ scale: 0.96, opacity: 0 }}
-      transition={{ duration: 0.15, ease: "easeOut" }}
-      className={`modal card relative w-[92%] max-w-md h-[min(640px,calc(100dvh-28px-env(safe-area-inset-top,0px)-env(safe-area-inset-bottom,0px)))] max-h-[calc(100dvh-28px-env(safe-area-inset-top,0px)-env(safe-area-inset-bottom,0px))] rounded-3xl p-5 sm:p-6 border-none flex flex-col gap-3.5 select-none z-[10001] text-left transition-colors duration-200 overflow-hidden ${modalSurfaceClass}`}
-      style={{
-        boxShadow: darkMode ? "0 14px 44px rgba(0,0,0,0.58)" : "0 8px 32px rgba(15,23,42,0.10)",
+    <MoModal
+      isOpen={isOpen}
+      onClose={onClose}
+      variant="center"
+      dialogRef={modalRef}
+      ariaLabel="Create Room"
+      zIndexClass="z-[10000]"
+      maxWidthClass="max-w-md"
+      backdropClassName="bg-black/60"
+      closeOnBackdropClick={false}
+      surfaceClassName={modalSurfaceClass}
+      panelClassName="modal card h-[min(640px,84dvh)] sm:h-[min(640px,88dvh)] p-5 sm:p-6 border-none gap-3.5 text-left transition-colors duration-200"
+      boxShadow={darkMode ? "0 14px 44px rgba(0,0,0,0.58)" : "0 8px 32px rgba(15,23,42,0.10)"}
+      panelProps={{
+        "data-create-room-kbd": isKeyboardNavActive ? "true" : "false",
+        "data-create-room-theme": effectiveSelectedGame,
       }}
     >
       <style>{`
@@ -1664,6 +1689,10 @@ export const CreateChallengeModal: React.FC<CreateChallengeModalProps> = ({
                 <button
                   type="button"
                   onClick={() => {
+                    if (!isOnline) {
+                      notifyOffline();
+                      return;
+                    }
                     playClickSound();
                     const next = !isRoomLocked;
                     setIsRoomLocked(next);
@@ -1677,7 +1706,7 @@ export const CreateChallengeModal: React.FC<CreateChallengeModalProps> = ({
                   }}
                   title={isRoomLocked ? t("locked") || "Locked" : t("unlocked") || "Unlocked"}
                   aria-label={isRoomLocked ? "Room Locked" : "Room Unlocked"}
-                  className={`p-2 rounded-xl transition-all duration-150 cursor-pointer border-none active:scale-95 flex items-center justify-center select-none ${isRoomLocked
+                  className={`p-2 rounded-xl transition-all duration-150 cursor-pointer border-none active:scale-95 flex items-center justify-center select-none ${!isOnline ? "opacity-75" : ""} ${isRoomLocked
                     ? darkMode
                       ? "bg-[#4c0519] text-[#fecdd3] shadow-[0_4px_12px_rgba(0,0,0,0.4)]"
                       : "bg-[#FFE4E6] text-[#9D174D] shadow-[0_8px_16px_rgba(157,23,77,0.06),_0_2px_4px_rgba(0,0,0,0.02)]"
@@ -1843,6 +1872,28 @@ export const CreateChallengeModal: React.FC<CreateChallengeModalProps> = ({
                 )}
               </button>
             </div>
+
+            {/* Slim (~34px) Scalable Tile Pack Strip strictly for non-Daily Sudoku rooms */}
+            {ENABLE_COLOR_SUDOKU && effectiveSelectedGame === "sudoku" && !isDailyChallenge && (
+              <div data-kbd-row="sudoku-pack-strip" className="w-full -my-0.5">
+                <SudokuTilePackStrip
+                  selectedVariant={effectiveSudokuVariant}
+                  onSelectVariant={(nextVariant) => {
+                    if (isLobbyLocked) return;
+                    if (onChangeSudokuVariant) {
+                      onChangeSudokuVariant(nextVariant);
+                    } else {
+                      setLocalSudokuVariant(nextVariant);
+                    }
+                  }}
+                  darkMode={darkMode}
+                  size="compact"
+                  disabled={isLobbyLocked}
+                  onPlayClick={playClickSound}
+                  idPrefix="create-room-pack"
+                />
+              </div>
+            )}
 
             {/* Universal 2-Slot Row: Left = Mode / Difficulty | Right = Rules */}
             <div className="relative z-[10010]">
@@ -2336,21 +2387,18 @@ export const CreateChallengeModal: React.FC<CreateChallengeModalProps> = ({
                             <button
                               type="button"
                               onClick={() => {
-                                if (!isOnline) return;
+                                if (!isOnline) {
+                                  notifyOffline();
+                                  return;
+                                }
                                 playClickSound();
                                 setIsLobbyLocked(true);
                                 setOpenDropdown(null);
                                 handleInviteFriend(player.id, challengeDifficulty);
                               }}
-                              disabled={!isOnline}
-                              style={
-                                !isOnline
-                                  ? { opacity: 0.4, pointerEvents: "none", cursor: "not-allowed" }
-                                  : undefined
-                              }
-                              className={`text-[9.5px] font-mono font-black uppercase tracking-wider px-3.5 py-1.5 rounded-xl border-none transition-all active:scale-95 shadow-xs ${!isOnline
-                                ? "cursor-not-allowed opacity-40 pointer-events-none"
-                                : "cursor-pointer"
+                              className={`text-[9.5px] font-mono font-black uppercase tracking-wider px-3.5 py-1.5 rounded-xl border-none transition-all active:scale-95 shadow-xs cursor-pointer ${!isOnline
+                                ? "opacity-75"
+                                : ""
                                 } ${darkMode
                                   ? "bg-[#4c0519] hover:bg-[#831843] text-[#fecdd3]"
                                   : "bg-[#FFE4E6] hover:bg-[#FBCFE8] text-[#9D174D]"
@@ -2418,22 +2466,22 @@ export const CreateChallengeModal: React.FC<CreateChallengeModalProps> = ({
               <button
                 type="button"
                 onClick={() => {
-                  if (!isOnline) return;
+                  if (!isOnline) {
+                    notifyOffline();
+                    return;
+                  }
                   if (!isInvitingAll) {
                     setIsLobbyLocked(true);
                     setOpenDropdown(null);
                   }
                   handleReinviteAll();
                 }}
-                disabled={!isOnline || (!isInvitingAll && sanitizedPlayers.length === 0)}
-                style={
-                  !isOnline
-                    ? { opacity: 0.4, pointerEvents: "none", cursor: "not-allowed" }
-                    : undefined
-                }
-                className={`w-full py-2.5 px-2 text-xs font-mono font-black uppercase tracking-wider rounded-2xl border-none transition-all duration-150 text-center flex items-center justify-center gap-1.5 shadow-xs ${!isOnline || (!isInvitingAll && sanitizedPlayers.length === 0)
-                  ? "cursor-not-allowed opacity-40"
-                  : "cursor-pointer active:scale-95"
+                disabled={isOnline && !isInvitingAll && sanitizedPlayers.length === 0}
+                className={`w-full py-2.5 px-2 text-xs font-mono font-black uppercase tracking-wider rounded-2xl border-none transition-all duration-150 text-center flex items-center justify-center gap-1.5 shadow-xs ${!isOnline
+                  ? "cursor-pointer opacity-75 active:scale-95"
+                  : !isInvitingAll && sanitizedPlayers.length === 0
+                    ? "cursor-not-allowed opacity-40"
+                    : "cursor-pointer active:scale-95"
                   } ${isInvitingAll
                     ? "bg-rose-500 hover:bg-rose-600 text-white animate-pulse"
                     : darkMode
@@ -2457,22 +2505,21 @@ export const CreateChallengeModal: React.FC<CreateChallengeModalProps> = ({
               <button
                 type="button"
                 onClick={() => {
-                  if (!isOnline) return;
+                  if (!isOnline) {
+                    notifyOffline();
+                    return;
+                  }
                   playClickSound();
                   setIsLobbyLocked(true);
                   setOpenDropdown(null);
                   onShareLink();
                 }}
-                disabled={!isOnline}
                 style={{
-                  ...(!isOnline
-                    ? { opacity: 0.4, pointerEvents: "none", cursor: "not-allowed" }
-                    : {}),
                   animationDelay: "0.4s",
                 }}
-                className={`animate-shimmer-sweep w-full py-2.5 px-2 text-xs font-mono font-black uppercase tracking-wider rounded-2xl border-none transition-all duration-150 text-center flex items-center justify-center gap-1.5 shadow-xs ${!isOnline
-                  ? "cursor-not-allowed opacity-40 pointer-events-none"
-                  : "cursor-pointer active:scale-95"
+                className={`animate-shimmer-sweep w-full py-2.5 px-2 text-xs font-mono font-black uppercase tracking-wider rounded-2xl border-none transition-all duration-150 text-center flex items-center justify-center gap-1.5 shadow-xs cursor-pointer active:scale-95 ${!isOnline
+                  ? "opacity-75"
+                  : ""
                   } ${darkMode
                     ? "bg-[#0c4a6e]/50 hover:bg-[#0c4a6e]/80 text-[#bae6fd]"
                     : "bg-[#E0F2FE] hover:bg-[#BAE6FD] text-[#0369A1]"
@@ -2504,17 +2551,19 @@ export const CreateChallengeModal: React.FC<CreateChallengeModalProps> = ({
                 <button
                   type="button"
                   onClick={() => {
-                    if (!isOnline) return;
+                    if (!isOnline) {
+                      notifyOffline();
+                      return;
+                    }
                     playClickSound();
                     onStartGame();
                   }}
-                  disabled={!isOnline}
-                  className={`flex-1 py-3.5 sm:py-4 px-4 text-xs sm:text-sm font-sans font-black uppercase tracking-wider rounded-2xl border-none transition-all duration-150 text-center shadow-md flex items-center justify-center gap-2 ${
+                  className={`flex-1 py-3.5 sm:py-4 px-4 text-xs sm:text-sm font-sans font-black uppercase tracking-wider rounded-2xl border-none transition-all duration-150 text-center shadow-md flex items-center justify-center gap-2 cursor-pointer active:scale-98 ${
                     !isOnline
-                      ? "opacity-50 cursor-not-allowed bg-slate-300 dark:bg-[#252038] text-slate-500 dark:text-slate-400"
+                      ? "opacity-75 bg-slate-300 dark:bg-[#252038] text-slate-600 dark:text-slate-300"
                       : darkMode
-                        ? "cursor-pointer hover:scale-[1.01] active:scale-98 bg-[#A78BFA] hover:bg-[#C4B5FD] text-[#13111C] shadow-[0_8px_20px_rgba(167,139,250,0.28)]"
-                        : "cursor-pointer hover:scale-[1.01] active:scale-98 bg-[#7C3AED] hover:bg-[#6D28D9] text-white shadow-[0_8px_20px_rgba(124,58,237,0.24)]"
+                        ? "hover:scale-[1.01] bg-[#A78BFA] hover:bg-[#C4B5FD] text-[#13111C] shadow-[0_8px_20px_rgba(167,139,250,0.28)]"
+                        : "hover:scale-[1.01] bg-[#7C3AED] hover:bg-[#6D28D9] text-white shadow-[0_8px_20px_rgba(124,58,237,0.24)]"
                     }`}
                 >
                   <span className="truncate">
@@ -2525,16 +2574,18 @@ export const CreateChallengeModal: React.FC<CreateChallengeModalProps> = ({
                 <button
                   type="button"
                   onClick={() => {
-                    if (!isOnline) return;
+                    if (!isOnline) {
+                      notifyOffline();
+                      return;
+                    }
                     playClickSound();
                     onStartGame();
                   }}
-                  disabled={!isOnline}
-                  className={`flex-1 py-3.5 sm:py-4 px-4 text-xs sm:text-sm font-sans font-black uppercase tracking-wider rounded-2xl border-none transition-all duration-150 text-center shadow-md flex items-center justify-center gap-2 ${!isOnline
-                    ? "opacity-50 cursor-not-allowed bg-slate-300 dark:bg-[#1B242E] text-slate-500 dark:text-slate-400"
+                  className={`flex-1 py-3.5 sm:py-4 px-4 text-xs sm:text-sm font-sans font-black uppercase tracking-wider rounded-2xl border-none transition-all duration-150 text-center shadow-md flex items-center justify-center gap-2 cursor-pointer active:scale-98 ${!isOnline
+                    ? "opacity-75 bg-slate-300 dark:bg-[#1B242E] text-slate-600 dark:text-slate-300"
                     : darkMode
-                      ? "cursor-pointer hover:scale-[1.01] active:scale-98 bg-[#0EA5E9] hover:bg-[#38BDF8] text-[#082032] shadow-[0_8px_20px_rgba(14,165,233,0.28)]"
-                      : "cursor-pointer hover:scale-[1.01] active:scale-98 bg-[#2B8CEE] hover:bg-[#1D7AD9] text-white shadow-[0_8px_20px_rgba(43,140,238,0.24)]"
+                      ? "hover:scale-[1.01] bg-[#0EA5E9] hover:bg-[#38BDF8] text-[#082032] shadow-[0_8px_20px_rgba(14,165,233,0.28)]"
+                      : "hover:scale-[1.01] bg-[#2B8CEE] hover:bg-[#1D7AD9] text-white shadow-[0_8px_20px_rgba(43,140,238,0.24)]"
                     }`}
                 >
                   <span className="truncate">
@@ -2545,16 +2596,18 @@ export const CreateChallengeModal: React.FC<CreateChallengeModalProps> = ({
                 <button
                   type="button"
                   onClick={() => {
-                    if (!isOnline) return;
+                    if (!isOnline) {
+                      notifyOffline();
+                      return;
+                    }
                     playClickSound();
                     onStartGame();
                   }}
-                  disabled={!isOnline}
-                  className={`flex-1 py-3.5 sm:py-4 px-4 text-xs sm:text-sm font-sans font-black uppercase tracking-wider rounded-2xl border-none transition-all duration-150 text-center shadow-md flex items-center justify-center gap-2 ${!isOnline
-                    ? "opacity-50 cursor-not-allowed bg-stone-300 dark:bg-zinc-800 text-stone-500 dark:text-stone-400"
+                  className={`flex-1 py-3.5 sm:py-4 px-4 text-xs sm:text-sm font-sans font-black uppercase tracking-wider rounded-2xl border-none transition-all duration-150 text-center shadow-md flex items-center justify-center gap-2 cursor-pointer active:scale-98 ${!isOnline
+                    ? "opacity-75 bg-stone-300 dark:bg-zinc-800 text-stone-600 dark:text-stone-300"
                     : darkMode
-                      ? "cursor-pointer hover:scale-[1.01] active:scale-98 bg-[#022c22] hover:bg-[#064e3b] text-[#d1fae5] shadow-[0_8px_20px_rgba(0,0,0,0.5)]"
-                      : "cursor-pointer hover:scale-[1.01] active:scale-98 bg-[#D1FAE5] hover:bg-[#A7F3D0] active:bg-[#6EE7B7] text-[#065F46] shadow-[0_8px_20px_rgba(6,95,70,0.12)]"
+                      ? "hover:scale-[1.01] bg-[#022c22] hover:bg-[#064e3b] text-[#d1fae5] shadow-[0_8px_20px_rgba(0,0,0,0.5)]"
+                      : "hover:scale-[1.01] bg-[#D1FAE5] hover:bg-[#A7F3D0] active:bg-[#6EE7B7] text-[#065F46] shadow-[0_8px_20px_rgba(6,95,70,0.12)]"
                     }`}
                 >
                   <span className="truncate">
@@ -2566,6 +2619,6 @@ export const CreateChallengeModal: React.FC<CreateChallengeModalProps> = ({
           </div>
         </>
       )}
-    </motion.div>
+    </MoModal>
   );
 };

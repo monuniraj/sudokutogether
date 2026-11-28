@@ -1,12 +1,15 @@
 import { Haptics, ImpactStyle, NotificationType } from "@capacitor/haptics";
+import { playMoCarouselAirWhoosh } from "../../utils/soundEffects";
 
 /**
  * Single-Audio-Owner Web Audio synthesizer for Memory Sync.
- * Acoustic family: Porcelain-Silk & Crystal Celesta tuned to C Pentatonic Major
- * (C5, D5, E5, G5, A5, C6) with voice-stealing tail protection.
+ * - Gameplay family: Porcelain-Silk & Crystal Celesta tuned to C Pentatonic Major
+ * - UI Zone 2 Popup Signature: Silk-Porcelain & Ceramic-Kalimba tuned to G Major Pentatonic
+ * - UI Zone 3 Tumbler Motion: Aerodynamic Silk-Whoosh + Whisper-Soft Card Settle
  */
 
 const C_PENTATONIC_HZ = [523.25, 587.33, 659.25, 783.99, 880.0, 1046.5] as const;
+const G_PENTATONIC_HZ = [392.0, 440.0, 493.88, 587.33, 659.25, 783.99, 880.0, 987.77] as const;
 
 let sharedCtx: AudioContext | null = null;
 let noiseBufferCache: AudioBuffer | null = null;
@@ -209,23 +212,290 @@ export function playMismatch(soundEnabled: boolean): void {
   });
 }
 
-/** Calm celesta modal cue (ascending open, settling close) */
+function scheduleCeramicKalimbaPluck(
+  ctx: AudioContext,
+  freqHz: number,
+  startAt: number,
+  durationSec: number,
+  peakGain: number
+): void {
+  const voiceGain = ctx.createGain();
+  const filter = ctx.createBiquadFilter();
+  filter.type = "lowpass";
+  filter.frequency.setValueAtTime(2800, startAt);
+  filter.Q.setValueAtTime(0.9, startAt);
+
+  const fundamental = ctx.createOscillator();
+  fundamental.type = "sine";
+  fundamental.frequency.setValueAtTime(freqHz, startAt);
+
+  const ceramicOvertone = ctx.createOscillator();
+  ceramicOvertone.type = "triangle";
+  ceramicOvertone.frequency.setValueAtTime(freqHz * 2.02, startAt);
+
+  const overtoneGain = ctx.createGain();
+  overtoneGain.gain.setValueAtTime(0.24, startAt);
+  overtoneGain.gain.exponentialRampToValueAtTime(0.001, startAt + durationSec * 0.48);
+
+  voiceGain.gain.setValueAtTime(0.0001, startAt);
+  voiceGain.gain.linearRampToValueAtTime(peakGain, startAt + 0.003);
+  voiceGain.gain.exponentialRampToValueAtTime(0.0001, startAt + durationSec);
+
+  fundamental.connect(filter);
+  ceramicOvertone.connect(overtoneGain);
+  overtoneGain.connect(filter);
+  filter.connect(voiceGain);
+  voiceGain.connect(ctx.destination);
+
+  registerSustainedVoice(voiceGain, durationSec);
+
+  fundamental.start(startAt);
+  ceramicOvertone.start(startAt);
+  fundamental.stop(startAt + durationSec + 0.02);
+  ceramicOvertone.stop(startAt + durationSec + 0.02);
+}
+
+/**
+ * Zone 2 — Memory Sync Signature Modal/Sheet Cue:
+ * Sweet silk-porcelain & ceramic-kalimba 'ting-ting' harmonic in G Major Pentatonic.
+ */
+export function playMemorySignatureModalCue(
+  open: boolean,
+  soundEnabled: boolean
+): void {
+  if (!soundEnabled) return;
+  const ctx = getMemoryAudioContext();
+  if (!ctx) return;
+
+  stopSustainedMemoryVoices(0.035);
+  const now = ctx.currentTime;
+  if (open) {
+    // G5 (783.99Hz) -> B5 (987.77Hz) delicate ceramic-kalimba 'ting-ting'
+    scheduleCeramicKalimbaPluck(ctx, G_PENTATONIC_HZ[5], now, 0.16, 0.068);
+    scheduleCeramicKalimbaPluck(ctx, G_PENTATONIC_HZ[7], now + 0.045, 0.23, 0.072);
+  } else {
+    // B5 -> G5 soft porcelain settle
+    scheduleCeramicKalimbaPluck(ctx, G_PENTATONIC_HZ[7], now, 0.12, 0.046);
+    scheduleCeramicKalimbaPluck(ctx, G_PENTATONIC_HZ[5], now + 0.04, 0.16, 0.042);
+  }
+}
+
+/** Zone 3 — Memory Sync 3D Tumbler Rotation: ~240ms silky air-whoosh + whisper-soft G Major Pentatonic porcelain settle */
+export function playMemoryTumblerWhoosh(soundEnabled: boolean): void {
+  if (!soundEnabled) return;
+  const ctx = getMemoryAudioContext();
+  if (!ctx) return;
+
+  stopSustainedMemoryVoices(0.03);
+  playMoCarouselAirWhoosh(ctx, ctx.destination, soundEnabled, "silk");
+  const now = ctx.currentTime;
+  scheduleCeramicKalimbaPluck(ctx, G_PENTATONIC_HZ[5], now + 0.175, 0.14, 0.022);
+}
+
+/** Calm modal cue (delegates to G Major Pentatonic silk-porcelain signature) */
 export function playModalCue(open: boolean, soundEnabled: boolean): void {
+  playMemorySignatureModalCue(open, soundEnabled);
+}
+
+/**
+ * Single rich, full-bodied G Major Pentatonic porcelain-ceramic game-start signature sound:
+ * - Warm G3 + D4 ceramic/kalimbic body cushion
+ * - Silky ascending G4 -> B4 -> D5 -> G5 crystalline launch brush
+ * Played alone (suppressing UI click/modal cues) with 0ms onset & Audio Tail Protection.
+ */
+export function playMemoryGameStart(soundEnabled: boolean): void {
+  if (!soundEnabled) return;
+  const ctx = getMemoryAudioContext();
+  if (!ctx) return;
+
+  stopSustainedMemoryVoices(0.03);
+  const now = ctx.currentTime;
+
+  // Warm G3 + D4 ceramic foundation cushion
+  const bodyFilter = ctx.createBiquadFilter();
+  bodyFilter.type = "lowpass";
+  bodyFilter.frequency.setValueAtTime(680, now);
+  bodyFilter.Q.setValueAtTime(0.65, now);
+  bodyFilter.connect(ctx.destination);
+
+  [196.0, 293.66].forEach((freq, idx) => {
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.type = "sine";
+    osc.frequency.setValueAtTime(freq, now);
+
+    gain.gain.setValueAtTime(0.0001, now);
+    gain.gain.linearRampToValueAtTime(idx === 0 ? 0.11 : 0.082, now + 0.014);
+    gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.54);
+
+    registerSustainedVoice(gain, 0.56);
+    osc.connect(gain);
+    gain.connect(bodyFilter);
+    osc.start(now);
+    osc.stop(now + 0.57);
+  });
+
+  // Rising G Major Pentatonic crystalline bloom (G4 -> B4 -> D5 -> G5)
+  const bloomHz = [392.0, 493.88, 587.33, 783.99];
+  bloomHz.forEach((hz, idx) => {
+    const startAt = now + idx * 0.034;
+    const isPeak = idx === bloomHz.length - 1;
+    scheduleCeramicKalimbaPluck(ctx, hz, startAt, isPeak ? 0.48 : 0.3, isPeak ? 0.095 : 0.072);
+  });
+}
+
+function schedulePorcelainCardThap(
+  ctx: AudioContext,
+  bodyHz: number,
+  startAt: number,
+  bodyPeak: number,
+  swishPeak: number
+): void {
+  // Warm low-mid tactile porcelain thud ("thap")
+  const thudOsc = ctx.createOscillator();
+  thudOsc.type = "triangle";
+  thudOsc.frequency.setValueAtTime(bodyHz * 1.18, startAt);
+  thudOsc.frequency.exponentialRampToValueAtTime(Math.max(110, bodyHz * 0.72), startAt + 0.048);
+
+  const thudLowpass = ctx.createBiquadFilter();
+  thudLowpass.type = "lowpass";
+  thudLowpass.frequency.setValueAtTime(480, startAt);
+  thudLowpass.Q.setValueAtTime(0.7, startAt);
+
+  const thudGain = ctx.createGain();
+  thudGain.gain.setValueAtTime(0.0001, startAt);
+  thudGain.gain.linearRampToValueAtTime(bodyPeak, startAt + 0.004);
+  thudGain.gain.exponentialRampToValueAtTime(0.0001, startAt + 0.058);
+
+  registerSustainedVoice(thudGain, 0.065);
+  thudOsc.connect(thudLowpass);
+  thudLowpass.connect(thudGain);
+  thudGain.connect(ctx.destination);
+  thudOsc.start(startAt);
+  thudOsc.stop(startAt + 0.068);
+
+  // Gentle aerodynamic silk card-turn swish
+  const noise = ctx.createBufferSource();
+  noise.buffer = getSilkNoiseBuffer(ctx);
+
+  const bandpass = ctx.createBiquadFilter();
+  bandpass.type = "bandpass";
+  bandpass.frequency.setValueAtTime(1180, startAt);
+  bandpass.frequency.exponentialRampToValueAtTime(1850, startAt + 0.045);
+  bandpass.Q.setValueAtTime(1.25, startAt);
+
+  const swishGain = ctx.createGain();
+  swishGain.gain.setValueAtTime(0.0001, startAt);
+  swishGain.gain.linearRampToValueAtTime(swishPeak, startAt + 0.007);
+  swishGain.gain.exponentialRampToValueAtTime(0.0001, startAt + 0.052);
+
+  registerSustainedVoice(swishGain, 0.06);
+  noise.connect(bandpass);
+  bandpass.connect(swishGain);
+  swishGain.connect(ctx.destination);
+  noise.start(startAt);
+  noise.stop(startAt + 0.062);
+}
+
+/**
+ * Row-by-row Memorize preview card-flip flutter ("thap-thap-thap") synchronized at 35ms/row,
+ * tuned gently to lower G Major Pentatonic porcelain body frequencies with 0ms onset & tail protection.
+ */
+export function playMemoryCardCascadeFlip(
+  soundEnabled: boolean,
+  rowCount: number
+): void {
   if (!soundEnabled) return;
   const ctx = getMemoryAudioContext();
   if (!ctx) return;
 
   const now = ctx.currentTime;
-  if (open) {
-    scheduleCelestaNote(ctx, C_PENTATONIC_HZ[0], now, 0.16, 0.06);
-    scheduleCelestaNote(ctx, C_PENTATONIC_HZ[2], now + 0.035, 0.2, 0.065);
-  } else {
-    scheduleCelestaNote(ctx, C_PENTATONIC_HZ[2], now, 0.14, 0.055);
-    scheduleCelestaNote(ctx, C_PENTATONIC_HZ[0], now + 0.035, 0.18, 0.05);
+  const safeRows = Math.min(8, Math.max(1, Math.round(rowCount)));
+  // G Major Pentatonic lower octave body resonances (G3, A3, B3, D4, E4, G4)
+  const cascadeHz = [196.0, 220.0, 246.94, 293.66, 329.63, 392.0];
+
+  for (let row = 0; row < safeRows; row++) {
+    const startAt = now + row * 0.035;
+    const hz = cascadeHz[row % cascadeHz.length];
+    const ampScale = 1 - row * 0.06;
+    schedulePorcelainCardThap(ctx, hz, startAt, 0.058 * ampScale, 0.042 * ampScale);
   }
 }
 
-/** Calm C Pentatonic celesta harmonic chord swell on completion */
+/**
+ * Crisp synchronized "thap-thap" porcelain settle cue when preview cards flip face-down to begin play.
+ */
+export function playMemoryCardSettleCue(soundEnabled: boolean): void {
+  if (!soundEnabled) return;
+  const ctx = getMemoryAudioContext();
+  if (!ctx) return;
+
+  const now = ctx.currentTime;
+  schedulePorcelainCardThap(ctx, 293.66, now, 0.062, 0.038);
+  schedulePorcelainCardThap(ctx, 196.0, now + 0.052, 0.052, 0.03);
+}
+
+/**
+ * Delicate G Major Pentatonic Harmonic Crystal Bell Shimmer:
+ * soft G5 + B5 sine/triangle overtones (0ms onset, Audio Tail Protection)
+ * designed to blend smoothly with the 3-layer Royal Celebration Fanfare with zero noise clash.
+ */
+export function playMemoryPairSlideGlide(soundEnabled: boolean): void {
+  if (!soundEnabled) return;
+  const ctx = getMemoryAudioContext();
+  if (!ctx) return;
+
+  const now = ctx.currentTime;
+
+  const shimmerFilter = ctx.createBiquadFilter();
+  shimmerFilter.type = "lowpass";
+  shimmerFilter.frequency.setValueAtTime(2600, now);
+  shimmerFilter.Q.setValueAtTime(0.65, now);
+  shimmerFilter.connect(ctx.destination);
+
+  // Delicate low-volume G5 (783.99Hz) + B5 (987.77Hz) crystal bell shimmer
+  const bellNotes = [G_PENTATONIC_HZ[5], G_PENTATONIC_HZ[7]];
+  bellNotes.forEach((hz, idx) => {
+    const startAt = now + idx * 0.055;
+    const sustainSec = idx === 0 ? 0.34 : 0.42;
+
+    const fundOsc = ctx.createOscillator();
+    fundOsc.type = "sine";
+    fundOsc.frequency.setValueAtTime(hz, startAt);
+
+    const overtoneOsc = ctx.createOscillator();
+    overtoneOsc.type = "triangle";
+    overtoneOsc.frequency.setValueAtTime(hz * 2, startAt);
+
+    const overtoneGain = ctx.createGain();
+    overtoneGain.gain.setValueAtTime(0.18, startAt);
+    overtoneGain.gain.exponentialRampToValueAtTime(0.001, startAt + 0.16);
+
+    const voiceGain = ctx.createGain();
+    voiceGain.gain.setValueAtTime(0.0001, startAt);
+    voiceGain.gain.linearRampToValueAtTime(idx === 0 ? 0.028 : 0.032, startAt + 0.008);
+    voiceGain.gain.exponentialRampToValueAtTime(0.0001, startAt + sustainSec);
+
+    registerSustainedVoice(voiceGain, sustainSec + idx * 0.055);
+    fundOsc.connect(voiceGain);
+    overtoneOsc.connect(overtoneGain);
+    overtoneGain.connect(voiceGain);
+    voiceGain.connect(shimmerFilter);
+
+    fundOsc.start(startAt);
+    overtoneOsc.start(startAt);
+    fundOsc.stop(startAt + sustainSec + 0.02);
+    overtoneOsc.stop(startAt + 0.19);
+  });
+}
+
+/**
+ * Rich 3-Layer G Major Pentatonic Royal Celebration Fanfare on Memory Sync victory:
+ * - Layer A: Warm low-end ceramic/kalimbic cushion (G3 + D4, soft attack, ~1.8s sustain)
+ * - Layer B: Rising G Major Pentatonic arpeggio (D4 -> G4 -> B4 -> D5 -> G5 -> B5) with 2x crystalline overtones
+ * - Layer C: 1.4s glass-harmonic shimmer tail (G5 + B5 + D6)
+ * Keeps playVictorySwell export name with 0ms onset & full Audio Tail Protection.
+ */
 export function playVictorySwell(soundEnabled: boolean): void {
   if (!soundEnabled) return;
   const ctx = getMemoryAudioContext();
@@ -233,14 +503,105 @@ export function playVictorySwell(soundEnabled: boolean): void {
 
   stopSustainedMemoryVoices(0.04);
   const now = ctx.currentTime;
-  const chord = [
-    C_PENTATONIC_HZ[0], // C5
-    C_PENTATONIC_HZ[2], // E5
-    C_PENTATONIC_HZ[3], // G5
-    C_PENTATONIC_HZ[5], // C6
-  ];
-  chord.forEach((hz, idx) => {
-    scheduleCelestaNote(ctx, hz, now + idx * 0.07, 0.72, 0.095);
+
+  // Layer A: Warm low-end ceramic/kalimbic cushion (G3 196Hz + D4 293.66Hz, ~1.8s sustain)
+  const cushionFilter = ctx.createBiquadFilter();
+  cushionFilter.type = "lowpass";
+  cushionFilter.frequency.setValueAtTime(520, now);
+  cushionFilter.Q.setValueAtTime(0.6, now);
+  cushionFilter.connect(ctx.destination);
+
+  [196.0, 293.66].forEach((freq, idx) => {
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.type = "sine";
+    osc.frequency.setValueAtTime(freq, now);
+
+    gain.gain.setValueAtTime(0.0001, now);
+    gain.gain.linearRampToValueAtTime(idx === 0 ? 0.115 : 0.085, now + 0.06);
+    gain.gain.exponentialRampToValueAtTime(0.0001, now + 1.8);
+
+    registerSustainedVoice(gain, 1.82);
+    osc.connect(gain);
+    gain.connect(cushionFilter);
+    osc.start(now);
+    osc.stop(now + 1.84);
+  });
+
+  // Layer B: Rising G Major Pentatonic fanfare (D4 -> G4 -> B4 -> D5 -> G5 -> B5) with 2x overtones
+  const arpeggioNotes = [293.66, 392.0, 493.88, 587.33, 783.99, 987.77];
+  const arpeggioOffsets = [0, 0.062, 0.124, 0.186, 0.248, 0.315];
+
+  arpeggioNotes.forEach((hz, idx) => {
+    const startAt = now + arpeggioOffsets[idx];
+    const isPeak = idx === arpeggioNotes.length - 1;
+    const sustainSec = isPeak ? 0.96 : 0.56;
+    const voiceGain = ctx.createGain();
+    const filter = ctx.createBiquadFilter();
+    filter.type = "lowpass";
+    filter.frequency.setValueAtTime(3200, startAt);
+    filter.Q.setValueAtTime(0.75, startAt);
+
+    const oscA = ctx.createOscillator();
+    oscA.type = "sine";
+    oscA.frequency.setValueAtTime(hz * 0.997, startAt);
+
+    const oscB = ctx.createOscillator();
+    oscB.type = "triangle";
+    oscB.frequency.setValueAtTime(hz * 1.003, startAt);
+
+    const crystalOvertone = ctx.createOscillator();
+    crystalOvertone.type = "sine";
+    crystalOvertone.frequency.setValueAtTime(hz * 2, startAt);
+
+    const overtoneGain = ctx.createGain();
+    overtoneGain.gain.setValueAtTime(0.0001, startAt);
+    overtoneGain.gain.linearRampToValueAtTime(isPeak ? 0.28 : 0.2, startAt + 0.01);
+    overtoneGain.gain.exponentialRampToValueAtTime(0.001, startAt + 0.42);
+
+    voiceGain.gain.setValueAtTime(0.0001, startAt);
+    voiceGain.gain.linearRampToValueAtTime(isPeak ? 0.125 : 0.098, startAt + 0.01);
+    voiceGain.gain.exponentialRampToValueAtTime(0.0001, startAt + sustainSec);
+
+    oscA.connect(filter);
+    oscB.connect(filter);
+    crystalOvertone.connect(overtoneGain);
+    overtoneGain.connect(filter);
+    filter.connect(voiceGain);
+    voiceGain.connect(ctx.destination);
+
+    registerSustainedVoice(voiceGain, sustainSec);
+
+    oscA.start(startAt);
+    oscB.start(startAt);
+    crystalOvertone.start(startAt);
+    oscA.stop(startAt + sustainSec + 0.02);
+    oscB.stop(startAt + sustainSec + 0.02);
+    crystalOvertone.stop(startAt + 0.45);
+  });
+
+  // Layer C: 1.4s Glass-harmonic shimmer tail (G5 + B5 + D6)
+  const tailFilter = ctx.createBiquadFilter();
+  tailFilter.type = "lowpass";
+  tailFilter.frequency.setValueAtTime(3600, now);
+  tailFilter.connect(ctx.destination);
+
+  [783.99, 987.77, 1174.66].forEach((hz, idx) => {
+    const tailStart = now + 0.33 + idx * 0.045;
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.type = "sine";
+    osc.frequency.setValueAtTime(hz, tailStart);
+
+    gain.gain.setValueAtTime(0.0001, tailStart);
+    gain.gain.linearRampToValueAtTime(0.038 - idx * 0.005, tailStart + 0.14);
+    gain.gain.exponentialRampToValueAtTime(0.0001, tailStart + 1.4);
+
+    registerSustainedVoice(gain, 1.45 + idx * 0.045);
+    osc.connect(gain);
+    gain.connect(tailFilter);
+    osc.start(tailStart);
+    osc.stop(tailStart + 1.43);
   });
 }
 

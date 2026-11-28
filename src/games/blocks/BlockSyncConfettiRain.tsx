@@ -5,6 +5,7 @@ export interface BlockSyncConfettiRainProps {
   burstKey: number;
   isDarkMode: boolean;
   intensity?: "full" | "podium" | "milestone";
+  emitDurationMs?: number;
 }
 
 interface PaletteColor {
@@ -64,6 +65,7 @@ export const BlockSyncConfettiRain: React.FC<BlockSyncConfettiRainProps> = ({
   burstKey,
   isDarkMode,
   intensity = "full",
+  emitDurationMs,
 }) => {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
 
@@ -76,8 +78,15 @@ export const BlockSyncConfettiRain: React.FC<BlockSyncConfettiRainProps> = ({
 
     const paletteSet = isDarkMode ? DARK_CRYSTAL_PALETTE : LIGHT_CRYSTAL_PALETTE;
     const isMilestone = intensity === "milestone";
-    const totalTarget = isMilestone ? 58 : intensity === "podium" ? 110 : 220;
-    const emitWindowMs = isMilestone ? 1100 : intensity === "podium" ? 1800 : 2800;
+    const totalTarget = isMilestone ? 58 : intensity === "podium" ? 115 : 210;
+    const emitWindowMs =
+      typeof emitDurationMs === "number"
+        ? emitDurationMs
+        : isMilestone
+          ? 1100
+          : intensity === "podium"
+            ? 2000
+            : 2600;
 
     let viewportW = Math.max(320, window.innerWidth || 390);
     let viewportH = Math.max(480, window.innerHeight || 844);
@@ -190,7 +199,9 @@ export const BlockSyncConfettiRain: React.FC<BlockSyncConfettiRainProps> = ({
       ctx.clearRect(0, 0, viewportW, viewportH);
 
       const elapsedSec = elapsedMs / 1000;
-      const bottomExitY = viewportH + 40;
+      const bottomExitY = viewportH + 12;
+      const bottomFadeStartY = viewportH * 0.75;
+      const bottomFadeSpan = Math.max(1, viewportH - bottomFadeStartY);
 
       for (let i = flakes.length - 1; i >= 0; i -= 1) {
         const f = flakes[i];
@@ -211,7 +222,9 @@ export const BlockSyncConfettiRain: React.FC<BlockSyncConfettiRainProps> = ({
         const cosFlip = Math.cos(f.phaseX);
         const absFlip = Math.abs(cosFlip);
         const edgeFade =
-          f.y > viewportH - 90 ? Math.max(0, (bottomExitY - f.y) / 130) : 1;
+          f.y > bottomFadeStartY
+            ? Math.max(0, (viewportH - f.y) / bottomFadeSpan)
+            : 1;
 
         ctx.save();
         ctx.translate(f.x, f.y);

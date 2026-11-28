@@ -15,6 +15,7 @@ import {
   getLocalizedDifficulty,
   getShareI18n,
 } from "../../utils/canvasShare";
+import { resolveSudokuVariant } from "../../games/sudoku/colorSudokuConfig";
 import { getCrazyGamesInviteLink } from "../../services/CrazyGamesSDK";
 
 export interface SharePreviewModalProps {
@@ -73,6 +74,7 @@ export const SharePreviewModal: React.FC<SharePreviewModalProps> = ({
   const normalizedDiff = String(
     boardState?.difficulty || (boardState as any)?.state?.difficulty || difficulty || "EASY"
   ).toUpperCase() as Difficulty;
+  const resolvedVariant = resolveSudokuVariant(boardState?.variant);
 
   // Strict Win/Loss evaluation: requires < maxMistakes AND all 81 cells populated
   const didWin = evaluateBoardDidWin(boardState, isWon);
@@ -98,6 +100,7 @@ export const SharePreviewModal: React.FC<SharePreviewModalProps> = ({
 
     const cacheKey = [
       boardState?.seed || challengeId || "game",
+      resolvedVariant,
       normalizedDiff,
       activeLang,
       darkMode ? "dark" : "light",
@@ -122,6 +125,7 @@ export const SharePreviewModal: React.FC<SharePreviewModalProps> = ({
       try {
         const gameState = {
           boardState,
+          variant: resolvedVariant,
           solutionGrid,
           difficulty: normalizedDiff,
           time,

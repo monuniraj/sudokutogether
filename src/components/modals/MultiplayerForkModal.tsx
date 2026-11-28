@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
+import { MoModal } from "../../core/ui/MoModal";
 import { X, Users, ChevronRight, Grid3X3, WifiOff, Clock } from "lucide-react";
 import { useTranslation } from "../../i18n/useTranslation";
 import { BlockSyncLogo } from "../../games/blocks/BlockSyncLogo";
@@ -125,8 +126,6 @@ export const MultiplayerForkModal: React.FC<MultiplayerForkModalProps> = ({
     },
   });
 
-  if (!isOpen) return null;
-
   const isBlocksTheme = activeGame === "blocks";
   const isMemoryTheme = activeGame === "memory";
   const gameTheme = getGameTheme(activeGame);
@@ -148,14 +147,18 @@ export const MultiplayerForkModal: React.FC<MultiplayerForkModalProps> = ({
     pendingBlocksRoom.rushEndAt <= nowMs;
 
   return (
-    <div
-      ref={dialogRef}
-      key="multiplayer-fork-modal"
-      role="dialog"
-      aria-modal="true"
-      data-block-sync-dialog={isBlocksTheme ? "true" : undefined}
-      aria-label={isOnline ? t("multiplayerLobbyTitle") : t("multiplayerUnavailable")}
-      className={`relative w-full max-w-[400px] max-h-[calc(100dvh-28px-env(safe-area-inset-top,0px)-env(safe-area-inset-bottom,0px))] overflow-hidden rounded-3xl p-6 flex flex-col gap-5 select-none z-[10001] ${
+    <MoModal
+      isOpen={isOpen}
+      onClose={onClose}
+      variant="center"
+      dialogRef={dialogRef}
+      ariaLabel={isOnline ? t("multiplayerLobbyTitle") : t("multiplayerUnavailable")}
+      zIndexClass="z-[10000]"
+      maxWidthClass="max-w-[400px]"
+      backdropClassName="bg-black/60"
+      closeOnBackdropClick={true}
+      overflowClassName="overflow-y-auto overscroll-contain"
+      surfaceClassName={
         isMemoryTheme
           ? darkMode
             ? "bg-[#1C1829] text-slate-100 border-none"
@@ -167,9 +170,10 @@ export const MultiplayerForkModal: React.FC<MultiplayerForkModalProps> = ({
             : darkMode
               ? "bg-[#1A1A1A] text-stone-200 border-none"
               : "bg-[#FDFBF7] text-stone-850 border-none"
-      }`}
-      style={{
-        boxShadow: isMemoryTheme
+      }
+      panelClassName="p-6 gap-5"
+      boxShadow={
+        isMemoryTheme
           ? darkMode
             ? "0 18px 48px rgba(0,0,0,0.62)"
             : "0 14px 40px rgba(124,58,237,0.12)"
@@ -179,7 +183,10 @@ export const MultiplayerForkModal: React.FC<MultiplayerForkModalProps> = ({
               : "0 14px 40px rgba(15,23,42,0.12)"
             : darkMode
               ? "0 10px 40px rgba(0,0,0,0.6)"
-              : "0 4px 20px rgba(0,0,0,0.08)",
+              : "0 4px 20px rgba(0,0,0,0.08)"
+      }
+      panelProps={{
+        "data-block-sync-dialog": isBlocksTheme ? "true" : undefined,
       }}
     >
       {/* Header */}
@@ -506,6 +513,6 @@ export const MultiplayerForkModal: React.FC<MultiplayerForkModalProps> = ({
           </button>
         </div>
       )}
-    </div>
+    </MoModal>
   );
 };

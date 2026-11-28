@@ -5,6 +5,12 @@ import {
   NOTE_BADGE_TEXT,
   type Difficulty,
 } from "../game/SudokuBoard";
+import {
+  ENABLE_COLOR_SUDOKU,
+  resolveSudokuVariant,
+  type SudokuVariant,
+} from "../../games/sudoku/colorSudokuConfig";
+import { SudokuTilePackStrip } from "../../games/sudoku/SudokuTilePackStrip";
 import { useTranslation } from "../../i18n/useTranslation";
 import {
   getFocusableElements,
@@ -19,6 +25,8 @@ export interface DifficultyBottomSheetProps {
   onSelectDifficulty: (difficulty: Difficulty) => void;
   onClose: () => void;
   formatTimer: (seconds: number) => string;
+  selectedVariant?: SudokuVariant;
+  onVariantChange?: (variant: SudokuVariant) => void;
 }
 
 const DIFFICULTY_LEVELS: readonly Difficulty[] = [
@@ -35,9 +43,12 @@ export const DifficultyBottomSheet: React.FC<DifficultyBottomSheetProps> = ({
   onSelectDifficulty,
   onClose,
   formatTimer,
+  selectedVariant,
+  onVariantChange,
 }) => {
   const { t } = useTranslation();
   const modeKey = darkMode ? "dark" : "light";
+  const effectiveVariant = resolveSudokuVariant(selectedVariant);
   const panelRef = useRef<HTMLDivElement | null>(null);
   const listRef = useRef<HTMLDivElement | null>(null);
   const previousFocusRef = useRef<HTMLElement | null>(null);
@@ -167,6 +178,19 @@ export const DifficultyBottomSheet: React.FC<DifficultyBottomSheetProps> = ({
             <X className="w-4 h-4 stroke-[2.2]" />
           </button>
         </div>
+
+        {/* Scalable Tile Pack Strip (123 | ♥●★) when ENABLE_COLOR_SUDOKU is enabled */}
+        {ENABLE_COLOR_SUDOKU && onVariantChange && (
+          <SudokuTilePackStrip
+            selectedVariant={effectiveVariant}
+            onSelectVariant={onVariantChange}
+            darkMode={darkMode}
+            size="default"
+            tabIndex={isOpen ? 0 : -1}
+            idPrefix="difficulty-sheet-variant"
+            className="mb-3"
+          />
+        )}
 
         {/* 4 Luxury Minimal Vertical Cards (Strictly Title + Personal Best) */}
         <div

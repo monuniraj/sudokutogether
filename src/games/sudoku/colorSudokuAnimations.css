@@ -1,0 +1,231 @@
+/* GPU-composited animations exclusively (transform & opacity only) */
+
+/* Primary Selected 2-Phase Jelly (oscillates cleanly at 1.0 relative to scaled outer container) */
+@keyframes colorSudokuJellyImpactA {
+  0% {
+    transform: translateZ(0) scale(0.95, 0.95);
+  }
+  22% {
+    transform: translateZ(0) scale(1.10, 0.87);
+  }
+  45% {
+    transform: translateZ(0) scale(0.89, 1.09);
+  }
+  68% {
+    transform: translateZ(0) scale(1.04, 0.94);
+  }
+  85% {
+    transform: translateZ(0) scale(0.96, 1.03);
+  }
+  100% {
+    transform: translateZ(0) scale(1, 1);
+  }
+}
+
+@keyframes colorSudokuJellyImpactB {
+  0% {
+    transform: translateZ(0) scale(0.95, 0.95);
+  }
+  22% {
+    transform: translateZ(0) scale(1.10, 0.87);
+  }
+  45% {
+    transform: translateZ(0) scale(0.89, 1.09);
+  }
+  68% {
+    transform: translateZ(0) scale(1.04, 0.94);
+  }
+  85% {
+    transform: translateZ(0) scale(0.96, 1.03);
+  }
+  100% {
+    transform: translateZ(0) scale(1, 1);
+  }
+}
+
+@keyframes colorSudokuJellyIdle {
+  0%,
+  100% {
+    transform: translateZ(0) scale(1, 1);
+  }
+  33% {
+    transform: translateZ(0) scale(1.03, 0.97);
+  }
+  66% {
+    transform: translateZ(0) scale(0.97, 1.03);
+  }
+}
+
+/* Keypad Selected 2-Phase Jelly (subtle so keypad swatch never crowds neighbors) */
+@keyframes colorSudokuKeypadJellyImpactA {
+  0% {
+    transform: translateZ(0) scale(0.94, 0.94);
+  }
+  22% {
+    transform: translateZ(0) scale(1.07, 0.86);
+  }
+  45% {
+    transform: translateZ(0) scale(0.88, 1.06);
+  }
+  68% {
+    transform: translateZ(0) scale(1.03, 0.94);
+  }
+  85% {
+    transform: translateZ(0) scale(0.96, 1.02);
+  }
+  100% {
+    transform: translateZ(0) scale(1, 1);
+  }
+}
+
+@keyframes colorSudokuKeypadJellyImpactB {
+  0% {
+    transform: translateZ(0) scale(0.94, 0.94);
+  }
+  22% {
+    transform: translateZ(0) scale(1.07, 0.86);
+  }
+  45% {
+    transform: translateZ(0) scale(0.88, 1.06);
+  }
+  68% {
+    transform: translateZ(0) scale(1.03, 0.94);
+  }
+  85% {
+    transform: translateZ(0) scale(0.96, 1.02);
+  }
+  100% {
+    transform: translateZ(0) scale(1, 1);
+  }
+}
+
+@keyframes colorSudokuKeypadJellyIdle {
+  0%,
+  100% {
+    transform: translateZ(0) scale(1, 1);
+  }
+  33% {
+    transform: translateZ(0) scale(1.03, 0.97);
+  }
+  66% {
+    transform: translateZ(0) scale(0.97, 1.03);
+  }
+}
+
+@keyframes colorSudokuDropBounce {
+  0% {
+    transform: translateZ(0) scale(0.82);
+  }
+  60% {
+    transform: translateZ(0) scale(1.07);
+  }
+  100% {
+    transform: translateZ(0) scale(1);
+  }
+}
+
+/* Completed Row / Col / Box Staggered Bounce Wave (keeps base shape) */
+@keyframes colorSudokuCompleteBounce {
+  0% {
+    transform: translateZ(0) scale(1);
+  }
+  24% {
+    transform: translateZ(0) scale(0.9);
+  }
+  52% {
+    transform: translateZ(0) scale(1.22);
+  }
+  76% {
+    transform: translateZ(0) scale(0.95);
+  }
+  100% {
+    transform: translateZ(0) scale(1);
+  }
+}
+
+/* Color Sudoku Victory Finale Center-Outward Bounce Wave across all 81 tiles */
+@keyframes colorSudokuVictoryBounce {
+  0% {
+    transform: translateZ(0) scale(1);
+  }
+  22% {
+    transform: translateZ(0) scale(0.88);
+  }
+  50% {
+    transform: translateZ(0) scale(1.24);
+  }
+  76% {
+    transform: translateZ(0) scale(0.95);
+  }
+  100% {
+    transform: translateZ(0) scale(1);
+  }
+}
+
+/* Staggered Shimmer / Gloss Sweep across Completed Tiles */
+@keyframes colorSudokuShimmerFlash {
+  0% {
+    opacity: 0;
+    transform: translate3d(-45%, -45%, 0) scale(0.92);
+  }
+  38% {
+    opacity: 0.78;
+    transform: translate3d(0%, 0%, 0) scale(1.02);
+  }
+  100% {
+    opacity: 0;
+    transform: translate3d(45%, 45%, 0) scale(1.08);
+  }
+}
+
+/* Outer Halo Glow Pulse around Completed Tiles */
+@keyframes colorSudokuWaveGlowRing {
+  0% {
+    opacity: 0;
+    transform: translateZ(0) scale(0.88);
+  }
+  42% {
+    opacity: 0.85;
+    transform: translateZ(0) scale(1.1);
+  }
+  100% {
+    opacity: 0;
+    transform: translateZ(0) scale(1.2);
+  }
+}
+
+/* Wrong Tile Sharp On-Off-On-Off Blink (rock-steady in place, zero sideways shift) */
+@keyframes colorSudokuWrongBlink {
+  0% {
+    opacity: 1;
+  }
+  14% {
+    opacity: 0;
+  }
+  28% {
+    opacity: 1;
+  }
+  42% {
+    opacity: 0;
+  }
+  56%,
+  100% {
+    opacity: 1;
+  }
+}
+
+.color-sudoku-wrong-blink {
+  animation: colorSudokuWrongBlink 1.15s steps(1, end) infinite;
+}
+
+[data-jelly-paused="true"] {
+  animation-play-state: paused !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  [data-cs-animated="true"],
+  .color-sudoku-wrong-blink {
+    animation: none !important;
+    transition: none !important;
+  }
+}

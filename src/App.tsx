@@ -9,11 +9,18 @@ import { SettingsModal } from "./components/modals/SettingsModal";
 import { StatsModal } from "./components/modals/StatsModal";
 import { JoinRoomModal } from "./components/modals/JoinRoomModal";
 import { MultiplayerForkModal } from "./components/modals/MultiplayerForkModal";
+import { MoModal } from "./core/ui/MoModal";
 import { CreateChallengeModal } from "./components/modals/CreateChallengeModal";
 import { GameOverModal } from "./components/modals/GameOverModal";
 import { IncomingInviteModal } from "./components/modals/IncomingInviteModal";
 import { HintRewardModal } from "./components/modals/HintRewardModal";
 import { DifficultyBottomSheet } from "./components/modals/DifficultyBottomSheet";
+import {
+  SudokuThemeModal,
+  loadSudokuBoardStyle,
+  saveSudokuBoardStyle,
+  type SudokuBoardStyle,
+} from "./components/modals/SudokuThemeModal";
 import { initAdMob, showInterstitialBetweenMatches, showRewardedHintAd, isDailyAdCapReached } from "./services/adMobService";
 import { ShareActionWrapper } from "./components/share/ShareActionWrapper";
 import { GuestBannerPill } from "./components/auth/GuestBannerPill";
@@ -27,24 +34,54 @@ import { saveDailyProgressToCloud, recordDailyCompletionToCloud, checkPlayerDail
 import type { DailyDifficulty, DailyChallengeStatus, DailyStats } from "./features/dailyChallenge/types/daily.types";
 import { SudokuSolverScreen } from "./features/sudokuSolver/components/SudokuSolverScreen";
 import { SudokuRulesScreen } from "./features/sudokuRules/components/SudokuRulesScreen";
-import { BlockSyncGame } from "./games/blocks/BlockSyncGame";
+import { BlockSyncGame, getBlockSyncTileClasses } from "./games/blocks/BlockSyncGame";
+import { BlockSyncHomeView } from "./games/blocks/BlockSyncHomeView";
+import { BlockSyncEndGameModal } from "./games/blocks/BlockSyncEndGameModal";
+import {
+  BLOCKS_STORAGE_EVENT,
+  createDefaultBlocksSettings,
+  getLocalBlocksResetAt,
+  hasSeenBlocksTutorial,
+  loadBlocksSettings,
+  markBlocksTutorialSeen,
+  mergeBlocksSettings,
+  mergeBlocksVaults,
+  resetBlocksLocalData,
+  saveBlocksSettings,
+  toBlocksCloudPayload,
+  type BlockSyncLaunchConfig,
+} from "./games/blocks/blocksStorage";
 import { BlockSyncLogo } from "./games/blocks/BlockSyncLogo";
 import { BlockSyncWebGuide } from "./games/blocks/BlockSyncWebGuide";
 import { MO_LOGIC_WEB_GAMES } from "./utils/moLogicWebGames";
 import { getGameTheme, type MoLogicGameId } from "./utils/gameThemeRegistry";
+import {
+  ENABLE_COLOR_SUDOKU,
+  getColorSudokuSwatch,
+  getColorSudokuTrayTheme,
+  resolveSudokuVariant,
+  type SudokuVariant,
+} from "./games/sudoku/colorSudokuConfig";
+import { ColorSudokuHomePreview } from "./games/sudoku/ColorSudokuHomePreview";
+import { AbcSudokuHomePreview } from "./games/sudoku/AbcSudokuHomePreview";
+import { getAbcEmbossedGivenStyle, getSudokuVariantTag } from "./games/sudoku/abcSudokuConfig";
+import { AbcVictoryFinale } from "./games/sudoku/AbcVictoryFinale";
 import { HOST_GAME_ID } from "./config/moLogicHost";
 import {
   GameSettingsShell,
   type GameSettingsHistoryItem,
   type GameSettingsStatCard,
 } from "./core/ui/GameSettingsShell";
+import { resolveSafePlayerDisplayName } from "./core/ui/MoFriendsModal";
 import { MemoryHomeView, MemoryLaunchConfig } from "./games/memory/MemoryHomeView";
 import { MemoryGameScreen } from "./games/memory/MemoryGameScreen";
 import { MemoryMultiplayerModal } from "./games/memory/MemoryMultiplayerModal";
 import {
   createMemoryRoom,
+  createMemoryRoundId,
   fetchMemoryRoomStandings,
   joinMemoryRoom,
+  leaveMemoryRoom,
   parseMemoryRoomConfigFromDoc,
   subscribeMemoryRoomPlayers,
 } from "./games/memory/memoryMultiplayer";
@@ -72,15 +109,14 @@ import type {
   MemoryMode,
   MemoryRoomConfig,
   MemoryRoomStandingEntry,
+  MemoryRunStats,
 } from "./games/memory/memoryTypes";
-import { MemoryVectorIcon } from "./games/memory/MemoryVectorIcon";
+import { getPastelHaloBackground, MemoryVectorIcon } from "./games/memory/MemoryVectorIcon";
 import { MEMORY_CARD_BACK_DIAMOND_PATH, MEMORY_CARD_ITEMS, MEMORY_CATEGORIES } from "./games/memory/cardPacks";
 import { BlockSyncResumeChoiceModal } from "./games/blocks/BlockSyncResumeChoiceModal";
 import { BlockSyncRoomInviteModal } from "./games/blocks/BlockSyncRoomInviteModal";
-import {
-  BlockSyncRoomResultsModal,
-  type BlockSyncRoomResultsStanding,
-} from "./games/blocks/BlockSyncRoomResultsModal";
+import type { BlockSyncRoomResultsStanding } from "./games/blocks/BlockSyncRoomResultsModal";
+import { BlockSyncRoomResultsModal } from "./games/blocks/BlockSyncRoomResultsModal";
 import {
   getBlocksSavedSoloScore,
   getMostRecentPendingBlocksRoom,
@@ -225,8 +261,10 @@ import {
   playMajor9thGrandTringSound,
   playBubblePopSound,
   playWoodenResonanceSound,
-  playGraphiteTickSound
+  playGraphiteTickSound,
+  playMoAirDewClick
 } from "./utils/soundEffects";
+import { playMemorySignatureModalCue } from "./games/memory/memoryAudio";
 import { formatMatchTimestamp, formatInviteTimestamp, formatActiveStatus } from "./utils/formatTimestamp";
 import { useFriendPresence } from "./hooks/useFriendPresence";
 import {
@@ -244,6 +282,9 @@ import {
   getSettings,
   isHydrationWriteLocked,
   setHydrationWriteLock,
+  getBlocksMatchHistory,
+  loadBlocksVault,
+  type BlocksMatchRecord,
   type UserVault,
   type UserVaultBestTimes
 } from "./utils/storageEngine";
@@ -440,6 +481,7 @@ interface BoardState {
   difficulty?: Difficulty;
   seed: number;
   gameMode?: "classic" | "custom" | "daily";
+  variant?: SudokuVariant;
   customHistoryId?: string;
 }
 
@@ -688,6 +730,7 @@ interface CompletedGame {
   strictMistakeLimit?: boolean;
   roomCode?: string;
   isRoomCreated?: boolean;
+  sudokuVariant?: SudokuVariant;
 }
 
 interface PendingChallenge {
@@ -717,6 +760,7 @@ interface PendingChallenge {
   finisherCount?: number;
   groupedIds?: string[];
   gameType?: "sudoku" | "blocks" | "memory";
+  sudokuVariant?: SudokuVariant;
   blocksMode?: "classic" | "rush";
   blocksUndoAllowed?: boolean;
   blocksTimeLimitSec?: BlockSyncRoomTimeLimitSec;
@@ -2120,6 +2164,14 @@ export default function App() {
   useEffect(() => {
     currentScreenRef.current = currentScreen;
   }, [currentScreen]);
+  const activeMemoryConfigRef = useRef<MemoryLaunchConfig | null>(null);
+  const activeBlockSyncRoomRef = useRef<BlockSyncRoomConfig | null>(null);
+  const showCreateChallengeModalRef = useRef<boolean>(false);
+  const createModalRoomCodeRef = useRef<string | null>(null);
+  const memoryBoardHistoryPushedRef = useRef<boolean>(false);
+  const exitMemoryBoardToHomeRef = useRef<() => void>(() => {});
+  const leaveSecondaryMultiplayerRoomRef = useRef<(game: "memory" | "blocks", roomCode?: string | null) => void>(() => {});
+  const clearCrossGameRoomOverlaysRef = useRef<(targetGame: "sudoku" | "memory" | "blocks", nextRoomCode?: string) => void>(() => {});
   const [fromGameplaySettings, setFromGameplaySettings] = useState<boolean>(false);
   const [activeAppInviteTab, setActiveAppInviteTab] = useState<"recent" | "friends">("recent");
 
@@ -2253,6 +2305,12 @@ export default function App() {
   const navigateToScreen = (
     screen: "home" | "status" | "settings" | "game" | "login" | "together" | "solver" | "daily-challenge" | "rules" | "blocks" | "memory" | CompliancePageType | GuideScreenId
   ) => {
+    if (!showCreateChallengeModalRef.current && (screen === "game" || screen === "home")) {
+      setSelectedCreateRoomGame("sudoku");
+      selectedCreateRoomGameRef.current = "sudoku";
+      createModalRoomCodeRef.current = null;
+      setCreateModalRoomSeed(null);
+    }
     setCurrentScreen(screen);
     setNavigationHistory(prev => {
       if (prev[prev.length - 1] === screen) return prev;
@@ -2301,6 +2359,18 @@ export default function App() {
   };
 
   const navigatorPop = () => {
+    // Strict 2-Step Back for Memory Sync: Game Board -> Memory Sync Home -> Host Home
+    if (currentScreenRef.current === "memory" && activeMemoryConfigRef.current) {
+      playClickSound();
+      exitMemoryBoardToHomeRef.current();
+      return;
+    }
+    if (currentScreenRef.current === "memory" && HOST_GAME_ID === "blocks") {
+      playClickSound();
+      handleOpenBlockSyncEntry();
+      return;
+    }
+
     playClickSound();
     setNavigationHistory(prev => {
       if (prev.length <= 1) {
@@ -3311,12 +3381,16 @@ export default function App() {
 
           if (existingIdx >= 0) {
             const existing = merged[existingIdx];
+            const safeExistingName = resolveSafePlayerDisplayName(existing.name, p.authUid || p.id);
+            const safeIncomingName = resolveSafePlayerDisplayName(p.name, p.authUid || p.id);
             merged[existingIdx] = {
               ...existing,
               ...p,
               id: p.id,
               isFriend: Boolean(existing.isFriend || p.isFriend),
-              name: (existing.name && !existing.name.startsWith("Voyager ") && !existing.name.startsWith("Guest_")) ? existing.name : (p.name || existing.name),
+              name: !isGenericDisplayName(existing.name) && !existing.name.startsWith("Voyager ") && !existing.name.startsWith("Guest_")
+                ? safeExistingName
+                : (!isGenericDisplayName(p.name) ? safeIncomingName : safeExistingName),
               lastPlayedAt: Math.max(existing.lastPlayedAt || 0, p.lastPlayedAt || 0) || undefined,
               status: existing.status === "online" || p.status === "online" ? "online" : "offline",
               inviteStatus: "idle" as const
@@ -3324,6 +3398,7 @@ export default function App() {
           } else {
             merged.push({
               ...p,
+              name: resolveSafePlayerDisplayName(p.name, p.authUid || p.id),
               authUid: p.authUid || (!p.id.startsWith("GUEST_") ? p.id : undefined),
               inviteStatus: "idle" as const,
               inviteSentTimestamp: undefined,
@@ -3477,7 +3552,12 @@ export default function App() {
     : ((isSyncingCloudData || !isHydrationCompleteRef.current || isHydrationWriteLocked(authUser?.uid || userProfile?.id))
       ? null
       : (authUser?.uid || userProfile?.id));
-  const { getFriendStatus: getDrawerFriendStatus, getFriendLastActive: getDrawerFriendLastActive } = useFriendPresence(effectivePresenceId, drawerPlayerIds);
+  const {
+    isIncognito: isGhostModeEnabled,
+    setIsIncognito: setGhostModeEnabled,
+    getFriendStatus: getDrawerFriendStatus,
+    getFriendLastActive: getDrawerFriendLastActive,
+  } = useFriendPresence(effectivePresenceId, drawerPlayerIds);
 
   const [privacyEnabled, setPrivacyEnabled] = useState<boolean>(() => {
     try {
@@ -3497,7 +3577,10 @@ export default function App() {
   // Overlays / Modals and share states
   const [userLobbyStatus, setUserLobbyStatus] = useState<'online' | 'busy'>('online');
   const [showCreateChallengeModal, setShowCreateChallengeModal] = useState<boolean>(false);
+  showCreateChallengeModalRef.current = showCreateChallengeModal;
+  const [createModalRoomSeed, setCreateModalRoomSeed] = useState<number | null>(null);
   const [selectedCreateRoomGame, setSelectedCreateRoomGame] = useState<"sudoku" | "blocks" | "memory">("sudoku");
+  const [createRoomSudokuVariant, setCreateRoomSudokuVariant] = useState<SudokuVariant>("classic");
   const [blocksRoomMode, setBlocksRoomMode] = useState<"classic" | "rush">("classic");
   const [blocksRoomUndo, setBlocksRoomUndo] = useState<boolean>(false);
   const [blocksRoomTimeLimitSec, setBlocksRoomTimeLimitSec] = useState<120 | 180 | 300 | 600>(180);
@@ -3510,6 +3593,16 @@ export default function App() {
   const [memoryRoomWavePeek, setMemoryRoomWavePeek] = useState<boolean>(false);
   const [memoryRoomTimeRush, setMemoryRoomTimeRush] = useState<boolean>(false);
   const [activeBlockSyncRoom, setActiveBlockSyncRoom] = useState<BlockSyncRoomConfig | null>(null);
+  activeBlockSyncRoomRef.current = activeBlockSyncRoom;
+  const [activeBlockSyncConfig, setActiveBlockSyncConfig] = useState<BlockSyncLaunchConfig | null>(null);
+  const [blocksVaultRevision, setBlocksVaultRevision] = useState<number>(0);
+  const [isBlocksModalOpen, setIsBlocksModalOpen] = useState<boolean>(false);
+  const [inspectingBlockMatch, setInspectingBlockMatch] = useState<BlocksMatchRecord | null>(null);
+  const [inspectingMemoryMatch, setInspectingMemoryMatch] = useState<MemoryRunStats | null>(null);
+  const [copiedMemoryInspectorRoomCode, setCopiedMemoryInspectorRoomCode] = useState<boolean>(false);
+  const memoryInspectorRef = useRef<HTMLDivElement | null>(null);
+  const closeBlocksSubModalRef = useRef<(() => boolean) | null>(null);
+  const blockSyncReplayTriggerRef = useRef<(() => void) | null>(null);
   const [blockSyncRoomStandings, setBlockSyncRoomStandings] = useState<BlockSyncRoomStandingEntry[]>([]);
   const [showBlockSyncRoomInviteModal, setShowBlockSyncRoomInviteModal] = useState<boolean>(false);
   const [blockSyncResumeChoiceState, setBlockSyncResumeChoiceState] = useState<{
@@ -3526,6 +3619,8 @@ export default function App() {
   const lastTrackedGameUidRef = useRef<string | null | undefined>(undefined);
   const selectedCreateRoomGameRef = useRef<"sudoku" | "blocks" | "memory">(selectedCreateRoomGame);
   selectedCreateRoomGameRef.current = selectedCreateRoomGame;
+  const createRoomSudokuVariantRef = useRef<SudokuVariant>(createRoomSudokuVariant);
+  createRoomSudokuVariantRef.current = createRoomSudokuVariant;
   const blocksRoomModeRef = useRef<"classic" | "rush">(blocksRoomMode);
   blocksRoomModeRef.current = blocksRoomMode;
   const blocksRoomUndoRef = useRef<boolean>(blocksRoomUndo);
@@ -3546,7 +3641,12 @@ export default function App() {
   memoryRoomTimeRushRef.current = memoryRoomTimeRush;
 
   const handleOpenBlockSyncEntry = () => {
+    const prevRoomCode = activeBlockSyncRoomRef.current?.roomCode;
+    if (prevRoomCode) {
+      leaveSecondaryMultiplayerRoomRef.current("blocks", prevRoomCode);
+    }
     setActiveBlockSyncRoom(null);
+    setActiveBlockSyncConfig(null);
     navigateToScreen("blocks");
   };
 
@@ -3578,6 +3678,13 @@ export default function App() {
       const savedRoom = getPendingBlocksRoomSession(effectiveUid, lastActive.blocksRoomCode);
       if (savedRoom) {
         setActiveBlockSyncRoom(savedRoom.config);
+        setActiveBlockSyncConfig({
+          mode: savedRoom.config.mode,
+          timeLimitSec: savedRoom.config.timeLimitSec,
+          undoAllowed: savedRoom.config.undoAllowed,
+          seed: savedRoom.config.roomSeed,
+          multiplayerRoom: savedRoom.config,
+        });
         navigateToScreen("blocks");
         return;
       }
@@ -3585,6 +3692,7 @@ export default function App() {
 
     if (getBlocksSavedSoloScore(effectiveUid) !== null) {
       setActiveBlockSyncRoom(null);
+      setActiveBlockSyncConfig({ mode: "classic", undoAllowed: true });
       navigateToScreen("blocks");
     }
   }, [isAppReady, isGuestSession, authUser?.uid]);
@@ -3620,20 +3728,35 @@ export default function App() {
   ]);
 
   useEffect(() => {
-    if (!showCreateChallengeModal) return;
-    if (isDailyRoomActive) {
-      setSelectedCreateRoomGame("sudoku");
+    if (!showCreateChallengeModal) {
+      createModalRoomCodeRef.current = null;
+      setCreateModalRoomSeed(null);
+      if (currentScreen === "game" || currentScreen === "home") {
+        setSelectedCreateRoomGame("sudoku");
+        selectedCreateRoomGameRef.current = "sudoku";
+      }
       return;
     }
-    setSelectedCreateRoomGame(
+    if (isDailyRoomActive) {
+      setSelectedCreateRoomGame("sudoku");
+      selectedCreateRoomGameRef.current = "sudoku";
+      return;
+    }
+    const screenGame: "sudoku" | "blocks" | "memory" =
       currentScreen === "memory"
         ? "memory"
         : currentScreen === "blocks"
           ? "blocks"
-          : "sudoku"
-    );
+          : "sudoku";
+    setSelectedCreateRoomGame(screenGame);
+    selectedCreateRoomGameRef.current = screenGame;
   }, [showCreateChallengeModal, currentScreen, isDailyRoomActive]);
   const [showGameOverModal, setShowGameOverModal] = useState<boolean>(false);
+  const [abcFinaleState, setAbcFinaleState] = useState<{
+    phase: "idle" | "beat1_gather" | "beat2_condense";
+    reviewMode: boolean;
+    burstKey: number;
+  }>({ phase: "idle", reviewMode: false, burstKey: 0 });
   const [showMidGameInviteModal, setShowMidGameInviteModal] = useState<boolean>(false);
   const [isHost, setIsHost] = useState<boolean>(true);
   const [showHistoryChallengeModal, setShowHistoryChallengeModal] = useState<boolean>(false);
@@ -3645,6 +3768,7 @@ export default function App() {
     roomCode: string;
     seed: number;
     difficulty: Difficulty;
+    sudokuVariant?: SudokuVariant;
     participants: any[];
     mistakesLimit: number;
     hintsLimit: number;
@@ -3709,11 +3833,13 @@ export default function App() {
     initialized: boolean;
     completedUids: Set<string>;
     notifiedUids: Set<string>;
+    leftUids: Set<string>;
   }>({
     roomCode: "",
     initialized: false,
     completedUids: new Set(),
     notifiedUids: new Set(),
+    leftUids: new Set(),
   });
   const [showInviteModal, setShowInviteModal] = useState<boolean>(false);
   const [incomingChallengeId, setIncomingChallengeId] = useState<string | null>(null);
@@ -3726,10 +3852,14 @@ export default function App() {
     password?: string;
     pinHash?: string;
     senderName?: string;
-    gameType?: "sudoku" | "blocks";
+    gameType?: "sudoku" | "blocks" | "memory";
+    sudokuVariant?: SudokuVariant;
     blocksMode?: "classic" | "rush";
     blocksUndoAllowed?: boolean;
     blocksTimeLimitSec?: BlockSyncRoomTimeLimitSec;
+    memoryMode?: MemoryMode;
+    memoryGridSize?: MemoryClassicGridSize | MemoryFlashTileCount;
+    memoryWavePeek?: boolean;
   } | null>(null);
   const [enteredInvitePassword, setEnteredInvitePassword] = useState<string>("");
   const [invitePasswordError, setInvitePasswordError] = useState<string | null>(null);
@@ -3797,6 +3927,9 @@ export default function App() {
   const [showSettingsModal, setShowSettingsModal] = useState<boolean>(false);
   const [showBlockSyncSettings, setShowBlockSyncSettings] = useState<boolean>(false);
   const [showMemorySettings, setShowMemorySettings] = useState<boolean>(false);
+  const blockSettingsBackRef = useRef<(() => boolean) | null>(null);
+  const memorySettingsBackRef = useRef<(() => boolean) | null>(null);
+  const [gameSettingsSubViewDepth, setGameSettingsSubViewDepth] = useState<number>(0);
   const [memoryVaultRevision, setMemoryVaultRevision] = useState<number>(0);
 
   // Sync Memory Sync solo vault, recent runs, settings, & tutorial flag to Firestore when signed in
@@ -3838,6 +3971,44 @@ export default function App() {
       window.removeEventListener(MEMORY_STORAGE_EVENT, handleMemoryStorageSync);
     };
   }, []);
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const handleBlocksStorageSync = (evt: Event) => {
+      const detail = (
+        evt as CustomEvent<{
+          uid?: string | null;
+          source?: string;
+          skipCloudSync?: boolean;
+        }>
+      ).detail;
+      if (!detail || detail.source !== "local" || detail.skipCloudSync) return;
+      const currentUser = auth.currentUser;
+      if (!currentUser || currentUser.isAnonymous || !userProfileRef.current?.isSynced) {
+        return;
+      }
+      const authUid = currentUser.uid;
+      if (detail.uid !== authUid || isHydrationWriteLocked(authUid)) {
+        return;
+      }
+      const userDocRef = doc(db, "users", authUid);
+      void setDoc(
+        userDocRef,
+        {
+          blocksVault: toBlocksCloudPayload(authUid),
+          blocksSettings: loadBlocksSettings(authUid),
+          blocksTutorialSeen: hasSeenBlocksTutorial(authUid),
+          updatedAt: serverTimestamp(),
+        },
+        { merge: true }
+      ).catch((err) => {
+        console.warn("[Firestore] Failed to sync Block Sync progress:", err);
+      });
+    };
+    window.addEventListener(BLOCKS_STORAGE_EVENT, handleBlocksStorageSync);
+    return () => {
+      window.removeEventListener(BLOCKS_STORAGE_EVENT, handleBlocksStorageSync);
+    };
+  }, []);
   const [showDifficultySheet, setShowDifficultySheet] = useState<boolean>(false);
   const [isHomeKeyboardNavActive, setIsHomeKeyboardNavActive] = useState<boolean>(false);
   const isHomeKeyboardNavActiveRef = useRef<boolean>(false);
@@ -3849,11 +4020,38 @@ export default function App() {
     if (currentScreen !== "blocks") {
       setShowBlockSyncSettings(false);
       setActiveBlockSyncRoom(null);
+      setActiveBlockSyncConfig(null);
+      setInspectingBlockMatch(null);
+      setIsBlocksModalOpen(false);
     }
     if (currentScreen !== "memory") {
       setShowMemorySettings(false);
+      setInspectingMemoryMatch(null);
     }
   }, [currentScreen]);
+
+  useEffect(() => {
+    setCopiedMemoryInspectorRoomCode(false);
+  }, [inspectingMemoryMatch]);
+
+  useTopmostModalKeyboardLayer(inspectingMemoryMatch !== null, {
+    id: "memory-match-inspector-modal",
+    priority: 45,
+    containerRef: memoryInspectorRef,
+    restoreFocus: true,
+    trapFocus: true,
+    autoFocus: false,
+    onEscape: () => {
+      playClickSound();
+      setInspectingMemoryMatch(null);
+      return true;
+    },
+    onBackspace: () => {
+      playClickSound();
+      setInspectingMemoryMatch(null);
+      return true;
+    },
+  });
   const [notifications, setNotifications] = useState<any[]>([]);
   const [unreadNotificationsCount, setUnreadNotificationsCount] = useState<number>(0);
   const [isConfirmingFactoryReset, setIsConfirmingFactoryReset] = useState<boolean>(false);
@@ -3864,6 +4062,25 @@ export default function App() {
   const [showTargetLoginRequiredModal, setShowTargetLoginRequiredModal] = useState<boolean>(false);
   const [pendingTargetPlayer, setPendingTargetPlayer] = useState<{ id: string; name: string } | null>(null);
   const [activeCompliancePage, setActiveCompliancePage] = useState<"privacy" | "terms" | "about" | "contact" | null>(null);
+  const complianceModalRef = useRef<HTMLDivElement | null>(null);
+  useTopmostModalKeyboardLayer(activeCompliancePage !== null, {
+    id: "compliance-legal-modal",
+    priority: 49,
+    containerRef: complianceModalRef,
+    restoreFocus: true,
+    trapFocus: true,
+    autoFocus: false,
+    onEscape: () => {
+      playClickSound();
+      setActiveCompliancePage(null);
+      return true;
+    },
+    onBackspace: () => {
+      playClickSound();
+      setActiveCompliancePage(null);
+      return true;
+    },
+  });
   const [settingsScrollTarget, setSettingsScrollTarget] = useState<"delete-account" | null>(null);
   const [lastGameParticipants, setLastGameParticipants] = useState<Array<{ id: string; name: string; isReal: boolean }>>([]);
 
@@ -4080,7 +4297,8 @@ export default function App() {
           isGameOver: true,
           difficulty: data.difficulty as Difficulty,
           seed: data.seed,
-          ...(data.gameMode ? { gameMode: data.gameMode } : {})
+          ...(data.gameMode ? { gameMode: data.gameMode } : {}),
+          ...(data.variant ? { variant: resolveSudokuVariant(data.variant) } : {})
         },
         seconds: data.sessionSeconds ?? 0,
         difficulty: data.difficulty as Difficulty,
@@ -4128,6 +4346,7 @@ export default function App() {
         difficulty: diff,
         seed: state.seed,
         ...(state.gameMode ? { gameMode: state.gameMode } : {}),
+        ...(state.variant ? { variant: state.variant } : {}),
         ...(state.customHistoryId ? { customHistoryId: state.customHistoryId } : {}),
         timestamp: Date.now(),
         // Full multiplayer room metadata
@@ -4189,6 +4408,7 @@ export default function App() {
         difficulty: sessionData.difficulty as Difficulty,
         seed: sessionData.seed || (Math.floor(Math.random() * 900000) + 100000),
         ...(sessionData.gameMode ? { gameMode: sessionData.gameMode } : {}),
+        ...(sessionData.variant ? { variant: resolveSudokuVariant(sessionData.variant) } : {}),
         ...(sessionData.customHistoryId ? { customHistoryId: sessionData.customHistoryId } : {})
       };
 
@@ -4999,26 +5219,35 @@ export default function App() {
         : (incomingName || (isCompleted ? "Opponent" : "Player"));
 
       const resolvedSeed = Number(payload.seed) || (cleanRoomCode ? Number(cleanRoomCode) : 0);
+      const explicitIncomingGameType =
+        payload.gameType === "sudoku" ||
+        payload.gameType === "blocks" ||
+        payload.gameType === "memory"
+          ? payload.gameType
+          : undefined;
       const resolvedGameType: "sudoku" | "blocks" | "memory" | undefined =
-        payload.gameType === "memory" || existing?.gameType === "memory"
-          ? "memory"
-          : payload.gameType === "blocks" || existing?.gameType === "blocks"
-            ? "blocks"
-            : payload.gameType === "sudoku"
-              ? "sudoku"
-              : existing?.gameType;
-      const resolvedBlocksMode =
-        payload.blocksMode === "rush" || payload.blocksMode === "classic"
+        explicitIncomingGameType ?? existing?.gameType;
+      const isBlocksType = resolvedGameType === "blocks";
+      const isMemoryType = resolvedGameType === "memory";
+      const resolvedSudokuVariant: SudokuVariant | undefined =
+        !isBlocksType && !isMemoryType && (payload.sudokuVariant || existing?.sudokuVariant)
+          ? resolveSudokuVariant(payload.sudokuVariant ?? existing?.sudokuVariant)
+          : undefined;
+      const resolvedBlocksMode = isBlocksType
+        ? payload.blocksMode === "rush" || payload.blocksMode === "classic"
           ? payload.blocksMode
-          : existing?.blocksMode;
-      const resolvedBlocksUndo =
-        payload.blocksUndoAllowed !== undefined
+          : existing?.blocksMode
+        : undefined;
+      const resolvedBlocksUndo = isBlocksType
+        ? payload.blocksUndoAllowed !== undefined
           ? Boolean(payload.blocksUndoAllowed)
-          : existing?.blocksUndoAllowed;
-      const resolvedBlocksTimeLimit =
-        payload.blocksTimeLimitSec !== undefined
+          : existing?.blocksUndoAllowed
+        : undefined;
+      const resolvedBlocksTimeLimit = isBlocksType
+        ? payload.blocksTimeLimitSec !== undefined
           ? (Number(payload.blocksTimeLimitSec) as BlockSyncRoomTimeLimitSec)
-          : existing?.blocksTimeLimitSec;
+          : existing?.blocksTimeLimitSec
+        : undefined;
 
       const itemToUpsert: PendingChallenge = {
         id: canonicalId,
@@ -5040,13 +5269,22 @@ export default function App() {
         sentAt: typeof payload.sentAt === "number" ? payload.sentAt : (Date.now()),
         expiresAt: 0,
         ...(resolvedGameType ? { gameType: resolvedGameType } : {}),
+        ...(resolvedSudokuVariant ? { sudokuVariant: resolvedSudokuVariant } : {}),
         ...(resolvedBlocksMode ? { blocksMode: resolvedBlocksMode } : {}),
         ...(resolvedBlocksUndo !== undefined ? { blocksUndoAllowed: resolvedBlocksUndo } : {}),
         ...(resolvedBlocksTimeLimit !== undefined ? { blocksTimeLimitSec: resolvedBlocksTimeLimit } : {}),
-        ...(payload.memoryMode || existing?.memoryMode ? { memoryMode: payload.memoryMode || existing?.memoryMode } : {}),
-        ...(payload.memoryGridSize !== undefined || existing?.memoryGridSize !== undefined ? { memoryGridSize: payload.memoryGridSize ?? existing?.memoryGridSize } : {}),
-        ...(payload.memoryWavePeek !== undefined || existing?.memoryWavePeek !== undefined ? { memoryWavePeek: payload.memoryWavePeek ?? existing?.memoryWavePeek } : {}),
-        ...(payload.memoryTimeRush !== undefined || existing?.memoryTimeRush !== undefined ? { memoryTimeRush: payload.memoryTimeRush ?? existing?.memoryTimeRush } : {}),
+        ...(isMemoryType && (payload.memoryMode || existing?.memoryMode)
+          ? { memoryMode: payload.memoryMode || existing?.memoryMode }
+          : {}),
+        ...(isMemoryType && (payload.memoryGridSize !== undefined || existing?.memoryGridSize !== undefined)
+          ? { memoryGridSize: payload.memoryGridSize ?? existing?.memoryGridSize }
+          : {}),
+        ...(isMemoryType && (payload.memoryWavePeek !== undefined || existing?.memoryWavePeek !== undefined)
+          ? { memoryWavePeek: payload.memoryWavePeek ?? existing?.memoryWavePeek }
+          : {}),
+        ...(isMemoryType && (payload.memoryTimeRush !== undefined || existing?.memoryTimeRush !== undefined)
+          ? { memoryTimeRush: payload.memoryTimeRush ?? existing?.memoryTimeRush }
+          : {}),
       };
 
       // Filter out previous entry for same canonicalId, cleanRoomCode (for same type), or rawInviteId
@@ -5091,6 +5329,7 @@ export default function App() {
           if (
             payload.gameType === "blocks" ||
             payload.gameType === "memory" ||
+            payload.sudokuVariant ||
             payload.blocksMode ||
             payload.blocksUndoAllowed !== undefined ||
             payload.blocksTimeLimitSec !== undefined ||
@@ -5107,6 +5346,7 @@ export default function App() {
               return {
                 ...prev,
                 ...(payload.gameType ? { gameType: payload.gameType } : {}),
+                ...(payload.sudokuVariant ? { sudokuVariant: payload.sudokuVariant } : {}),
                 ...(payload.blocksMode ? { blocksMode: payload.blocksMode } : {}),
                 ...(payload.blocksUndoAllowed !== undefined
                   ? { blocksUndoAllowed: payload.blocksUndoAllowed }
@@ -5748,6 +5988,8 @@ export default function App() {
     personalBestTimesRef.current = updatedVault.bestTimes;
   }, []);
 
+  const isHydratingGhostModeRef = useRef<boolean>(false);
+
   // In-memory reference of current settings state for zero-waste event-driven cloud syncing & live hydration payloads
   const settingsStateRef = useRef<UserSettings & Record<string, any>>({
     language: getCurrentLanguage(),
@@ -5767,6 +6009,7 @@ export default function App() {
     isPreventMistakeNotesEnabled,
     displayScores,
     activeTheme,
+    ghostMode: isGhostModeEnabled,
   });
 
   useEffect(() => {
@@ -5788,6 +6031,7 @@ export default function App() {
       isPreventMistakeNotesEnabled,
       displayScores,
       activeTheme,
+      ghostMode: isGhostModeEnabled,
     };
   }, [
     darkMode,
@@ -5806,6 +6050,7 @@ export default function App() {
     isPreventMistakeNotesEnabled,
     displayScores,
     activeTheme,
+    isGhostModeEnabled,
   ]);
 
   const currentHydratedUidRef = useRef<string | null>(null);
@@ -5929,6 +6174,7 @@ export default function App() {
               /^Player[_\s-]?\d*$/i.test(t) ||
               /^Pro[_\s-]?\d*$/i.test(t) ||
               /^Guest[_\s-]?\d*$/i.test(t) ||
+              /^User\s*\d*$/i.test(t) ||
               t.startsWith("Bold Voyager")
             );
           };
@@ -6157,7 +6403,7 @@ export default function App() {
                   loadedPlayers.push({
                     id: d.id,
                     authUid: dData.authUid,
-                    name: dData.name || "Player",
+                    name: resolveSafePlayerDisplayName(dData.name, dData.authUid || d.id),
                     isFriend: !!dData.isFriend,
                     status: "offline",
                     inviteStatus: "idle",
@@ -6179,7 +6425,7 @@ export default function App() {
                 )
                 .map((p: any) => ({
                   id: p.id,
-                  name: p.name || "Player",
+                  name: resolveSafePlayerDisplayName(p.name, p.authUid || p.id),
                   isFriend: !!p.isFriend,
                   status: "offline" as const,
                   inviteStatus: "idle" as const,
@@ -6350,6 +6596,18 @@ export default function App() {
               setPrivacyEnabled(privacyVal);
               try { localStorage.setItem(getScopedKey("privacyEnabled", uid), String(privacyVal)); } catch { }
             }
+            // Global Ghost Mode (Incognito)
+            const ghostVal = s.ghostMode ?? cloudDocData?.ghostMode ?? s.isIncognito;
+            if (typeof ghostVal === "boolean") {
+              isHydratingGhostModeRef.current = true;
+              try {
+                localStorage.setItem(`sudoku_user_${uid}_is_incognito`, String(ghostVal));
+              } catch { }
+              setGhostModeEnabled(ghostVal);
+              queueMicrotask(() => {
+                isHydratingGhostModeRef.current = false;
+              });
+            }
           } else {
             if (!initialRouteLanguageRef.current && userScopedLang) {
               setGlobalLanguage(userScopedLang as Language);
@@ -6424,7 +6682,8 @@ export default function App() {
                     isGameOver: true,
                     difficulty: data.difficulty as Difficulty,
                     seed: data.seed,
-                    ...(data.gameMode ? { gameMode: data.gameMode } : {})
+                    ...(data.gameMode ? { gameMode: data.gameMode } : {}),
+                    ...(data.variant ? { variant: resolveSudokuVariant(data.variant) } : {})
                   },
                   seconds: data.sessionSeconds ?? 0,
                   difficulty: data.difficulty as Difficulty,
@@ -6461,12 +6720,19 @@ export default function App() {
           const platformField = Capacitor.isNativePlatform() ? "fcmToken_native" : "fcmToken_web";
           try {
             if (!isNotifsEnabled) {
-              const payload: any = { notificationsEnabled: false };
+              const payload: any = {
+                notificationsEnabled: false,
+                fcmToken: "",
+                fcmToken_native: "",
+                fcmToken_web: "",
+              };
               if (currentFcmToken) {
                 payload.fcmTokens = arrayRemove(currentFcmToken);
-                payload[platformField] = "";
               }
               await setDoc(userDocRef, payload, { merge: true });
+              if (Capacitor.isNativePlatform()) {
+                PushNotifications.unregister().catch(() => { });
+              }
             } else if (currentFcmToken) {
               await setDoc(userDocRef, {
                 notificationsEnabled: true,
@@ -6540,6 +6806,63 @@ export default function App() {
             console.warn("[MemorySync] Cloud hydration notice:", memSyncErr);
           }
 
+          // Hydrate & reconcile Block Sync vault, match history, daily challenge, settings & tutorial flag
+          try {
+            const cloudBlocksResetAt = Number(cloudDocData?.blocksResetAt) || 0;
+            const localBlocksResetAt = getLocalBlocksResetAt(uid);
+            const effectiveBlocksResetAt = Math.max(cloudBlocksResetAt, localBlocksResetAt);
+            const blocksVaultMerge = mergeBlocksVaults(
+              uid,
+              cloudDocData?.blocksVault,
+              cloudBlocksResetAt,
+              localBlocksResetAt
+            );
+
+            const localBlocksSettings = loadBlocksSettings(uid);
+            const blocksSettingsMerge = mergeBlocksSettings(
+              localBlocksSettings,
+              cloudDocData?.blocksSettings,
+              cloudBlocksResetAt,
+              localBlocksResetAt
+            );
+            saveBlocksSettings(blocksSettingsMerge.merged, uid, {
+              source: "cloud",
+              preserveUpdatedAt: true,
+              skipCloudSync: true,
+            });
+
+            const cloudSeenBlocksTut =
+              Boolean(cloudDocData?.blocksTutorialSeen) &&
+              !(effectiveBlocksResetAt > (blocksVaultMerge.merged.updatedAt || 0));
+            if (cloudSeenBlocksTut) {
+              markBlocksTutorialSeen(uid, { source: "cloud", skipCloudSync: true });
+            }
+
+            const blocksNeedsPush =
+              blocksVaultMerge.needsCloudPush ||
+              blocksSettingsMerge.needsCloudPush ||
+              localBlocksResetAt > cloudBlocksResetAt ||
+              (hasSeenBlocksTutorial(uid) && !cloudDocData?.blocksTutorialSeen);
+            if (blocksNeedsPush) {
+              void setDoc(
+                userDocRef,
+                {
+                  blocksVault: blocksVaultMerge.merged,
+                  blocksSettings: blocksSettingsMerge.merged,
+                  blocksTutorialSeen: hasSeenBlocksTutorial(uid),
+                  ...(localBlocksResetAt > cloudBlocksResetAt ? { blocksResetAt: localBlocksResetAt } : {}),
+                  updatedAt: serverTimestamp(),
+                },
+                { merge: true }
+              ).catch((err) => {
+                console.warn("[Firestore] Failed to push reconciled Block Sync data:", err);
+              });
+            }
+            setBlocksVaultRevision((r) => r + 1);
+          } catch (blocksSyncErr) {
+            console.warn("[BlockSync] Cloud hydration notice:", blocksSyncErr);
+          }
+
           currentHydratedUidRef.current = uid;
           setDailyRefreshCounter((c) => c + 1);
         } else {
@@ -6555,6 +6878,7 @@ export default function App() {
               /^Player[_\s-]?\d*$/i.test(t) ||
               /^Pro[_\s-]?\d*$/i.test(t) ||
               /^Guest[_\s-]?\d*$/i.test(t) ||
+              /^User\s*\d*$/i.test(t) ||
               t.startsWith("Bold Voyager")
             );
           };
@@ -6696,7 +7020,8 @@ export default function App() {
             mistakeLimitEnabled: currentSettings.strictMistakeLimit,
             isPreventMistakeNotesEnabled: currentSettings.isPreventMistakeNotesEnabled,
             displayScores: currentSettings.displayScores,
-            activeTheme: currentSettings.activeTheme
+            activeTheme: currentSettings.activeTheme,
+            ghostMode: Boolean(currentSettings.ghostMode)
           };
 
           const themePayload = {
@@ -7201,7 +7526,7 @@ export default function App() {
   }, []);
 
   // Reference for push notifications trigger (to decouple before declaration)
-  const registerPushNotificationsRef = useRef<(isUserGesture?: boolean) => Promise<any>>(() => Promise.resolve());
+  const registerPushNotificationsRef = useRef<(isUserGesture?: boolean, forceEnable?: boolean) => Promise<any>>(() => Promise.resolve());
 
   // Non-blocking zero-waste event-driven Firestore settings writer
   const syncSettingsToCloud = useCallback((updatedPartial: Partial<UserSettings> & Record<string, any>) => {
@@ -7258,6 +7583,18 @@ export default function App() {
 
   useEffect(() => {
     syncSettingsToCloudRef.current = syncSettingsToCloud;
+  }, [syncSettingsToCloud]);
+
+  useEffect(() => {
+    const handleGhostModeSync = (evt: Event) => {
+      const nextGhost = (evt as CustomEvent<boolean>).detail;
+      if (typeof nextGhost !== "boolean" || isHydratingGhostModeRef.current) return;
+      syncSettingsToCloud({ ghostMode: nextGhost });
+    };
+    window.addEventListener("sudoku_incognito_change", handleGhostModeSync);
+    return () => {
+      window.removeEventListener("sudoku_incognito_change", handleGhostModeSync);
+    };
   }, [syncSettingsToCloud]);
 
   // Event-driven preference toggle handlers with strict guest-vault vs user-cloud theme isolation
@@ -7341,7 +7678,9 @@ export default function App() {
       localStorage.setItem(getScopedKey("notificationsEnabled"), String(val));
     } catch { }
     if (val) {
-      registerPushNotificationsRef.current(true);
+      registerPushNotificationsRef.current(true, true);
+    } else if (Capacitor.isNativePlatform()) {
+      PushNotifications.unregister().catch(() => { });
     }
     syncSettingsToCloud({ pushNotifications: val, notificationsEnabled: val });
   }, [syncSettingsToCloud]);
@@ -8014,6 +8353,13 @@ export default function App() {
       // 6. Clear notifications state & reset navigation smoothly in-memory
       setNotifications([]);
       setUnreadNotificationsCount(0);
+      setActiveBlockSyncRoom(null);
+      setActiveBlockSyncConfig(null);
+      setShowBlockSyncSettings(false);
+      setInspectingBlockMatch(null);
+      setInspectingMemoryMatch(null);
+      setIsBlocksModalOpen(false);
+      setBlocksVaultRevision((r) => r + 1);
       setCurrentScreen("home");
       setShowSettingsModal(false);
       setShowDifficultySheet(false);
@@ -8049,14 +8395,25 @@ export default function App() {
       const currentUser = auth.currentUser;
       const currentUid = currentUser?.uid || userProfile?.id;
 
-      // 1. Live Room Cleanup: If liveRoomCode exists, remove the player doc under rooms/{liveRoomCode}/players/{currentUid}
+      // 1. Live Room Cleanup: Remove player doc across Sudoku, Block Sync, and Memory Sync rooms if active
       const liveRoomCode = activeGameId || rematchGameId || (challengeSeed ? String(challengeSeed).padStart(6, '0').slice(-6) : null);
-      if (liveRoomCode && currentUid) {
-        try {
-          await deleteDoc(doc(db, "rooms", liveRoomCode, "players", currentUid)).catch(() => { });
-        } catch (roomErr) {
-          console.warn("[Auth] Live room player cleanup warning:", roomErr);
-        }
+      const roomCodesToLeave = Array.from(
+        new Set(
+          [
+            liveRoomCode,
+            activeBlockSyncRoom?.roomCode,
+            activeMemoryConfig?.multiplayerRoom?.roomCode,
+          ].filter((c): c is string => Boolean(c))
+        )
+      );
+      if (currentUid && roomCodesToLeave.length > 0) {
+        await Promise.all(
+          roomCodesToLeave.map((code) =>
+            deleteDoc(doc(db, "rooms", code, "players", currentUid)).catch((roomErr) => {
+              console.warn(`[Auth] Room ${code} player cleanup warning:`, roomErr);
+            })
+          )
+        );
       }
 
       // 2. Subcollection Cleanup: Purge users/{uid}/past_players via writeBatch before deleting user doc
@@ -8181,6 +8538,16 @@ export default function App() {
       setCurrentScreen("home");
       setShowDeleteAccountModal(false);
       setShowSettingsModal(false);
+      setShowBlockSyncSettings(false);
+      setShowMemorySettings(false);
+      setActiveBlockSyncRoom(null);
+      setActiveBlockSyncConfig(null);
+      setInspectingBlockMatch(null);
+      setInspectingMemoryMatch(null);
+      setActiveMemoryConfig(null);
+      activeMemoryConfigRef.current = null;
+      setBlocksVaultRevision((r) => r + 1);
+      setMemoryVaultRevision((r) => r + 1);
       setStats({
         totalGamesPlayed: INITIAL_GUEST_STATE.totalGamesPlayed,
         totalWinsCount: INITIAL_GUEST_STATE.totalWinsCount,
@@ -8239,7 +8606,7 @@ export default function App() {
       setShowCelebrationConfetti(false);
       return;
     }
-    if (!isNewRecordAchieved || challengeMode) {
+    if (!isNewRecordAchieved || challengeMode || resolveSudokuVariant(boardState?.variant) === "abc") {
       clearPbCelebrationTimers();
       setPbStage("completed");
       return;
@@ -8590,13 +8957,18 @@ export default function App() {
         if (!notificationsEnabled) {
           console.log(`[Push] Notifications disabled. Pruning token from Firestore for user ${uid}.`);
           const updateData: any = {
-            notificationsEnabled: false
+            notificationsEnabled: false,
+            fcmToken: "",
+            fcmToken_native: "",
+            fcmToken_web: "",
           };
           if (cachedToken) {
             updateData.fcmTokens = arrayRemove(cachedToken);
-            updateData[platformField] = "";
           }
           await setDoc(userRef, updateData, { merge: true });
+          if (Capacitor.isNativePlatform()) {
+            PushNotifications.unregister().catch(() => { });
+          }
         } else {
           console.log(`[Push] Notifications enabled. Restoring token in Firestore for user ${uid}.`);
           const updateData: any = {
@@ -8608,7 +8980,7 @@ export default function App() {
             updateData.fcmToken = cachedToken;
           }
           await setDoc(userRef, updateData, { merge: true });
-          registerPushNotifications();
+          registerPushNotificationsRef.current(false, true);
         }
       } catch (err) {
         console.warn("[Push] Failed to sync push notification preference to Firestore:", err);
@@ -8616,7 +8988,7 @@ export default function App() {
     };
 
     syncPushPreference();
-  }, [notificationsEnabled, userProfile?.id]);
+  }, [notificationsEnabled, userProfile?.id, isAuthHydrating, isSyncingCloudData]);
 
   // Synchronize dynamic friend invitations across multiple browser tabs
   useEffect(() => {
@@ -8712,7 +9084,11 @@ export default function App() {
                     memoryGridSize: (inviteData.memoryGridSize || inviteData.gridSize || "4x4") as MemoryClassicGridSize | MemoryFlashTileCount,
                     ...(inviteData.memoryWavePeek !== undefined ? { memoryWavePeek: Boolean(inviteData.memoryWavePeek) } : {}),
                   }
-                : {}),
+                : {
+                    ...(inviteData.sudokuVariant
+                      ? { sudokuVariant: resolveSudokuVariant(inviteData.sudokuVariant) }
+                      : {}),
+                  }),
           };
 
           // Always upsert to Bell challenges so app launch immediately loads all pending invites
@@ -8875,6 +9251,9 @@ export default function App() {
 
   // Topmost modal closer for Android system back button & popstate handling
   const closeTopmostModal = (): boolean => {
+    if (inspectingMemoryMatch) { setInspectingMemoryMatch(null); return true; }
+    if (inspectingBlockMatch) { setInspectingBlockMatch(null); return true; }
+    if (closeBlocksSubModalRef.current?.()) { return true; }
     if (closeMemorySubModalRef.current?.()) { return true; }
     if (memoryMultiplayerModalMode) { setMemoryMultiplayerModalMode(null); return true; }
     if (isPostGameDailyCalendarOpen) { setIsPostGameDailyCalendarOpen(false); return true; }
@@ -8924,8 +9303,18 @@ export default function App() {
       return true;
     }
     if (blockSyncResumeChoiceState) { setBlockSyncResumeChoiceState(null); return true; }
+    if (showSudokuThemeModal) { setShowSudokuThemeModal(false); return true; }
     if (showDifficultySheet) { setShowDifficultySheet(false); return true; }
-    if (showMemorySettings) { setShowMemorySettings(false); return true; }
+    if (showBlockSyncSettings) {
+      if (blockSettingsBackRef.current?.()) return true;
+      setShowBlockSyncSettings(false);
+      return true;
+    }
+    if (showMemorySettings) {
+      if (memorySettingsBackRef.current?.()) return true;
+      setShowMemorySettings(false);
+      return true;
+    }
     if (showHintRewardModal) {
       setShowHintRewardModal(false);
       if (currentScreen === "game" && !boardState?.isGameOver) {
@@ -8939,6 +9328,9 @@ export default function App() {
 
   const getOpenModalCount = (): number => {
     let count = 0;
+    if (inspectingMemoryMatch) count++;
+    if (inspectingBlockMatch) count++;
+    if (isBlocksModalOpen) count++;
     if (isMemoryModalOpen) count++;
     if (memoryMultiplayerModalMode) count++;
     if (isPostGameDailyCalendarOpen) count++;
@@ -8969,7 +9361,9 @@ export default function App() {
     if (showMultiplayerForkModal) count++;
     if (blockSyncResumeChoiceState) count++;
     if (showDifficultySheet) count++;
+    if (showBlockSyncSettings) count++;
     if (showMemorySettings) count++;
+    count += gameSettingsSubViewDepth;
     if (showHintRewardModal) count++;
     if (showHowToPlayModal) count++;
     return count;
@@ -9037,7 +9431,12 @@ export default function App() {
     showCreateChallengeModal,
     showJoinRoomModal,
     showMultiplayerForkModal,
+    showBlockSyncSettings,
+    inspectingBlockMatch,
+    inspectingMemoryMatch,
+    isBlocksModalOpen,
     showMemorySettings,
+    gameSettingsSubViewDepth,
     showHowToPlayModal,
     showUpdateRequiredModal,
     isPostGameDailyCalendarOpen,
@@ -9068,6 +9467,15 @@ export default function App() {
           isPopstateClosingModalRef.current = true;
           return;
         }
+      }
+
+      // 1.5 Strict 2-Step Back for Memory Sync: Game Board always returns first to MemoryHomeView
+      if (currentScreenRef.current === "memory" && activeMemoryConfigRef.current) {
+        activeMemoryConfigRef.current = null;
+        setActiveMemoryConfig(null);
+        memoryBoardHistoryPushedRef.current = false;
+        setCurrentScreen("memory");
+        return;
       }
 
       const popLegalRoute =
@@ -9278,11 +9686,13 @@ export default function App() {
 
       filteredOpponents.forEach(opp => {
         const index = next.findIndex(p => p.id === opp.id);
+        const oppHasCustomName = Boolean(opp.name && !isGenericDisplayName(opp.name) && !opp.name.startsWith("Voyager ") && !opp.name.startsWith("Guest_"));
+        const resolvedOppName = resolveSafePlayerDisplayName(opp.name, opp.authUid || opp.id);
 
         if (index === -1) {
           next.push({
             id: opp.id,
-            name: opp.name || "Voyager " + opp.id.substring(0, 5),
+            name: resolvedOppName,
             isFriend: false,
             status: "offline" as const,
             inviteStatus: "idle" as const,
@@ -9295,8 +9705,10 @@ export default function App() {
             id: opp.id,
             lastPlayedAt: Math.max((next[index] as any).lastPlayedAt || 0, Date.now())
           };
-          if (opp.name && updatedPlayer.name !== opp.name && !opp.name.startsWith("Voyager ") && !opp.name.startsWith("Guest_")) {
-            updatedPlayer.name = opp.name;
+          if (oppHasCustomName && updatedPlayer.name !== resolvedOppName) {
+            updatedPlayer.name = resolvedOppName;
+          } else if (isGenericDisplayName(updatedPlayer.name)) {
+            updatedPlayer.name = resolvedOppName;
           }
           next[index] = updatedPlayer;
           updated = true;
@@ -9321,7 +9733,7 @@ export default function App() {
         await setDoc(pastPlayerRef, {
           id: opp.id,
           authUid: opp.authUid || (!opp.id.startsWith("GUEST_") ? opp.id : null),
-          name: opp.name || "Player",
+          name: resolveSafePlayerDisplayName(opp.name, opp.authUid || opp.id),
           isFriend: isFriendVal,
           timestamp: serverTimestamp()
         }, { merge: true });
@@ -9433,9 +9845,16 @@ export default function App() {
       console.log(`[FCM] Storing token to user profile: ${token}`);
       localStorage.setItem("sudoku_fcm_token", token);
       if (userProfile?.id) {
+        let isPushPrefEnabled = notificationsEnabled;
+        try {
+          const savedPref = localStorage.getItem(getScopedKey("notificationsEnabled"));
+          if (savedPref !== null) {
+            isPushPrefEnabled = savedPref !== "false";
+          }
+        } catch { }
         const userRef = doc(db, "users", userProfile.id);
         const platformField = Capacitor.isNativePlatform() ? "fcmToken_native" : "fcmToken_web";
-        if (notificationsEnabled) {
+        if (isPushPrefEnabled) {
           await setDoc(userRef, {
             id: userProfile.id,
             notificationsEnabled: true,
@@ -9448,8 +9867,10 @@ export default function App() {
           await setDoc(userRef, {
             id: userProfile.id,
             notificationsEnabled: false,
+            fcmToken: "",
+            fcmToken_native: "",
+            fcmToken_web: "",
             fcmTokens: arrayRemove(token),
-            [platformField]: "",
             updatedAt: serverTimestamp()
           }, { merge: true });
         }
@@ -9648,8 +10069,33 @@ export default function App() {
       setActiveInviteNotification(null);
       setEndGameStep(1);
 
-      const roomGameType = rData.gameType || "sudoku";
+      const roomGameType: "sudoku" | "blocks" | "memory" =
+        rData.gameType === "memory"
+          ? "memory"
+          : rData.gameType === "blocks"
+            ? "blocks"
+            : "sudoku";
       const isLocked = Boolean(rData.isLocked || rData.pin);
+
+      // Tear down any foreign game overlays & active rooms before entering target room
+      clearCrossGameRoomOverlaysRef.current(roomGameType, roomCode);
+
+      const purgeJoinedPendingChallenge = (prev: PendingChallenge[]) => {
+        const inviteIdKey = `invite_${roomCode}`;
+        const updated = prev.filter(
+          (p) =>
+            p.id !== targetGameId &&
+            p.id !== roomCode &&
+            p.id !== inviteIdKey &&
+            p.roomCode !== roomCode &&
+            p.gameId !== roomCode
+        );
+        try {
+          localStorage.setItem(getScopedKey("pending_challenges"), JSON.stringify(updated));
+          localStorage.setItem("sudoku_pending_challenges", JSON.stringify(updated));
+        } catch {}
+        return updated;
+      };
 
       // Branch cleanly for Memory Sync evergreen rooms without mutating Sudoku/Block Sync state
       if (roomGameType === "memory") {
@@ -9662,7 +10108,8 @@ export default function App() {
         setDailyChallengeActiveDate(null);
 
         const joinRes = await joinMemoryRoom(roomCode, {
-          isDirectInvite: true,
+          isDirectInvite: Boolean(options?.isDirectInvite),
+          passwordOverride: options?.passwordOverride,
           preloadedRoomData: rData,
           playerName: getActiveDisplayName() || getOrCreateGuestIdentity().displayName,
           guestId: userProfileRef.current?.id || userProfile?.id || getOrCreateGuestIdentity().id,
@@ -9672,13 +10119,7 @@ export default function App() {
           return { success: false, error: joinRes.error || "Could not join Memory room." };
         }
 
-        setPendingChallenges((prev) => {
-          const updated = prev.filter((p) => p.id !== targetGameId && p.id !== roomCode && p.roomCode !== roomCode);
-          try {
-            localStorage.setItem("sudoku_pending_challenges", JSON.stringify(updated));
-          } catch {}
-          return updated;
-        });
+        setPendingChallenges(purgeJoinedPendingChallenge);
 
         try {
           window.history.replaceState({ view: "memory" }, "", "/memory");
@@ -9687,7 +10128,8 @@ export default function App() {
         const rc = joinRes.roomConfig;
         setMemoryMultiplayerModalMode(null);
         setMemoryResultsModalState(null);
-        setActiveMemoryConfig({
+        navigateToScreen("memory");
+        launchMemoryBoard({
           mode: rc.mode,
           gridSize: rc.gridSize,
           categories: rc.categories,
@@ -9697,8 +10139,6 @@ export default function App() {
           timeRushEnabled: Boolean(rc.timeRush),
           multiplayerRoom: rc,
         });
-        setMemoryRunKey((k) => k + 1);
-        navigateToScreen("memory");
         return { success: true };
       }
 
@@ -9778,29 +10218,33 @@ export default function App() {
           console.warn("[Firestore] Failed to initialize Block Sync joiner player doc:", err);
         }
 
-        setPendingChallenges((prev) => {
-          const updated = prev.filter(
-            (p) => p.id !== targetGameId && p.id !== roomCode
-          );
-          try {
-            localStorage.setItem("sudoku_pending_challenges", JSON.stringify(updated));
-          } catch {}
-          return updated;
-        });
+        setPendingChallenges(purgeJoinedPendingChallenge);
 
         try {
           window.history.replaceState({ view: "blocks" }, "", "/blocks");
         } catch {}
 
+        setSelectedCreateRoomGame("blocks");
+        selectedCreateRoomGameRef.current = "blocks";
         setIsRoomLocked(isLocked);
         setRoomPin((rData.pin || rData.roomPin || "").trim());
         setActiveBlockSyncRoom(joinedBlockRoom);
+        setActiveBlockSyncConfig({
+          mode: joinedBlockRoom.mode,
+          timeLimitSec: joinedBlockRoom.timeLimitSec,
+          undoAllowed: joinedBlockRoom.undoAllowed,
+          seed: joinedBlockRoom.roomSeed,
+          multiplayerRoom: joinedBlockRoom,
+        });
         navigateToScreen("blocks");
         return { success: true };
       }
 
       const pin = (rData.pin || rData.roomPin || "").trim();
       const isDailyRoom = rData.gameMode === "daily" && Boolean(rData.dailyDate);
+      const resolvedRoomVariant: SudokuVariant = isDailyRoom
+        ? "classic"
+        : resolveSudokuVariant(rData.sudokuVariant ?? rData.variant);
 
       let normalizedDailyDate: string | null = null;
       let dailyGen: ReturnType<typeof generateDailyPuzzle> | null = null;
@@ -9934,6 +10378,9 @@ export default function App() {
       }
 
       setSolutionGrid(solution2D.map(r => [...r]));
+      setSudokuVariant(resolvedRoomVariant);
+      setCreateRoomSudokuVariant(resolvedRoomVariant);
+      createRoomSudokuVariantRef.current = resolvedRoomVariant;
       setBoardState({
         grid: finishedGrid,
         initialGrid: puzzle2D,
@@ -9947,6 +10394,7 @@ export default function App() {
         isGameOver: false,
         difficulty: diff,
         seed: seed,
+        ...(resolvedRoomVariant !== "classic" ? { variant: resolvedRoomVariant } : {}),
         ...(rData.gameMode === "custom" ? { gameMode: "custom" as const } : {})
       });
       setActiveGameId(roomCode);
@@ -9979,15 +10427,11 @@ export default function App() {
       try { window.history.replaceState({ view: "game" }, "", window.location.pathname); } catch (e) { }
       try { localStorage.setItem("sudoku_together_accepted_timestamp", String(Date.now())); } catch (e) { }
 
-      // Clean from local pending challenges
-      setPendingChallenges(prev => {
-        const updated = prev.filter(p => p.id !== targetGameId && p.id !== roomCode);
-        try {
-          localStorage.setItem("sudoku_pending_challenges", JSON.stringify(updated));
-        } catch (e) { }
-        return updated;
-      });
+      // Clean from local pending challenges across both storage keys
+      setPendingChallenges(purgeJoinedPendingChallenge);
 
+      setSelectedCreateRoomGame("sudoku");
+      selectedCreateRoomGameRef.current = "sudoku";
       // Register participant in challenge results (forceJoin bypasses stale closure guards)
       registerChallengeJoin(roomCode, true);
 
@@ -10409,10 +10853,19 @@ export default function App() {
         }];
 
     const matchDiff = ((cachedMatch?.difficulty || "EASY") as string).toUpperCase() as Difficulty;
+    const preRoomDataForVariant = preFetchedRoomSnap?.exists?.() ? preFetchedRoomSnap.data() : null;
+    const initialVariant: SudokuVariant = resolveSudokuVariant(
+      preRoomDataForVariant?.sudokuVariant ??
+        preRoomDataForVariant?.variant ??
+        (cachedMatch as any)?.sudokuVariant ??
+        (cachedMatch as any)?.variant ??
+        (isActiveRoomMatch ? boardState?.variant : undefined)
+    );
     setNotificationResultModal({
       roomCode: cleanRoomCode,
       seed: seedNum,
       difficulty: matchDiff,
+      sudokuVariant: initialVariant,
       participants: initialParticipants,
       mistakesLimit: cachedMatch?.maxMistakes || 3,
       hintsLimit: cachedMatch?.hintLimit || 3,
@@ -10627,6 +11080,9 @@ export default function App() {
             difficulty: roomData?.difficulty
               ? ((String(roomData.difficulty).toUpperCase() === "MASTER" ? "EXPERT" : String(roomData.difficulty).toUpperCase()) as Difficulty)
               : prev.difficulty,
+            sudokuVariant: roomData?.gameMode === "daily"
+              ? "classic"
+              : resolveSudokuVariant(roomData?.sudokuVariant ?? roomData?.variant ?? prev.sudokuVariant),
             mistakesLimit: roomData?.mistakesLimit !== undefined ? roomData.mistakesLimit : prev.mistakesLimit,
             hintsLimit: roomData?.hintsLimit !== undefined ? roomData.hintsLimit : prev.hintsLimit,
             timerEnabled: roomData?.timerEnabled !== undefined ? roomData.timerEnabled : prev.timerEnabled,
@@ -10893,10 +11349,10 @@ export default function App() {
     }
   };
 
-  const registerPushNotifications = async (isUserGesture = false) => {
+  const registerPushNotifications = async (isUserGesture = false, forceEnable = false) => {
     const user = userProfile ? { uid: userProfile.id } : null;
     if (!user?.uid) return;
-    if (!notificationsEnabled) return;
+    if (!notificationsEnabled && !forceEnable) return;
 
     try {
       if (Capacitor.isNativePlatform()) {
@@ -10982,6 +11438,19 @@ export default function App() {
   });
 
   const triggerBackgroundNotification = async (inviteData: any) => {
+    // 0. PUSH OPT-OUT SUPPRESSION: Never emit OS push notifications if disabled
+    let isPushPrefEnabled = notificationsEnabled;
+    try {
+      const savedPref = localStorage.getItem(getScopedKey("notificationsEnabled"));
+      if (savedPref !== null) {
+        isPushPrefEnabled = savedPref !== "false";
+      }
+    } catch { }
+    if (!isPushPrefEnabled) {
+      console.log("[Push] Push Notifications disabled by user. Suppressed OS-level background notification.");
+      return;
+    }
+
     // 1. FOREGROUND PUSH SUPPRESSION: Suppress OS push notifications when the app is actively open and in view
     if (typeof document !== "undefined" && document.visibilityState === "visible") {
       console.log("[Push] App is in foreground (visible). Suppressed OS-level push notification.");
@@ -10995,11 +11464,36 @@ export default function App() {
       return;
     }
 
-    const title = "Sudoku Challenge Invite";
-    const body = `${inviteData.fromName} invited you to play Sudoku!`;
-    const gameId = inviteData.gameId;
-    const password = inviteData.password || "";
     const senderName = inviteData.fromName || "Player";
+    const isBlocksBgInvite = inviteData?.gameType === "blocks";
+    const isMemoryBgInvite = inviteData?.gameType === "memory";
+    const blocksBgModeLabel =
+      inviteData?.blocksMode === "rush" ? t("blocks_mode_rush") : t("blocks_mode_classic");
+    const variantTag = getSudokuVariantTag(inviteData?.sudokuVariant);
+    const title = isMemoryBgInvite
+      ? "Memory Sync Invite"
+      : isBlocksBgInvite
+        ? `Block Sync · ${blocksBgModeLabel}`
+        : variantTag
+          ? `Sudoku Sync · ${variantTag}`
+          : "Sudoku Challenge Invite";
+    const body = isMemoryBgInvite
+      ? `${senderName} invited you to play Memory Sync!`
+      : isBlocksBgInvite
+        ? `${senderName} invited you to play Block Sync (${blocksBgModeLabel})!`
+        : variantTag
+          ? `${senderName} invited you to play Sudoku Sync · ${variantTag}!`
+          : `${senderName} invited you to play Sudoku!`;
+    const gameId = inviteData.roomCode || inviteData.gameId;
+    const password = inviteData.password || "";
+    const resolvedQueryParam = /^\d{6}$/.test(String(gameId || "").trim()) ? "room" : "challenge";
+    const gameQueryPart = isMemoryBgInvite
+      ? "&game=memory"
+      : isBlocksBgInvite
+        ? "&game=blocks"
+        : inviteData?.sudokuVariant && resolveSudokuVariant(inviteData.sudokuVariant) !== "classic"
+          ? `&variant=${encodeURIComponent(resolveSudokuVariant(inviteData.sudokuVariant))}`
+          : "";
 
     if (Capacitor.isNativePlatform()) {
       // Cloud Functions functions/index.js (onInviteCreated) is the authoritative FCM push provider.
@@ -11014,14 +11508,16 @@ export default function App() {
             icon: '/pwa-192x192.png',
             badge: '/favicon-48x48.png',
             vibrate: [200, 100, 200],
-            tag: 'sudoku-invite',
+            tag: isMemoryBgInvite ? 'memory-invite' : isBlocksBgInvite ? 'blocks-invite' : 'sudoku-invite',
             renotify: true,
             requireInteraction: false,
             data: {
               gameId,
               password,
               senderName,
-              click_action: `/?challenge=${encodeURIComponent(gameId)}&pw=${encodeURIComponent(password)}&sender=${encodeURIComponent(senderName)}`
+              ...(inviteData?.gameType ? { gameType: inviteData.gameType } : {}),
+              ...(inviteData?.sudokuVariant ? { sudokuVariant: inviteData.sudokuVariant } : {}),
+              click_action: `/?${resolvedQueryParam}=${encodeURIComponent(gameId)}${gameQueryPart}&pw=${encodeURIComponent(password)}&sender=${encodeURIComponent(senderName)}`
             }
           } as any);
           console.log("[Push] Dispatched web background notification via SW.");
@@ -11176,6 +11672,37 @@ export default function App() {
                 return;
               }
 
+              const resolvedNotifGameType =
+                notifData.gameType === "memory"
+                  ? "memory"
+                  : notifData.gameType === "blocks"
+                    ? "blocks"
+                    : undefined;
+              const pushMemoryMeta: Partial<
+                Pick<PendingChallenge, "gameType" | "memoryMode" | "memoryGridSize" | "memoryWavePeek">
+              > =
+                resolvedNotifGameType === "memory"
+                  ? {
+                      gameType: "memory",
+                      ...(notifData.memoryMode || notifData.mode
+                        ? { memoryMode: (notifData.memoryMode || notifData.mode) as MemoryMode }
+                        : {}),
+                      ...(notifData.memoryGridSize || notifData.gridSize
+                        ? { memoryGridSize: (notifData.memoryGridSize || notifData.gridSize) as MemoryClassicGridSize | MemoryFlashTileCount }
+                        : {}),
+                      ...(notifData.memoryWavePeek !== undefined
+                        ? { memoryWavePeek: String(notifData.memoryWavePeek) === "true" || notifData.memoryWavePeek === true }
+                        : {}),
+                    }
+                  : {};
+              const pushSudokuVariantMeta: Partial<Pick<PendingChallenge, "gameType" | "sudokuVariant">> =
+                !resolvedNotifGameType && notifData.sudokuVariant
+                  ? {
+                      gameType: "sudoku",
+                      sudokuVariant: resolveSudokuVariant(notifData.sudokuVariant),
+                    }
+                  : {};
+
               const inviteCode = roomCode || gameId;
               const inviteId = (notification.data as any)?.inviteId || notification.id || (inviteCode ? `invite-${inviteCode}` : `push-${Date.now()}`);
               if (gameId || roomCode) {
@@ -11192,7 +11719,8 @@ export default function App() {
                   seed: (notification.data as any)?.seed,
                   sentAt: Date.now(),
                   ...pushBlocksMeta,
-                  ...(notifData.gameType === "memory" ? { gameType: "memory" as const } : {}),
+                  ...pushMemoryMeta,
+                  ...pushSudokuVariantMeta,
                 });
               }
             }
@@ -11200,9 +11728,10 @@ export default function App() {
 
           pushActListener = await PushNotifications.addListener('pushNotificationActionPerformed', (action) => {
             console.log("[Push] Native push action performed:", action);
-            const { gameId, password, type, roomCode, targetUid, toUserId, inviteId } = action.notification.data || {};
+            const { gameId, password, type, roomCode, targetUid, toUserId, inviteId, gameType } = action.notification.data || {};
+            const knownType = gameType === "blocks" ? "blocks" : gameType === "memory" ? "memory" : gameType === "sudoku" ? "sudoku" : undefined;
             if (type === 'challenge_completed') {
-              handleViewChallengeResults(roomCode || gameId, true);
+              handleViewChallengeResults(roomCode || gameId, true, knownType);
               return;
             }
             if (roomCode || gameId) {
@@ -11217,9 +11746,10 @@ export default function App() {
 
           localActListener = await LocalNotifications.addListener('localNotificationActionPerformed', (action) => {
             console.log("[Push] Native local action performed:", action);
-            const { gameId, password, type, roomCode, targetUid, toUserId, inviteId } = action.notification.extra || {};
+            const { gameId, password, type, roomCode, targetUid, toUserId, inviteId, gameType } = action.notification.extra || {};
+            const knownType = gameType === "blocks" ? "blocks" : gameType === "memory" ? "memory" : gameType === "sudoku" ? "sudoku" : undefined;
             if (type === 'challenge_completed') {
-              handleViewChallengeResults(roomCode || gameId, true);
+              handleViewChallengeResults(roomCode || gameId, true, knownType);
               return;
             }
             if (roomCode || gameId) {
@@ -11446,6 +11976,36 @@ export default function App() {
                   const fromName = data.fromName || "Player";
                   const inviteCode = roomCode || data.gameId;
                   const inviteId = data.inviteId || `fcm-inv-${Date.now()}`;
+                  const resolvedFcmType =
+                    data.gameType === "memory"
+                      ? "memory"
+                      : data.gameType === "blocks"
+                        ? "blocks"
+                        : undefined;
+                  const fcmMemoryMeta: Partial<
+                    Pick<PendingChallenge, "gameType" | "memoryMode" | "memoryGridSize" | "memoryWavePeek">
+                  > =
+                    resolvedFcmType === "memory"
+                      ? {
+                          gameType: "memory",
+                          ...(data.memoryMode || data.mode
+                            ? { memoryMode: (data.memoryMode || data.mode) as MemoryMode }
+                            : {}),
+                          ...(data.memoryGridSize || data.gridSize
+                            ? { memoryGridSize: (data.memoryGridSize || data.gridSize) as MemoryClassicGridSize | MemoryFlashTileCount }
+                            : {}),
+                          ...(data.memoryWavePeek !== undefined
+                            ? { memoryWavePeek: String(data.memoryWavePeek) === "true" || (data.memoryWavePeek as any) === true }
+                            : {}),
+                        }
+                      : {};
+                  const fcmSudokuVariantMeta: Partial<Pick<PendingChallenge, "gameType" | "sudokuVariant">> =
+                    !resolvedFcmType && data.sudokuVariant
+                      ? {
+                          gameType: "sudoku",
+                          sudokuVariant: resolveSudokuVariant(data.sudokuVariant),
+                        }
+                      : {};
 
                   routeInviteNotification({
                     id: inviteId,
@@ -11460,7 +12020,8 @@ export default function App() {
                     seed: data.seed,
                     sentAt: Date.now(),
                     ...fcmBlocksMeta,
-                    ...(data.gameType === "memory" ? { gameType: "memory" as const } : {}),
+                    ...fcmMemoryMeta,
+                    ...fcmSudokuVariantMeta,
                   });
                 }
               });
@@ -11571,6 +12132,11 @@ export default function App() {
     } catch (e) {
       console.error("Audio Web Synth Click Error:", e);
     }
+  }, [soundEffects]);
+
+  // Zone 1 — Universal Mo Logic "Air-Dew" micro-click for Settings, OS Chrome & Controls
+  const playOsAirDewClick = useCallback(() => {
+    playMoAirDewClick(soundEffects, getAudioCtx());
   }, [soundEffects]);
 
   // Erase sound generator (clear, punchy acoustic feedback matching utility buttons presence)
@@ -12586,7 +13152,116 @@ export default function App() {
 
   // Memory Sync screen & multiplayer bridge state (isolated from Sudoku vault & TDZ-safe after boardState)
   const [activeMemoryConfig, setActiveMemoryConfig] = useState<MemoryLaunchConfig | null>(null);
+  activeMemoryConfigRef.current = activeMemoryConfig;
   const [memoryRunKey, setMemoryRunKey] = useState<number>(0);
+
+  const launchMemoryBoard = (cfg: MemoryLaunchConfig) => {
+    const prevRoomCode = activeMemoryConfigRef.current?.multiplayerRoom?.roomCode;
+    const nextRoomCode = cfg.multiplayerRoom?.roomCode;
+    if (prevRoomCode && prevRoomCode !== nextRoomCode) {
+      leaveSecondaryMultiplayerRoom("memory", prevRoomCode);
+    }
+    activeMemoryConfigRef.current = cfg;
+    setActiveMemoryConfig(cfg);
+    setMemoryRunKey((k) => k + 1);
+    if (typeof window !== "undefined" && !memoryBoardHistoryPushedRef.current) {
+      try {
+        window.history.pushState(
+          { view: "memory", memoryBoard: true },
+          "",
+          window.location.href
+        );
+        memoryBoardHistoryPushedRef.current = true;
+      } catch {}
+    }
+  };
+
+  const leaveSecondaryMultiplayerRoom = (
+    game: "memory" | "blocks",
+    roomCode?: string | null
+  ) => {
+    const cleanCode = String(roomCode || "").trim();
+    if (!cleanCode || !isOnline) return;
+    const activeUid =
+      auth.currentUser?.uid ||
+      authUser?.uid ||
+      userProfileRef.current?.id ||
+      userProfile?.id ||
+      getActiveAuthUid() ||
+      getOrCreateGuestIdentity().id;
+    if (!activeUid) return;
+
+    if (game === "memory") {
+      void leaveMemoryRoom(cleanCode, activeUid);
+      return;
+    }
+
+    void setDoc(
+      doc(db, "rooms", cleanCode, "players", activeUid),
+      {
+        status: "left",
+        leftAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      },
+      { merge: true }
+    ).catch((err) => {
+      console.warn("[Firestore] leaveSecondaryMultiplayerRoom (blocks) notice:", err);
+    });
+  };
+  leaveSecondaryMultiplayerRoomRef.current = leaveSecondaryMultiplayerRoom;
+
+  const clearCrossGameRoomOverlays = (
+    targetGame: "sudoku" | "memory" | "blocks",
+    nextRoomCode?: string
+  ) => {
+    if (targetGame !== "memory") {
+      const prevMemoryCode = activeMemoryConfigRef.current?.multiplayerRoom?.roomCode;
+      if (prevMemoryCode && prevMemoryCode !== nextRoomCode) {
+        leaveSecondaryMultiplayerRoom("memory", prevMemoryCode);
+      }
+      activeMemoryConfigRef.current = null;
+      memoryBoardHistoryPushedRef.current = false;
+      setActiveMemoryConfig(null);
+      setIsMemoryModalOpen(false);
+      setMemoryMultiplayerModalMode(null);
+      setMemoryResultsModalState(null);
+      setShowMemorySettings(false);
+    }
+    if (targetGame !== "blocks") {
+      const prevBlocksCode = activeBlockSyncRoomRef.current?.roomCode;
+      if (prevBlocksCode && prevBlocksCode !== nextRoomCode) {
+        leaveSecondaryMultiplayerRoom("blocks", prevBlocksCode);
+      }
+      setActiveBlockSyncRoom(null);
+      setActiveBlockSyncConfig(null);
+      setIsBlocksModalOpen(false);
+      setShowBlockSyncRoomInviteModal(false);
+      setBlockSyncResultsModal(null);
+      setShowBlockSyncSettings(false);
+    }
+  };
+  clearCrossGameRoomOverlaysRef.current = clearCrossGameRoomOverlays;
+
+  const exitMemoryBoardToHome = (fromPopState = false) => {
+    const prevRoomCode = activeMemoryConfigRef.current?.multiplayerRoom?.roomCode;
+    if (prevRoomCode) {
+      leaveSecondaryMultiplayerRoom("memory", prevRoomCode);
+    }
+    activeMemoryConfigRef.current = null;
+    setActiveMemoryConfig(null);
+    if (memoryBoardHistoryPushedRef.current) {
+      memoryBoardHistoryPushedRef.current = false;
+      if (
+        !fromPopState &&
+        typeof window !== "undefined" &&
+        window.history.state?.memoryBoard
+      ) {
+        isProgrammaticBackRef.current = true;
+        window.history.back();
+      }
+    }
+  };
+  exitMemoryBoardToHomeRef.current = () => exitMemoryBoardToHome(false);
   const [isMemoryModalOpen, setIsMemoryModalOpen] = useState<boolean>(false);
   const closeMemorySubModalRef = useRef<(() => boolean) | null>(null);
   const [memoryMultiplayerModalMode, setMemoryMultiplayerModalMode] = useState<"inroom" | "results" | null>(null);
@@ -12604,7 +13279,8 @@ export default function App() {
     initialized: boolean;
     completedUids: Set<string>;
     notifiedUids: Set<string>;
-  }>({ roomCode: null, initialized: false, completedUids: new Set(), notifiedUids: new Set() });
+    leftUids: Set<string>;
+  }>({ roomCode: null, initialized: false, completedUids: new Set(), notifiedUids: new Set(), leftUids: new Set() });
 
   isMemoryResultsOpenRef.current = Boolean(memoryResultsModalState) && memoryMultiplayerModalMode === "results";
   useEffect(() => {
@@ -12680,6 +13356,7 @@ export default function App() {
         initialized: false,
         completedUids: new Set(),
         notifiedUids: new Set(),
+        leftUids: new Set(),
       };
     }
     const selfUid = auth.currentUser?.uid || authUser?.uid || null;
@@ -12696,15 +13373,92 @@ export default function App() {
         if (opponents.length > 0) {
           void saveOpponentsToPastPlayers(opponents);
         }
+
+        // Sync live Joined / Left statuses into shared rematchInviteStates & lobbyAcceptedUserIds
+        const joinedOppIds = new Set<string>();
+        const leftOppIds = new Set<string>();
+        const completedOppIds = new Set<string>();
+        const nonSelfRows = standings.filter((s) => !s.isSelf);
+        nonSelfRows.forEach((s) => {
+          const oppKey = s.authUid || s.id;
+          if (!oppKey) return;
+          if (s.completed) {
+            completedOppIds.add(oppKey);
+          } else if (s.left) {
+            leftOppIds.add(oppKey);
+          } else {
+            joinedOppIds.add(oppKey);
+          }
+        });
+        if (joinedOppIds.size > 0 || leftOppIds.size > 0 || completedOppIds.size > 0) {
+          const nowTs = Date.now();
+          setLobbyAcceptedUserIds((prev) => {
+            const next = new Set(prev);
+            let changed = false;
+            joinedOppIds.forEach((id) => {
+              if (!next.has(id)) {
+                next.add(id);
+                changed = true;
+              }
+            });
+            leftOppIds.forEach((id) => {
+              if (next.delete(id)) changed = true;
+            });
+            completedOppIds.forEach((id) => {
+              if (next.delete(id)) changed = true;
+            });
+            return changed ? next : prev;
+          });
+          setRematchInviteStates((prev) => {
+            const next = { ...prev };
+            let changed = false;
+            joinedOppIds.forEach((id) => {
+              if (next[id]?.status !== "joined") {
+                next[id] = { status: "joined", timerEnd: 0, joinedAt: next[id]?.joinedAt || nowTs };
+                changed = true;
+              }
+            });
+            leftOppIds.forEach((id) => {
+              if (next[id]?.status !== "left") {
+                next[id] = { status: "left", timerEnd: nowTs + 60000, joinedAt: next[id]?.joinedAt || nowTs };
+                changed = true;
+              }
+            });
+            completedOppIds.forEach((id) => {
+              if (next[id] && (next[id].status === "joined" || next[id].status === "sent")) {
+                delete next[id];
+                changed = true;
+              }
+            });
+            return changed ? next : prev;
+          });
+        }
+
         const tracker = memoryRoomCompletionTrackerRef.current;
         const doneOpponents = standings.filter((s) => !s.isSelf && s.completed);
+        const leftOpponents = standings.filter((s) => !s.isSelf && !s.completed && s.left);
         if (!tracker.initialized) {
           doneOpponents.forEach((opp) => {
             tracker.completedUids.add(opp.id);
             tracker.notifiedUids.add(opp.id);
           });
+          leftOpponents.forEach((opp) => {
+            tracker.leftUids.add(opp.id);
+          });
           tracker.initialized = true;
         } else {
+          leftOpponents.forEach((opp) => {
+            if (!tracker.leftUids.has(opp.id)) {
+              tracker.leftUids.add(opp.id);
+              if (currentScreenRef.current === "memory") {
+                showToast(`${opp.name || "Opponent"} left`, "info");
+              }
+            }
+          });
+          // Allow future re-join -> leave detection if opponent comes back
+          standings
+            .filter((s) => !s.isSelf && !s.left)
+            .forEach((opp) => tracker.leftUids.delete(opp.id));
           const canonicalId = `memory_room_${activeMemoryRoomCode}`;
           doneOpponents.forEach((opp) => {
             if (tracker.completedUids.has(opp.id)) return;
@@ -12767,6 +13521,10 @@ export default function App() {
     const senderName = getActiveDisplayName() || getOrCreateGuestIdentity().displayName;
     const nowTs = Date.now();
     setLobbyTickTime(nowTs);
+    setRematchInviteStates((prev) => ({
+      ...prev,
+      [targetPlayerId]: { status: "sent", timerEnd: nowTs + 30000 },
+    }));
     setMultiplayerPlayers((prev) =>
       prev.map((p) =>
         p.id === targetPlayerId ? { ...p, inviteStatus: "sent", inviteSentTimestamp: nowTs } : p
@@ -12818,12 +13576,16 @@ export default function App() {
 
   useEffect(() => {
     if (currentScreen !== "memory") {
+      activeMemoryConfigRef.current = null;
+      memoryBoardHistoryPushedRef.current = false;
       setActiveMemoryConfig(null);
       setIsMemoryModalOpen(false);
     }
   }, [currentScreen]);
 
   useEffect(() => {
+    activeMemoryConfigRef.current = null;
+    memoryBoardHistoryPushedRef.current = false;
     setActiveMemoryConfig(null);
     setIsMemoryModalOpen(false);
     setMemoryMultiplayerModalMode(null);
@@ -12831,6 +13593,12 @@ export default function App() {
   }, [authUser?.uid, isGuestSession]);
 
   const handleOpenMemorySyncEntry = () => {
+    const prevRoomCode = activeMemoryConfigRef.current?.multiplayerRoom?.roomCode;
+    if (prevRoomCode) {
+      leaveSecondaryMultiplayerRoom("memory", prevRoomCode);
+    }
+    activeMemoryConfigRef.current = null;
+    memoryBoardHistoryPushedRef.current = false;
     setActiveMemoryConfig(null);
     navigateToScreen("memory");
   };
@@ -12878,6 +13646,115 @@ export default function App() {
     badgeView: conversionBadgeView,
     recordCellTap,
   } = useConversionBadgeRotation();
+
+  // Home Right-Capsule Auto-Rotating Ticker (Best Time + Web Play Store + Web Push) with swipe timer reset
+  const homeTickerSlides = useMemo<Array<"record" | "playStore" | "webPush">>(() => {
+    const slides: Array<"record" | "playStore" | "webPush"> = ["record"];
+    if (!Capacitor.isNativePlatform()) {
+      slides.push("playStore");
+      if (showWebPushPrompt) {
+        slides.push("webPush");
+      }
+    }
+    return slides;
+  }, [showWebPushPrompt]);
+  const [homeTickerIndex, setHomeTickerIndex] = useState<number>(0);
+  const [homeTickerResetNonce, setHomeTickerResetNonce] = useState<number>(0);
+  const homeTickerPointerStartXRef = useRef<number | null>(null);
+  const homeTickerSwipedRef = useRef<boolean>(false);
+
+  // Home 3D Sudoku Showcase float/tilt/variant states (paused when tab hidden or reduced-motion preferred)
+  const [sudokuVariant, setSudokuVariant] = useState<SudokuVariant>("classic");
+  const [sudokuBoardStyle, setSudokuBoardStyle] = useState<SudokuBoardStyle>(() =>
+    loadSudokuBoardStyle()
+  );
+  const [showSudokuThemeModal, setShowSudokuThemeModal] = useState<boolean>(false);
+  const themeLongPressTimerRef = useRef<number | null>(null);
+  const themeLongPressTriggeredRef = useRef<boolean>(false);
+  const handleSelectBoardStyle = useCallback((nextStyle: SudokuBoardStyle) => {
+    setSudokuBoardStyle(nextStyle);
+    saveSudokuBoardStyle(nextStyle);
+  }, []);
+  useEffect(() => {
+    return () => {
+      if (themeLongPressTimerRef.current !== null && typeof window !== "undefined") {
+        window.clearTimeout(themeLongPressTimerRef.current);
+      }
+    };
+  }, []);
+  const sudokuVariantRef = useRef<SudokuVariant>(sudokuVariant);
+  sudokuVariantRef.current = sudokuVariant;
+  const [homeShowcasePageVisible, setHomeShowcasePageVisible] = useState<boolean>(() =>
+    typeof document === "undefined" ? true : document.visibilityState !== "hidden"
+  );
+  const [homeShowcaseReducedMotion, setHomeShowcaseReducedMotion] = useState<boolean>(() =>
+    typeof window !== "undefined" && typeof window.matchMedia === "function"
+      ? window.matchMedia("(prefers-reduced-motion: reduce)").matches
+      : false
+  );
+  const [homeShowcaseTilt, setHomeShowcaseTilt] = useState<{ rx: number; ry: number }>({
+    rx: 7,
+    ry: -8,
+  });
+  const homeShowcasePointerRef = useRef<{
+    startX: number;
+    startY: number;
+    moved: boolean;
+    swiped?: boolean;
+  } | null>(null);
+
+  useEffect(() => {
+    if (typeof document === "undefined") return;
+    const onVisChange = () => {
+      setHomeShowcasePageVisible(document.visibilityState !== "hidden");
+    };
+    document.addEventListener("visibilitychange", onVisChange);
+    return () => document.removeEventListener("visibilitychange", onVisChange);
+  }, []);
+
+  useEffect(() => {
+    if (typeof window === "undefined" || typeof window.matchMedia !== "function") return;
+    const mq = window.matchMedia("(prefers-reduced-motion: reduce)");
+    const onChange = () => setHomeShowcaseReducedMotion(mq.matches);
+    mq.addEventListener?.("change", onChange);
+    return () => mq.removeEventListener?.("change", onChange);
+  }, []);
+
+  useEffect(() => {
+    if (currentScreen !== "home" || typeof window === "undefined") return;
+    const raf = window.requestAnimationFrame(() => {
+      const shelfEl = document.getElementById("home-mo-logic-shelf");
+      if (shelfEl) shelfEl.scrollLeft = 0;
+    });
+    return () => window.cancelAnimationFrame(raf);
+  }, [currentScreen]);
+
+  useEffect(() => {
+    setHomeTickerIndex((prev) =>
+      homeTickerSlides.length > 0 ? prev % homeTickerSlides.length : 0
+    );
+  }, [homeTickerSlides.length]);
+
+  useEffect(() => {
+    if (currentScreen !== "home" || homeTickerSlides.length <= 1) return;
+    const interval = window.setInterval(() => {
+      setHomeTickerIndex((prev) => (prev + 1) % homeTickerSlides.length);
+    }, 7000);
+    return () => window.clearInterval(interval);
+  }, [currentScreen, homeTickerSlides.length, homeTickerResetNonce]);
+
+  const stepHomeTicker = useCallback(
+    (delta: 1 | -1) => {
+      if (homeTickerSlides.length <= 1) return;
+      setHomeTickerIndex(
+        (prev) => (prev + delta + homeTickerSlides.length) % homeTickerSlides.length
+      );
+      setHomeTickerResetNonce((n) => n + 1);
+    },
+    [homeTickerSlides.length]
+  );
+  const activeHomeTickerSlide =
+    homeTickerSlides[homeTickerIndex % Math.max(1, homeTickerSlides.length)] || "record";
 
   // Audio-visual juice states
   const [completionPulse, setCompletionPulse] = useState<CompletionPulse | null>(null);
@@ -12964,6 +13841,14 @@ export default function App() {
   }, []);
 
   useEffect(() => {
+    if (!showGameOverModal) {
+      setAbcFinaleState(prev =>
+        prev.phase === "beat2_condense" ? { ...prev, phase: "idle" } : prev
+      );
+    }
+  }, [showGameOverModal]);
+
+  useEffect(() => {
     if (boardState?.isGameOver) {
       if (!hasTriggeredGameOverRef.current) {
         hasTriggeredGameOverRef.current = true;
@@ -12982,15 +13867,27 @@ export default function App() {
 
         const isVictory = !boardState.currentMistakesCount || 
           (boardState.maxMistakesLimit ? boardState.currentMistakesCount < boardState.maxMistakesLimit : true);
-        const delayMs = isVictory ? 1400 : 0;
+        const isAbcVictory = isVictory && resolveSudokuVariant(boardState?.variant) === "abc";
+        const delayMs = isAbcVictory ? 240 : isVictory ? 1400 : 0;
 
         if (gameOverTimeoutRef.current) {
           clearTimeout(gameOverTimeoutRef.current);
           gameOverTimeoutRef.current = null;
         }
 
+        if (isAbcVictory) {
+          setAbcFinaleState(prev => ({
+            phase: "beat1_gather",
+            reviewMode: false,
+            burstKey: prev.burstKey + 1,
+          }));
+        }
+
         gameOverTimeoutRef.current = setTimeout(() => {
           if (!isDailyBoardContextRef.current && !isDailyRoomRef.current) {
+            if (isAbcVictory) {
+              setAbcFinaleState(prev => ({ ...prev, phase: "beat2_condense" }));
+            }
             setShowGameOverModal(true);
           }
           setBoardState(prev => prev ? { ...prev, selectedRow: null, selectedCol: null } : null);
@@ -13098,6 +13995,7 @@ export default function App() {
       setBoardState(loaded.state);
       setSessionSeconds(loaded.seconds);
       setDifficulty(loaded.difficulty);
+      setSudokuVariant(resolvedDailyRoom ? "classic" : resolveSudokuVariant(loaded.state.variant));
 
       if (!resolvedDailyRoom) {
         const boardArr = loaded.state.grid.map(row =>
@@ -13303,6 +14201,11 @@ export default function App() {
     // 1. Check if validId is a 6-digit room code and fetch settings from Firestore
     if (/^\d{6}$/.test(validId.trim())) {
       const code = validId.trim();
+      if (!isOnline || (typeof navigator !== "undefined" && navigator.onLine === false)) {
+        triggerHapticTap(vibrations);
+        showToast(t("noInternetConnection") || "No internet connection", "offline");
+        return;
+      }
       try {
         const roomSnap = await getDoc(doc(db, "rooms", code));
         if (roomSnap.exists()) {
@@ -13404,7 +14307,12 @@ export default function App() {
                     memoryGridSize: (rData.gridSize || rData.tileCount || "4x4") as MemoryClassicGridSize | MemoryFlashTileCount,
                     memoryWavePeek: Boolean(rData.initialWavePeek ?? rData.memoryWavePeek),
                   }
-                : { gameType: "sudoku" as const }),
+                : {
+                    gameType: "sudoku" as const,
+                    ...(rData.sudokuVariant
+                      ? { sudokuVariant: resolveSudokuVariant(rData.sudokuVariant) }
+                      : {}),
+                  }),
           });
           setShowInviteModal(true);
           return;
@@ -13434,6 +14342,16 @@ export default function App() {
       const rawPassword = match[6] || queryPw || "";
       const matchedPassword = rawPassword ? sanitizePassword(decodePass(rawPassword)) : "";
 
+      let legacyVariantParam: string | null = null;
+      try {
+        if (typeof window !== "undefined") {
+          legacyVariantParam = new URLSearchParams(window.location.search).get("variant");
+        }
+      } catch { }
+      const legacyVariant: SudokuVariant | undefined = legacyVariantParam
+        ? resolveSudokuVariant(legacyVariantParam)
+        : undefined;
+
       setEnteredInvitePassword("");
       setInvitePasswordError(null);
 
@@ -13445,7 +14363,9 @@ export default function App() {
         hintLimit: hintLimit,
         timerEnabled: timerOn,
         password: matchedPassword,
-        senderName: cleanSender
+        senderName: cleanSender,
+        gameType: "sudoku",
+        ...(legacyVariant ? { sudokuVariant: legacyVariant } : {})
       });
       setShowInviteModal(true);
 
@@ -13464,10 +14384,14 @@ export default function App() {
           sentAt: Date.now(),
           isNew: true,
           password: matchedPassword || undefined,
-          senderName: cleanSender
+          senderName: cleanSender,
+          fromName: cleanSender,
+          gameType: "sudoku",
+          ...(legacyVariant ? { sudokuVariant: legacyVariant } : {})
         };
-        const updated = [newChallenge, ...prev].sort((a, b) => (b.sentAt || 0) - (a.sentAt || 0)).slice(0, 10);
+        const updated = [newChallenge, ...prev].sort((a, b) => getInviteTimestampMs(b) - getInviteTimestampMs(a)).slice(0, 10);
         try {
+          localStorage.setItem(getScopedKey("pending_challenges"), JSON.stringify(updated));
           localStorage.setItem("sudoku_pending_challenges", JSON.stringify(updated));
         } catch (e) { }
         return updated;
@@ -13478,35 +14402,65 @@ export default function App() {
     }
   };
 
-  // Maybe Later option silences all incoming invites for 1 hour, keeping the challenge in the Pending section
+  const persistPendingChallengesList = (updated: PendingChallenge[]) => {
+    try {
+      localStorage.setItem(getScopedKey("pending_challenges"), JSON.stringify(updated));
+      localStorage.setItem("sudoku_pending_challenges", JSON.stringify(updated));
+    } catch { }
+  };
+
+  const parkIncomingChallengeInBell = (
+    id: string,
+    details: NonNullable<typeof incomingChallengeDetails>
+  ) => {
+    setPendingChallenges(prev => {
+      const cleanRoom = extractRoomCodeFromChallenge({ roomCode: id, gameId: id, id });
+      const nextItem: PendingChallenge = {
+        id,
+        ...(cleanRoom ? { roomCode: cleanRoom, gameId: cleanRoom } : { gameId: id }),
+        difficulty: details.difficulty,
+        seed: details.seed,
+        maxMistakes: details.maxMistakes,
+        ...(details.hintLimit !== undefined ? { hintLimit: details.hintLimit } : {}),
+        timerEnabled: details.timerEnabled,
+        receivedAt: new Date().toISOString(),
+        sentAt: Date.now(),
+        isNew: true,
+        password: details.password || undefined,
+        senderName: details.senderName,
+        ...(details.senderName ? { fromName: details.senderName } : {}),
+        ...(details.gameType ? { gameType: details.gameType } : {}),
+        ...(details.sudokuVariant ? { sudokuVariant: details.sudokuVariant } : {}),
+        ...(details.blocksMode ? { blocksMode: details.blocksMode } : {}),
+        ...(details.blocksUndoAllowed !== undefined ? { blocksUndoAllowed: details.blocksUndoAllowed } : {}),
+        ...(details.blocksTimeLimitSec !== undefined ? { blocksTimeLimitSec: details.blocksTimeLimitSec } : {}),
+        ...(details.memoryMode ? { memoryMode: details.memoryMode } : {}),
+        ...(details.memoryGridSize !== undefined ? { memoryGridSize: details.memoryGridSize } : {}),
+        ...(details.memoryWavePeek !== undefined ? { memoryWavePeek: details.memoryWavePeek } : {}),
+      };
+      const matchesTarget = (c: PendingChallenge) =>
+        c.id === id ||
+        c.inviteId === id ||
+        Boolean(cleanRoom && c.roomCode === cleanRoom && c.type !== "challenge_completed");
+      const exists = prev.some(matchesTarget);
+      const updated = (exists
+        ? prev.map(c => matchesTarget(c) ? { ...c, ...nextItem, id: c.id, inviteId: c.inviteId ?? c.id, isNew: true } : c)
+        : [nextItem, ...prev]
+      ).sort((a, b) => getInviteTimestampMs(b) - getInviteTimestampMs(a)).slice(0, 10);
+      persistPendingChallengesList(updated);
+      return updated;
+    });
+  };
+
+  // Maybe Later / Home popup decline keeps invite in Bell & pauses popup interrupts for 15 minutes
   const handleMaybeLaterChallenge = () => {
     if (incomingChallengeId && incomingChallengeDetails) {
-      setPendingChallenges(prev => {
-        const exists = prev.some(c => c.id === incomingChallengeId);
-        if (exists) {
-          return prev.map(c => c.id === incomingChallengeId ? { ...c, isNew: true } : c);
-        }
-        const newChallenge: PendingChallenge = {
-          id: incomingChallengeId,
-          difficulty: incomingChallengeDetails.difficulty,
-          seed: incomingChallengeDetails.seed,
-          maxMistakes: incomingChallengeDetails.maxMistakes,
-          timerEnabled: incomingChallengeDetails.timerEnabled,
-          receivedAt: new Date().toISOString(),
-          sentAt: Date.now(),
-          isNew: true,
-          password: incomingChallengeDetails.password || undefined,
-          senderName: incomingChallengeDetails.senderName
-        };
-        const updated = [newChallenge, ...prev].sort((a, b) => (b.sentAt || 0) - (a.sentAt || 0)).slice(0, 10);
-        localStorage.setItem("sudoku_pending_challenges", JSON.stringify(updated));
-        return updated;
-      });
+      parkIncomingChallengeInBell(incomingChallengeId, incomingChallengeDetails);
       addLog(`📥 Challenge ${incomingChallengeId} postponed to Pending folder. Visual alert indicator active.`);
       showToast(t("savedPendingMuted1hToast"));
     }
 
-    const silenceUntil = Date.now() + 1 * 60 * 60 * 1000;
+    const silenceUntil = Date.now() + 15 * 60 * 1000;
     setMuteUntil(silenceUntil);
     try {
       localStorage.setItem(getScopedKey("invite_mute_until"), String(silenceUntil));
@@ -13518,26 +14472,7 @@ export default function App() {
   // DND option silences all incoming invites for 24 hours, keeping the challenge in the Pending section
   const handleDNDChallenge = () => {
     if (incomingChallengeId && incomingChallengeDetails) {
-      setPendingChallenges(prev => {
-        const exists = prev.some(c => c.id === incomingChallengeId);
-        if (exists) {
-          return prev.map(c => c.id === incomingChallengeId ? { ...c, isNew: true } : c);
-        }
-        const newChallenge: PendingChallenge = {
-          id: incomingChallengeId,
-          difficulty: incomingChallengeDetails.difficulty,
-          seed: incomingChallengeDetails.seed,
-          maxMistakes: incomingChallengeDetails.maxMistakes,
-          timerEnabled: incomingChallengeDetails.timerEnabled,
-          receivedAt: new Date().toISOString(),
-          isNew: true,
-          password: incomingChallengeDetails.password || undefined,
-          senderName: incomingChallengeDetails.senderName
-        };
-        const updated = [newChallenge, ...prev].slice(0, 10);
-        localStorage.setItem("sudoku_pending_challenges", JSON.stringify(updated));
-        return updated;
-      });
+      parkIncomingChallengeInBell(incomingChallengeId, incomingChallengeDetails);
       addLog(`📥 Challenge ${incomingChallengeId} postcode silenced. DND activated for 24 hours.`);
       showToast(t("savedPendingMuted24hToast"));
     }
@@ -13552,16 +14487,37 @@ export default function App() {
   };
 
   const executeShareInviteAction = async () => {
-    const targetSeed = challengeSeed || (boardState?.seed ? Number(String(boardState.seed).slice(-6)) : (Math.floor(Math.random() * 900000) + 100000));
-    if (!challengeSeed) {
+    const modalCreateCode =
+      showCreateChallengeModalRef.current &&
+      createModalRoomCodeRef.current &&
+      /^\d{6}$/.test(createModalRoomCodeRef.current)
+        ? createModalRoomCodeRef.current
+        : null;
+    const resolvedGame =
+      isDailyRoomRef.current
+        ? "sudoku"
+        : showCreateChallengeModalRef.current
+          ? selectedCreateRoomGameRef.current
+          : currentScreenRef.current === "memory"
+            ? "memory"
+            : currentScreenRef.current === "blocks"
+              ? "blocks"
+              : "sudoku";
+    const isBlocksShare = resolvedGame === "blocks";
+    const isMemoryShare = resolvedGame === "memory";
+
+    const targetSeed = modalCreateCode
+      ? Number(modalCreateCode)
+      : (challengeSeed || (boardState?.seed ? Number(String(boardState.seed).slice(-6)) : (Math.floor(Math.random() * 900000) + 100000)));
+    if (!modalCreateCode && !challengeSeed) {
       setChallengeSeed(targetSeed);
     }
-    const activeRoomCode = (activeGameId && /^\d{6}$/.test(activeGameId))
-      ? activeGameId
-      : String(targetSeed).padStart(6, '0').slice(-6);
+    const activeRoomCode = modalCreateCode
+      ? modalCreateCode
+      : (activeGameId && /^\d{6}$/.test(activeGameId))
+        ? activeGameId
+        : String(targetSeed).padStart(6, '0').slice(-6);
     const currentProfileName = getActiveDisplayName();
-    const isBlocksShare = !isDailyRoomRef.current && selectedCreateRoomGameRef.current === "blocks";
-    const isMemoryShare = !isDailyRoomRef.current && selectedCreateRoomGameRef.current === "memory";
     let chalUrl = `${getChallengeBaseUrl()}?room=${activeRoomCode}${isMemoryShare ? "&game=memory" : ""}&sender=${encodeURIComponent(currentProfileName)}`;
     const cgInvite = await getCrazyGamesInviteLink({ roomId: activeRoomCode, sender: currentProfileName });
     if (cgInvite) {
@@ -13586,7 +14542,8 @@ export default function App() {
     targetSeed?: number,
     targetDiff?: Difficulty,
     targetBoard?: BoardState | null,
-    targetSolution?: number[][] | null
+    targetSolution?: number[][] | null,
+    targetVariant?: SudokuVariant
   ): Promise<string | null> => {
     const currentBoard = targetBoard || boardState;
     const isDailyRoomSession = Boolean(isDailyRoomRef.current && dailyChallengeActiveDateRef.current);
@@ -13647,6 +14604,7 @@ export default function App() {
         roomCode: roomCode,
         seed: seed,
         difficulty: isDailyRoomSession ? dailyChallengeDifficultyRef.current : diff,
+        sudokuVariant: isDailyRoomSession ? "classic" : resolveSudokuVariant(targetVariant ?? currentBoard?.variant),
         ...(isDailyRoomSession && dailyChallengeActiveDateRef.current
           ? { gameMode: "daily", dailyDate: dailyChallengeActiveDateRef.current }
           : currentBoard?.gameMode === "custom"
@@ -13770,10 +14728,19 @@ export default function App() {
     const finalId = `SUDOKU-${targetSeed}-${historyChallengeGame.difficulty}-M${historyChallengeGame.maxMistakes || 3}-H${hintLimitVal}-T${1}`;
 
     const currentProfileName = getActiveDisplayName();
+    const historyVariant = resolveSudokuVariant(
+      historyChallengeGame.sudokuVariant ?? (historyChallengeGame as any).variant
+    );
 
     // Ensure the canonical room document is physically provisioned in Firestore before sharing
     if (isOnline) {
-      await ensureCanonicalRoomProvisioned(targetSeed, historyChallengeGame.difficulty as Difficulty);
+      await ensureCanonicalRoomProvisioned(
+        targetSeed,
+        historyChallengeGame.difficulty as Difficulty,
+        null,
+        null,
+        historyVariant
+      );
     }
 
     // Ensure the game result is submitted/synced to Firestore for this challenge ID
@@ -13786,6 +14753,7 @@ export default function App() {
       hints: historyChallengeGame.hints ?? (historyChallengeGame as any).hintsUsed ?? 0,
       maxHints: historyChallengeGame.maxHints ?? hintLimitVal,
       isWon: historyChallengeGame.isWon,
+      sudokuVariant: historyVariant,
       date: historyChallengeGame.date || new Date().toISOString()
     };
     submitGameResult(rBody);
@@ -13826,7 +14794,13 @@ export default function App() {
   const shareChallengeLink = async (
     gameId: string,
     customText?: string,
-    shareMeta?: { gameType?: "sudoku" | "blocks"; blocksMode?: "classic" | "rush"; timeLimitSec?: number }
+    shareMeta?: {
+      gameType?: "sudoku" | "blocks" | "memory";
+      sudokuVariant?: SudokuVariant;
+      blocksMode?: "classic" | "rush";
+      timeLimitSec?: number;
+      memoryMode?: string;
+    }
   ) => {
     if (!isOnline || (typeof navigator !== "undefined" && navigator.onLine === false)) {
       triggerHapticTap(vibrations);
@@ -13845,24 +14819,50 @@ export default function App() {
       roomCode = match ? match[1] : (challengeSeed ? String(challengeSeed).slice(-6) : "849201");
     }
 
-    let chalUrl = `${getChallengeBaseUrl()}?room=${roomCode}&sender=${encodeURIComponent(currentProfileName)}`;
+    const isMemoryShare = shareMeta?.gameType === "memory";
+    const isBlocksShare = !isMemoryShare && shareMeta?.gameType === "blocks";
+    const resolvedSudokuVariant: SudokuVariant = resolveSudokuVariant(
+      shareMeta?.sudokuVariant ??
+        (notificationResultModal?.roomCode === roomCode ? notificationResultModal?.sudokuVariant : undefined) ??
+        (activeGameId === roomCode || rematchGameId === roomCode ? boardState?.variant : undefined)
+    );
+    const variantTag = !isBlocksShare && !isMemoryShare ? getSudokuVariantTag(resolvedSudokuVariant) : "";
+    const gameQueryParam = isMemoryShare
+      ? "&game=memory"
+      : isBlocksShare
+        ? "&game=blocks"
+        : resolvedSudokuVariant !== "classic"
+          ? `&variant=${resolvedSudokuVariant}`
+          : "";
+
+    let chalUrl = `${getChallengeBaseUrl()}?room=${roomCode}${gameQueryParam}&sender=${encodeURIComponent(currentProfileName)}`;
     const cgInvite = await getCrazyGamesInviteLink({ roomId: roomCode, sender: currentProfileName });
     if (cgInvite) {
       chalUrl = cgInvite;
     }
-    const isBlocksShare = shareMeta?.gameType === "blocks";
-    const shareTitle = isBlocksShare ? "Block Sync" : "SudokuSync";
+    const shareTitle = isMemoryShare
+      ? "Memory Sync"
+      : isBlocksShare
+        ? "Block Sync"
+        : variantTag
+          ? `Sudoku Sync · ${variantTag}`
+          : "SudokuSync";
     const blocksModeLabel =
       shareMeta?.blocksMode === "rush"
         ? (shareMeta?.timeLimitSec
             ? `${t("blocks_mode_rush")} (${t("blocks_min_short", { min: Math.round(shareMeta.timeLimitSec / 60) })})`
             : t("blocks_mode_rush"))
         : t("blocks_mode_classic");
+    const defaultSudokuInviteText = variantTag
+      ? `Sudoku Sync · ${variantTag} — ${t("shareInviteMessage")}`
+      : t("shareInviteMessage");
     const shareText =
       customText ||
-      (isBlocksShare
-        ? t("blocks_share_invite_msg", { mode: blocksModeLabel })
-        : t("shareInviteMessage"));
+      (isMemoryShare
+        ? `Join my Memory Sync${shareMeta?.memoryMode ? ` (${shareMeta.memoryMode})` : ""} room! Room #${roomCode}`
+        : isBlocksShare
+          ? t("blocks_share_invite_msg", { mode: blocksModeLabel })
+          : defaultSudokuInviteText);
 
     await shareAppContent(shareTitle, shareText, chalUrl);
   };
@@ -14015,10 +15015,14 @@ export default function App() {
           : "sudoku";
     setSelectedCreateRoomGame(initialGameType);
     selectedCreateRoomGameRef.current = initialGameType;
+    const initialRoomVariant: SudokuVariant = resolveSudokuVariant(sudokuVariantRef.current);
+    setCreateRoomSudokuVariant(initialRoomVariant);
+    createRoomSudokuVariantRef.current = initialRoomVariant;
+    createModalRoomCodeRef.current = roomCode;
+    setCreateModalRoomSeed(canonicalSeed);
     // Anti-cheat lock: Wave Peek strictly defaults OFF for newly created multiplayer rooms
     setMemoryRoomWavePeek(false);
     memoryRoomWavePeekRef.current = false;
-    const computedBlocksSeed = hashRoomSeed(`${roomCode}:${canonicalSeed}`);
 
     setChallengeDifficulty(initialDifficulty);
     setChallengeMistakeLimit(3);
@@ -14027,18 +15031,18 @@ export default function App() {
     setIsRoomLocked(false);
     setRoomPin("");
     setIsHost(true);
-    setChallengeSeed(canonicalSeed);
-    setActiveGameId(roomCode);
     setRematchGameId(roomCode);
 
-    // Synchronously generate initial board flat arrays for this canonicalSeed
-    const generated = generateFlatBoardForSeed(initialDifficulty, canonicalSeed);
-
-    // Prime cache so when host clicks Start Game it loads in 0ms!
-    puzzleCache.set(`${initialDifficulty}_${canonicalSeed}`, {
-      solved: generated.solved.map(r => [...r]),
-      puzzle: generated.puzzle.map(r => [...r])
-    });
+    // Only write into Sudoku's active board/game room state when creating a Sudoku room
+    if (initialGameType === "sudoku") {
+      setChallengeSeed(canonicalSeed);
+      setActiveGameId(roomCode);
+      const generated = generateFlatBoardForSeed(initialDifficulty, canonicalSeed);
+      puzzleCache.set(`${initialDifficulty}_${canonicalSeed}`, {
+        solved: generated.solved.map(r => [...r]),
+        puzzle: generated.puzzle.map(r => [...r])
+      });
+    }
 
     // Reset roster invite statuses & clear in-memory lobby states
     setMultiplayerPlayers(prev => prev.map(p => ({
@@ -14055,72 +15059,109 @@ export default function App() {
     setShowJoinRoomModal(false);
     setShowCreateChallengeModal(true);
 
-    // Only write Firestore room record when online — offline sessions are solo-only and need no room document
+    // Only write Firestore room record when online — allocate collision-free 6-digit code (up to 5 checks)
     if (isOnline) {
       const activeHostId = auth.currentUser?.uid || userProfile?.id || getOrCreateGuestIdentity().id;
       const activeHostName = getActiveDisplayName() || getOrCreateGuestIdentity().displayName;
 
-      setDoc(doc(db, "rooms", roomCode), {
-        roomCode: roomCode,
-        gameType: initialGameType,
-        seed: canonicalSeed,
-        difficulty: initialDifficulty,
-        hostId: activeHostId,
-        hostName: activeHostName,
-        createdById: activeHostId,
-        createdByName: activeHostName,
-        puzzleFlat: generated.puzzleFlat,
-        mistakesLimit: 3,
-        hintsLimit: 3,
-        timerEnabled: initialTimer,
-        ...(initialGameType === "blocks"
-          ? {
-              roomSeed: computedBlocksSeed,
-              blocksMode: blocksRoomModeRef.current,
-              blocksUndoAllowed: blocksRoomUndoRef.current,
-              blocksTimeLimitSec: blocksRoomTimeLimitSecRef.current,
-            }
-          : initialGameType === "memory"
-            ? {
-                mode: memoryRoomModeRef.current,
-                memoryMode: memoryRoomModeRef.current,
-                gridSize:
-                  memoryRoomModeRef.current === "flash"
-                    ? memoryRoomTileCountRef.current
-                    : memoryRoomGridSizeRef.current,
-                memoryGridSize:
-                  memoryRoomModeRef.current === "flash"
-                    ? memoryRoomTileCountRef.current
-                    : memoryRoomGridSizeRef.current,
-                ...(memoryRoomModeRef.current === "flash"
-                  ? {
-                      tileCount: memoryRoomTileCountRef.current,
-                      memoryTileCount: memoryRoomTileCountRef.current,
-                    }
-                  : {}),
-                categories: memoryRoomCategoriesRef.current,
-                memoryCategories: memoryRoomCategoriesRef.current,
-                initialWavePeek: false,
-                memoryWavePeek: false,
-                timeRush:
-                  memoryRoomModeRef.current === "classic"
-                    ? memoryRoomTimeRushRef.current
-                    : false,
-                memoryTimeRush:
-                  memoryRoomModeRef.current === "classic"
-                    ? memoryRoomTimeRushRef.current
-                    : false,
-              }
+      void (async () => {
+        let finalSeed = canonicalSeed;
+        let finalCode = roomCode;
+        for (let attempt = 0; attempt < 5; attempt++) {
+          try {
+            const existingSnap = await getDoc(doc(db, "rooms", finalCode));
+            if (!existingSnap.exists()) break;
+          } catch {
+            break;
+          }
+          finalSeed = Math.floor(100000 + Math.random() * 900000);
+          finalCode = finalSeed.toString();
+        }
+
+        if (finalCode !== roomCode) {
+          createModalRoomCodeRef.current = finalCode;
+          setCreateModalRoomSeed(finalSeed);
+          setRematchGameId(finalCode);
+          if (selectedCreateRoomGameRef.current === "sudoku") {
+            setChallengeSeed(finalSeed);
+            setActiveGameId(finalCode);
+          }
+        }
+
+        const effectiveGameType = selectedCreateRoomGameRef.current;
+        const computedBlocksSeed = hashRoomSeed(`${finalCode}:${finalSeed}`);
+        const generated = generateFlatBoardForSeed(initialDifficulty, finalSeed);
+        puzzleCache.set(`${initialDifficulty}_${finalSeed}`, {
+          solved: generated.solved.map(r => [...r]),
+          puzzle: generated.puzzle.map(r => [...r])
+        });
+
+        await setDoc(doc(db, "rooms", finalCode), {
+          roomCode: finalCode,
+          gameType: effectiveGameType,
+          seed: finalSeed,
+          difficulty: initialDifficulty,
+          ...(effectiveGameType === "sudoku"
+            ? { sudokuVariant: createRoomSudokuVariantRef.current }
             : {}),
-        isLocked: false,
-        pinHash: "",
-        status: "active",
-        createdAt: serverTimestamp(),
-        updatedAt: serverTimestamp(),
-        expiresAt: 0
-      }).then(() => {
-        console.log(`[Firestore] Initialized canonical room /rooms/${roomCode} with flat puzzle arrays`);
-      }).catch(err => {
+          hostId: activeHostId,
+          hostName: activeHostName,
+          createdById: activeHostId,
+          createdByName: activeHostName,
+          puzzleFlat: generated.puzzleFlat,
+          mistakesLimit: 3,
+          hintsLimit: 3,
+          timerEnabled: initialTimer,
+          ...(effectiveGameType === "blocks"
+            ? {
+                roomSeed: computedBlocksSeed,
+                blocksMode: blocksRoomModeRef.current,
+                blocksUndoAllowed: blocksRoomUndoRef.current,
+                blocksTimeLimitSec: blocksRoomTimeLimitSecRef.current,
+              }
+            : effectiveGameType === "memory"
+              ? {
+                  mode: memoryRoomModeRef.current,
+                  memoryMode: memoryRoomModeRef.current,
+                  roundId: createMemoryRoundId(),
+                  round: 1,
+                  gridSize:
+                    memoryRoomModeRef.current === "flash"
+                      ? memoryRoomTileCountRef.current
+                      : memoryRoomGridSizeRef.current,
+                  memoryGridSize:
+                    memoryRoomModeRef.current === "flash"
+                      ? memoryRoomTileCountRef.current
+                      : memoryRoomGridSizeRef.current,
+                  ...(memoryRoomModeRef.current === "flash"
+                    ? {
+                        tileCount: memoryRoomTileCountRef.current,
+                        memoryTileCount: memoryRoomTileCountRef.current,
+                      }
+                    : {}),
+                  categories: memoryRoomCategoriesRef.current,
+                  memoryCategories: memoryRoomCategoriesRef.current,
+                  initialWavePeek: false,
+                  memoryWavePeek: false,
+                  timeRush:
+                    memoryRoomModeRef.current === "classic"
+                      ? memoryRoomTimeRushRef.current
+                      : false,
+                  memoryTimeRush:
+                    memoryRoomModeRef.current === "classic"
+                      ? memoryRoomTimeRushRef.current
+                      : false,
+                }
+              : {}),
+          isLocked: false,
+          pinHash: "",
+          status: "active",
+          createdAt: serverTimestamp(),
+          updatedAt: serverTimestamp(),
+          expiresAt: 0
+        });
+        console.log(`[Firestore] Initialized canonical room /rooms/${finalCode} (${effectiveGameType})`);
+      })().catch(err => {
         console.error("[Firestore] Failed to initialize canonical room document:", err);
       });
     } else {
@@ -14155,6 +15196,7 @@ export default function App() {
   const updateRoomSettingsInFirestore = async (updates: {
     roomCodeOverride?: string;
     gameType?: "sudoku" | "blocks" | "memory";
+    sudokuVariant?: SudokuVariant;
     roomSeed?: number;
     blocksMode?: "classic" | "rush";
     blocksUndoAllowed?: boolean;
@@ -14174,12 +15216,24 @@ export default function App() {
     status?: "active" | "closed";
     isClosed?: boolean;
   }) => {
-    const seed = challengeSeed || (boardState?.seed ? Number(String(boardState.seed).slice(-6)) : 100000);
+    const modalCreateCode =
+      showCreateChallengeModalRef.current &&
+      createModalRoomCodeRef.current &&
+      /^\d{6}$/.test(createModalRoomCodeRef.current)
+        ? createModalRoomCodeRef.current
+        : null;
+    const modalCreateSeed = modalCreateCode ? Number(modalCreateCode) : null;
+    const seed =
+      modalCreateSeed ||
+      challengeSeed ||
+      (boardState?.seed ? Number(String(boardState.seed).slice(-6)) : 100000);
     const code = (updates.roomCodeOverride && /^\d{6}$/.test(updates.roomCodeOverride))
       ? updates.roomCodeOverride
-      : (activeGameId && /^\d{6}$/.test(activeGameId))
-        ? activeGameId
-        : String(seed).padStart(6, '0').slice(-6);
+      : modalCreateCode
+        ? modalCreateCode
+        : (activeGameId && /^\d{6}$/.test(activeGameId))
+          ? activeGameId
+          : String(seed).padStart(6, '0').slice(-6);
     const isDailyRoomSession = Boolean(isDailyRoomRef.current && dailyChallengeActiveDateRef.current);
 
     const payload: any = {
@@ -14195,9 +15249,21 @@ export default function App() {
       payload.hintLimit = 3;
       payload.timerEnabled = true;
     } else {
-      const targetGameType = updates.gameType ?? selectedCreateRoomGameRef.current;
+      const targetGameType: "sudoku" | "blocks" | "memory" =
+        updates.gameType ??
+        (showCreateChallengeModalRef.current
+          ? selectedCreateRoomGameRef.current
+          : currentScreenRef.current === "memory" && activeMemoryConfigRef.current?.multiplayerRoom
+            ? "memory"
+            : currentScreenRef.current === "blocks" && activeBlockSyncRoomRef.current
+              ? "blocks"
+              : "sudoku");
       payload.gameType = targetGameType;
-      if (targetGameType === "blocks") {
+      if (targetGameType === "sudoku") {
+        payload.sudokuVariant = resolveSudokuVariant(
+          updates.sudokuVariant ?? createRoomSudokuVariantRef.current
+        );
+      } else if (targetGameType === "blocks") {
         payload.roomSeed = updates.roomSeed ?? hashRoomSeed(`${code}:${seed}`);
         payload.blocksMode = updates.blocksMode ?? blocksRoomModeRef.current;
         payload.blocksUndoAllowed =
@@ -14321,6 +15387,7 @@ export default function App() {
     }]);
 
     // Transition cleanly to the exact Same Game Invite modal (Step 2 of End Game flow) immediately
+    setAbcFinaleState(prev => ({ ...prev, phase: "idle", reviewMode: true }));
     setEndGameStep(2);
     setShowGameOverModal(true);
 
@@ -14366,11 +15433,24 @@ export default function App() {
   };
 
   const executeStartGameAction = () => {
-    const canonicalSeed = challengeSeed || 100000;
-    const activeRoomCode = (activeGameId && /^\d{6}$/.test(activeGameId))
-      ? activeGameId
-      : String(canonicalSeed).padStart(6, '0').slice(-6);
+    const modalCreateCode =
+      createModalRoomCodeRef.current && /^\d{6}$/.test(createModalRoomCodeRef.current)
+        ? createModalRoomCodeRef.current
+        : null;
     const isDailyRoomSession = Boolean(isDailyRoomRef.current && dailyChallengeActiveDateRef.current);
+    const resolvedTargetGame: "sudoku" | "blocks" | "memory" = isDailyRoomSession
+      ? "sudoku"
+      : selectedCreateRoomGameRef.current;
+    const canonicalSeed =
+      resolvedTargetGame === "sudoku"
+        ? (challengeSeed || (modalCreateCode ? Number(modalCreateCode) : 100000))
+        : (modalCreateCode ? Number(modalCreateCode) : (challengeSeed || 100000));
+    const activeRoomCode =
+      resolvedTargetGame === "sudoku"
+        ? ((activeGameId && /^\d{6}$/.test(activeGameId))
+            ? activeGameId
+            : String(canonicalSeed).padStart(6, '0').slice(-6))
+        : (modalCreateCode || String(canonicalSeed).padStart(6, '0').slice(-6));
 
     // ─── OFFLINE BRANCH: start as a pure Solo game for this instance only ───
     // setChallengeMode(false) is scoped to this specific game start. As soon as
@@ -14414,8 +15494,10 @@ export default function App() {
       setDifficulty(challengeDifficulty);
       setMistakeLimitEnabled(challengeMistakeLimit !== 999);
       setTimerEnabled(challengeTimerEnabled);
+      const offlineTargetVariant = resolveSudokuVariant(createRoomSudokuVariantRef.current);
+      setSudokuVariant(offlineTargetVariant);
       // isChallengeModeOverride=false ensures generateAndSetNewPuzzle also sets activeGameId=null internally
-      generateAndSetNewPuzzle(challengeDifficulty, canonicalSeed, challengeMistakeLimit, challengeTimerEnabled, challengeHintLimit, undefined, false);
+      generateAndSetNewPuzzle(challengeDifficulty, canonicalSeed, challengeMistakeLimit, challengeTimerEnabled, challengeHintLimit, undefined, false, undefined, undefined, offlineTargetVariant);
       setShowCreateChallengeModal(false);
       setIsTimerPaused(false);
       showToast(t("offlineSoloToast"));
@@ -14510,11 +15592,13 @@ export default function App() {
         getActiveDisplayName() || getOrCreateGuestIdentity().displayName;
       const hostGuestId =
         userProfileRef.current?.id || userProfile?.id || getOrCreateGuestIdentity().id;
+      const initialRoundId = createMemoryRoundId();
 
       const hostMemoryRoom: MemoryRoomConfig = {
         roomCode: activeRoomCode,
         gameType: "memory",
         seed: canonicalSeed,
+        roundId: initialRoundId,
         mode: effMode,
         gridSize: effGridSize,
         ...(effMode === "flash" ? { tileCount: memoryRoomTileCountRef.current } : {}),
@@ -14529,6 +15613,7 @@ export default function App() {
         void createMemoryRoom({
           roomCode: activeRoomCode,
           seed: canonicalSeed,
+          roundId: initialRoundId,
           mode: effMode,
           gridSize: effGridSize,
           categories: effCategories,
@@ -14541,13 +15626,17 @@ export default function App() {
         });
       }
 
+      clearCrossGameRoomOverlays("memory", activeRoomCode);
+      createModalRoomCodeRef.current = null;
+      setCreateModalRoomSeed(null);
       setOpenedCreateFromMultiplayerResult(false);
       setShowCreateChallengeModal(false);
       setShowMultiplayerForkModal(false);
       setShowJoinRoomModal(false);
       setMemoryMultiplayerModalMode(null);
       setMemoryResultsModalState(null);
-      setActiveMemoryConfig({
+      navigateToScreen("memory");
+      launchMemoryBoard({
         mode: hostMemoryRoom.mode,
         gridSize: hostMemoryRoom.gridSize,
         categories: hostMemoryRoom.categories,
@@ -14557,8 +15646,6 @@ export default function App() {
         timeRushEnabled: Boolean(hostMemoryRoom.timeRush),
         multiplayerRoom: hostMemoryRoom,
       });
-      setMemoryRunKey((k) => k + 1);
-      navigateToScreen("memory");
       return;
     }
 
@@ -14577,6 +15664,7 @@ export default function App() {
 
       if (isOnline) {
         updateRoomSettingsInFirestore({
+          roomCodeOverride: activeRoomCode,
           gameType: "blocks",
           roomSeed: resolvedSeed,
           blocksMode: hostConfig.mode,
@@ -14622,16 +15710,29 @@ export default function App() {
         })();
       }
 
+      clearCrossGameRoomOverlays("blocks", activeRoomCode);
+      createModalRoomCodeRef.current = null;
+      setCreateModalRoomSeed(null);
       setOpenedCreateFromMultiplayerResult(false);
       setShowCreateChallengeModal(false);
       setShowMultiplayerForkModal(false);
       setShowJoinRoomModal(false);
       setActiveBlockSyncRoom(hostConfig);
+      setActiveBlockSyncConfig({
+        mode: hostConfig.mode,
+        timeLimitSec: hostConfig.timeLimitSec,
+        undoAllowed: hostConfig.undoAllowed,
+        seed: hostConfig.roomSeed,
+        multiplayerRoom: hostConfig,
+      });
       navigateToScreen("blocks");
       return;
     }
 
     // ─── ONLINE BRANCH: full multiplayer session (unchanged behavior) ───
+    clearCrossGameRoomOverlays("sudoku", activeRoomCode);
+    createModalRoomCodeRef.current = null;
+    setCreateModalRoomSeed(null);
     setOpenedCreateFromMultiplayerResult(false);
     setActiveGameId(activeRoomCode);
     setRematchGameId(activeRoomCode);
@@ -14645,15 +15746,21 @@ export default function App() {
     setMistakeLimitEnabled(challengeMistakeLimit !== 999);
     setTimerEnabled(challengeTimerEnabled);
 
+    const targetSudokuVariant: SudokuVariant = resolveSudokuVariant(
+      createRoomSudokuVariantRef.current
+    );
+    setSudokuVariant(targetSudokuVariant);
+
     // Ensure final room settings and flat arrays are committed to Firestore
     updateRoomSettingsInFirestore({
       difficulty: challengeDifficulty,
+      sudokuVariant: targetSudokuVariant,
       mistakesLimit: challengeMistakeLimit,
       hintsLimit: challengeHintLimit,
       timerEnabled: challengeTimerEnabled
     });
 
-    generateAndSetNewPuzzle(challengeDifficulty, canonicalSeed, challengeMistakeLimit, challengeTimerEnabled, challengeHintLimit, undefined, true);
+    generateAndSetNewPuzzle(challengeDifficulty, canonicalSeed, challengeMistakeLimit, challengeTimerEnabled, challengeHintLimit, undefined, true, undefined, undefined, targetSudokuVariant);
 
     setShowCreateChallengeModal(false);
     setIsTimerPaused(false);
@@ -14757,35 +15864,55 @@ export default function App() {
       !isDailyRoomSession &&
       !historyChallengeGame &&
       (currentScreenRef.current === "blocks" || showBlockSyncRoomInviteModal) &&
-      activeBlockSyncRoom?.roomCode
+      activeBlockSyncRoomRef.current?.roomCode
     );
     const isInActiveMemoryRoom = Boolean(
       !isDailyRoomSession &&
       !historyChallengeGame &&
       currentScreenRef.current === "memory" &&
-      activeMemoryConfig?.multiplayerRoom?.roomCode
+      activeMemoryConfigRef.current?.multiplayerRoom?.roomCode
     );
-    const seed = historyChallengeGame?.seed || challengeSeed || (boardState?.seed ? Number(String(boardState.seed).slice(-6)) : 100000);
-    const activeRoomCode = isInActiveMemoryRoom && activeMemoryConfig?.multiplayerRoom
-      ? activeMemoryConfig.multiplayerRoom.roomCode
-      : isInActiveBlocksRoom && activeBlockSyncRoom
-        ? activeBlockSyncRoom.roomCode
-        : (!historyChallengeGame && activeGameId && /^\d{6}$/.test(activeGameId)
-          ? activeGameId
-          : String(seed).padStart(6, '0').slice(-6));
+    const modalCreateCode =
+      showCreateChallengeModalRef.current &&
+      createModalRoomCodeRef.current &&
+      /^\d{6}$/.test(createModalRoomCodeRef.current)
+        ? createModalRoomCodeRef.current
+        : null;
+    const seed =
+      modalCreateCode
+        ? Number(modalCreateCode)
+        : (historyChallengeGame?.seed ||
+            challengeSeed ||
+            (boardState?.seed ? Number(String(boardState.seed).slice(-6)) : 100000));
+    const activeRoomCode = isInActiveMemoryRoom && activeMemoryConfigRef.current?.multiplayerRoom
+      ? activeMemoryConfigRef.current.multiplayerRoom.roomCode
+      : isInActiveBlocksRoom && activeBlockSyncRoomRef.current
+        ? activeBlockSyncRoomRef.current.roomCode
+        : modalCreateCode
+          ? modalCreateCode
+          : (!historyChallengeGame && activeGameId && /^\d{6}$/.test(activeGameId)
+            ? activeGameId
+            : String(seed).padStart(6, '0').slice(-6));
     const currentUserId = activeAuth?.uid || userProfile?.id;
     const currentUserName = getActiveDisplayName() || userProfileRef.current?.displayName || userProfileRef.current?.name || getOrCreateGuestIdentity().displayName;
 
-    const isMemoryInvite =
-      !isDailyRoomSession &&
-      (isInActiveMemoryRoom || selectedCreateRoomGameRef.current === "memory");
-    const isBlocksInvite =
-      !isDailyRoomSession &&
-      !isMemoryInvite &&
-      (isInActiveBlocksRoom || selectedCreateRoomGameRef.current === "blocks");
+    const resolvedInviteGame: "sudoku" | "blocks" | "memory" = isDailyRoomSession
+      ? "sudoku"
+      : isInActiveMemoryRoom
+        ? "memory"
+        : isInActiveBlocksRoom
+          ? "blocks"
+          : showCreateChallengeModalRef.current
+            ? selectedCreateRoomGameRef.current
+            : currentScreenRef.current === "game"
+              ? "sudoku"
+              : selectedCreateRoomGameRef.current;
+
+    const isMemoryInvite = resolvedInviteGame === "memory";
+    const isBlocksInvite = resolvedInviteGame === "blocks";
     const effectiveMemoryRoom =
-      isInActiveMemoryRoom && activeMemoryConfig?.multiplayerRoom
-        ? activeMemoryConfig.multiplayerRoom
+      isInActiveMemoryRoom && activeMemoryConfigRef.current?.multiplayerRoom
+        ? activeMemoryConfigRef.current.multiplayerRoom
         : {
             mode: memoryRoomModeRef.current,
             gridSize:
@@ -14805,25 +15932,33 @@ export default function App() {
             seed,
           };
     const effectiveBlocksMode =
-      isInActiveBlocksRoom && activeBlockSyncRoom
-        ? activeBlockSyncRoom.mode
+      isInActiveBlocksRoom && activeBlockSyncRoomRef.current
+        ? activeBlockSyncRoomRef.current.mode
         : blocksRoomModeRef.current;
     const effectiveBlocksSeed =
-      isInActiveBlocksRoom && activeBlockSyncRoom
-        ? activeBlockSyncRoom.roomSeed
+      isInActiveBlocksRoom && activeBlockSyncRoomRef.current
+        ? activeBlockSyncRoomRef.current.roomSeed
         : hashRoomSeed(`${activeRoomCode}:${seed}`);
     const effectiveBlocksUndo =
-      isInActiveBlocksRoom && activeBlockSyncRoom
-        ? activeBlockSyncRoom.undoAllowed
+      isInActiveBlocksRoom && activeBlockSyncRoomRef.current
+        ? activeBlockSyncRoomRef.current.undoAllowed
         : blocksRoomUndoRef.current;
     const effectiveBlocksTimeLimit =
-      isInActiveBlocksRoom && activeBlockSyncRoom
-        ? activeBlockSyncRoom.timeLimitSec
+      isInActiveBlocksRoom && activeBlockSyncRoomRef.current
+        ? activeBlockSyncRoomRef.current.timeLimitSec
         : blocksRoomTimeLimitSecRef.current;
+
+    const inviteSudokuVariant: SudokuVariant = isDailyRoomSession
+      ? "classic"
+      : showCreateChallengeModalRef.current
+        ? resolveSudokuVariant(createRoomSudokuVariantRef.current)
+        : resolveSudokuVariant(boardState?.variant);
 
     // Ensure room is synced with current settings before invite is dispatched
     await updateRoomSettingsInFirestore({
-      ...(isInActiveBlocksRoom || isInActiveMemoryRoom ? { roomCodeOverride: activeRoomCode } : {}),
+      ...((isInActiveBlocksRoom || isInActiveMemoryRoom || Boolean(modalCreateCode))
+        ? { roomCodeOverride: activeRoomCode }
+        : {}),
       ...(isMemoryInvite
         ? {
             gameType: "memory" as const,
@@ -14844,6 +15979,7 @@ export default function App() {
             }
           : {
               gameType: "sudoku" as const,
+              sudokuVariant: inviteSudokuVariant,
               difficulty: currentDifficulty,
               mistakesLimit: isDailyRoomSession ? 3 : challengeMistakeLimit,
               hintsLimit: isDailyRoomSession ? 3 : challengeHintLimit,
@@ -14897,7 +16033,9 @@ export default function App() {
                 blocksUndoAllowed: effectiveBlocksUndo,
                 blocksTimeLimitSec: effectiveBlocksTimeLimit,
               }
-            : {}),
+            : isDailyRoomSession
+              ? {}
+              : { gameType: "sudoku", sudokuVariant: inviteSudokuVariant }),
         ...(isDailyRoomSession && dailyChallengeActiveDateRef.current
           ? { gameMode: "daily", dailyDate: dailyChallengeActiveDateRef.current }
           : {}),
@@ -15073,7 +16211,9 @@ export default function App() {
       setIsNewRecordAchieved(false);
     }
 
-    if (isWon) {
+    const isAbcVariant = resolveSudokuVariant(activeBoard?.variant) === "abc";
+
+    if (isWon && !isAbcVariant) {
       // 1. On completion (t = 0ms): Trigger warm acoustic resolve audio
       playVictoryResolveSound();
 
@@ -15119,7 +16259,7 @@ export default function App() {
         setTimeout(triggerVictoryCelebration, 1400);
         playApplauseSound(true);
       }
-    } else {
+    } else if (!isWon) {
       // Defeat / 3 Mistakes Exceeded: Soft, gentle descending minor tone
       setShowCelebrationConfetti(false);
       playDefeatSound();
@@ -15134,6 +16274,7 @@ export default function App() {
     const isGuest = !authUser || authUser.isAnonymous || userProfile?.isSynced === false;
     const targetUid = isGuest ? "guest" : authUser.uid;
 
+    const resolvedGameVariant = resolveSudokuVariant(activeBoard?.variant);
     const completedGameRecord: CompletedGame = {
       id: finalGameId,
       difficulty: difficulty,
@@ -15145,6 +16286,7 @@ export default function App() {
       isWon: isWon,
       date: new Date().toISOString(),
       isChallenge: isMultiplayerMatch,
+      sudokuVariant: resolvedGameVariant,
       ...(isCustomGame ? { gameMode: "custom" } : {}),
       seed: gameSeed,
       userId: userProfile?.id || "GUEST_ANON",
@@ -15256,6 +16398,7 @@ export default function App() {
       hints: hintsUsed,
       maxHints: maxHintsLimit,
       isWon: isWon,
+      sudokuVariant: resolvedGameVariant,
       date: new Date().toISOString()
     };
 
@@ -15323,6 +16466,7 @@ export default function App() {
           challengeMode: challengeMode,
           isDaily: isDailySessionForHistory,
           ...(resolvedSessionGameMode ? { gameMode: resolvedSessionGameMode } : {}),
+          ...(terminalBoardState.variant ? { variant: terminalBoardState.variant } : {}),
           challengeSeed: challengeSeed,
           solutionGrid: activeSolution
         }));
@@ -15559,6 +16703,11 @@ export default function App() {
       seedVal = Math.floor(Math.random() * 900000) + 100000;
     }
 
+    const replayVariant = resolveSudokuVariant(
+      game.sudokuVariant ?? (game as any).variant
+    );
+    setSudokuVariant(replayVariant);
+
     generateAndSetNewPuzzle(
       game.difficulty,
       seedVal,
@@ -15566,7 +16715,10 @@ export default function App() {
       timerOnVal,
       hintLimitVal,
       undefined,
-      game.isChallenge
+      game.isChallenge,
+      undefined,
+      undefined,
+      replayVariant
     );
 
     setDifficulty(game.difficulty);
@@ -15985,6 +17137,7 @@ export default function App() {
         isWon: effIsWon,
         isPending: false,
         status: effStatus,
+        ...(rBody.sudokuVariant ? { sudokuVariant: resolveSudokuVariant(rBody.sudokuVariant) } : {}),
         ...dailyRoomMeta,
         date: rBody.date || new Date().toISOString(),
         timestamp: serverTimestamp()
@@ -16103,6 +17256,7 @@ export default function App() {
         initialized: false,
         completedUids: new Set(),
         notifiedUids: new Set(),
+        leftUids: new Set(),
       };
     }
 
@@ -16113,12 +17267,16 @@ export default function App() {
         const rows: Array<{
           entry: BlockSyncRoomStandingEntry;
           isCompleted: boolean;
+          isLeft: boolean;
           linesCleared: number;
           durationSec: number;
         }> = [];
 
         const roomOpponents: Array<{ id: string; name: string; authUid?: string }> = [];
         const completedOpponentsNow: Array<{ uid: string; name: string }> = [];
+        const joinedOppIds = new Set<string>();
+        const leftOpponentsNow: Array<{ uid: string; name: string; keyId: string }> = [];
+        const completedOppKeys = new Set<string>();
 
         snapshot.forEach((docSnap) => {
           const d = docSnap.data() as Record<string, any>;
@@ -16127,6 +17285,9 @@ export default function App() {
             selfIds.has(docId) ||
             (Boolean(d.authUid) && selfIds.has(String(d.authUid)));
           const isCompleted = d.status === "completed" || d.isPending === false;
+          const isLeft =
+            !isCompleted &&
+            (d.status === "left" || d.status === "abandoned" || d.status === "disconnected");
           const scoreVal = Math.max(0, Math.floor(Number(d.score) || 0));
           const linesVal = Math.max(0, Math.floor(Number(d.linesCleared) || 0));
           const durationVal = Math.max(0, Math.floor(Number(d.durationSec) || 0));
@@ -16150,6 +17311,15 @@ export default function App() {
                 uid: docId,
                 name: displayName,
               });
+              completedOppKeys.add(effectiveOppId);
+            } else if (isLeft) {
+              leftOpponentsNow.push({
+                uid: docId,
+                keyId: effectiveOppId,
+                name: displayName,
+              });
+            } else {
+              joinedOppIds.add(effectiveOppId);
             }
           }
 
@@ -16159,9 +17329,10 @@ export default function App() {
               name: displayName,
               score: scoreVal,
               isSelf,
-              statusLabel: isCompleted ? undefined : "Playing...",
+              statusLabel: isCompleted ? undefined : isLeft ? "Left" : "Playing...",
             },
             isCompleted,
+            isLeft,
             linesCleared: linesVal,
             durationSec: durationVal,
           });
@@ -16174,6 +17345,7 @@ export default function App() {
             if (b.linesCleared !== a.linesCleared) return b.linesCleared - a.linesCleared;
             if (a.durationSec !== b.durationSec) return a.durationSec - b.durationSec;
           }
+          if (a.isLeft !== b.isLeft) return a.isLeft ? 1 : -1;
           return a.entry.name.localeCompare(b.entry.name);
         });
 
@@ -16182,14 +17354,73 @@ export default function App() {
           void saveOpponentsToPastPlayers(roomOpponents);
         }
 
+        // Sync live Joined / Left presence into shared rematchInviteStates & lobbyAcceptedUserIds
+        if (joinedOppIds.size > 0 || leftOpponentsNow.length > 0 || completedOppKeys.size > 0) {
+          const nowTs = Date.now();
+          setLobbyAcceptedUserIds((prev) => {
+            const next = new Set(prev);
+            let changed = false;
+            joinedOppIds.forEach((id) => {
+              if (!next.has(id)) {
+                next.add(id);
+                changed = true;
+              }
+            });
+            leftOpponentsNow.forEach((o) => {
+              if (next.delete(o.keyId)) changed = true;
+            });
+            completedOppKeys.forEach((id) => {
+              if (next.delete(id)) changed = true;
+            });
+            return changed ? next : prev;
+          });
+          setRematchInviteStates((prev) => {
+            const next = { ...prev };
+            let changed = false;
+            joinedOppIds.forEach((id) => {
+              if (next[id]?.status !== "joined") {
+                next[id] = { status: "joined", timerEnd: 0, joinedAt: next[id]?.joinedAt || nowTs };
+                changed = true;
+              }
+            });
+            leftOpponentsNow.forEach((o) => {
+              if (next[o.keyId]?.status !== "left") {
+                next[o.keyId] = { status: "left", timerEnd: nowTs + 60000, joinedAt: next[o.keyId]?.joinedAt || nowTs };
+                changed = true;
+              }
+            });
+            completedOppKeys.forEach((id) => {
+              if (next[id] && (next[id].status === "joined" || next[id].status === "sent")) {
+                delete next[id];
+                changed = true;
+              }
+            });
+            return changed ? next : prev;
+          });
+        }
+
         const tracker = blocksRoomCompletionTrackerRef.current;
         if (!tracker.initialized) {
           completedOpponentsNow.forEach((opp) => {
             tracker.completedUids.add(opp.uid);
             tracker.notifiedUids.add(opp.uid);
           });
+          leftOpponentsNow.forEach((opp) => {
+            tracker.leftUids.add(opp.uid);
+          });
           tracker.initialized = true;
         } else {
+          leftOpponentsNow.forEach((opp) => {
+            if (!tracker.leftUids.has(opp.uid)) {
+              tracker.leftUids.add(opp.uid);
+              if (currentScreenRef.current === "blocks") {
+                showToast(`${opp.name || "Opponent"} left`, "info");
+              }
+            }
+          });
+          rows
+            .filter((r) => !r.entry.isSelf && !r.isLeft)
+            .forEach((r) => tracker.leftUids.delete(r.entry.id));
           const cleanUpper = roomCode.toUpperCase().trim();
           const canonicalId = `blocks_room_${cleanUpper}`;
           completedOpponentsNow.forEach((opp) => {
@@ -17020,7 +18251,7 @@ export default function App() {
         if (!uId || selfIds.has(uId) || (uAuth && selfIds.has(uAuth))) return;
 
         const isLeft = data.status === "left" || data.status === "abandoned" || data.status === "disconnected";
-        const isActive = data.status === "active" || data.status === "joined";
+        const isActive = data.status === "active" || data.status === "joined" || data.status === "playing";
 
         if (isActive) {
           joined.push({ id: uId, name: data.name || "Player", authUid: uAuth, updatedAt: data.updatedAt });
@@ -17352,7 +18583,7 @@ export default function App() {
             roomFinished.add(uId);
           } else if (data.status === "left" || data.status === "abandoned" || data.status === "disconnected") {
             roomLeft.add(uId);
-          } else if (data.status === "active" || data.status === "joined") {
+          } else if (data.status === "active" || data.status === "joined" || data.status === "playing") {
             roomJoined.add(uId);
           }
         }
@@ -17812,7 +19043,8 @@ export default function App() {
     preloadedBoardData?: { puzzle?: number[][]; solution?: number[][] },
     isChallengeModeOverride?: boolean,
     gameModeOverride?: "classic" | "custom",
-    customHistoryIdOverride?: string
+    customHistoryIdOverride?: string,
+    variantOverride?: SudokuVariant
   ) => {
     isDailyBoardContextRef.current = false;
     dailyChallengeActiveDateRef.current = null;
@@ -17914,12 +19146,13 @@ export default function App() {
     setSolutionGrid(solved.map(r => [...r]));
     addLog(`Difficulty Tagged: ${level}`);
 
-    // If challenge session, persist the flat puzzle array to the canonical room (solution stays local)
+    // If challenge session, persist the flat puzzle array & variant to the canonical room (solution stays local)
     if (isChallengeSession) {
       const flatP = puzzle.map(r => [...r]).flat();
       const canonicalRoomCode = String(seed).padStart(6, '0').slice(-6);
       setDoc(doc(db, "rooms", canonicalRoomCode), {
         puzzleFlat: flatP,
+        sudokuVariant: resolveSudokuVariant(variantOverride),
         updatedAt: serverTimestamp()
       }, { merge: true }).catch(() => { });
     }
@@ -17948,6 +19181,10 @@ export default function App() {
       difficulty: level,
       seed: seed,
       ...(gameModeOverride ? { gameMode: gameModeOverride } : {}),
+      ...(() => {
+        const resolvedVar = resolveSudokuVariant(variantOverride);
+        return resolvedVar !== "classic" ? { variant: resolvedVar } : {};
+      })(),
       ...(customHistoryIdOverride ? { customHistoryId: customHistoryIdOverride } : {})
     });
 
@@ -17957,6 +19194,7 @@ export default function App() {
     updateHintInventory(customHintLimit);
     setSessionSeconds(0);
     setShowGameOverModal(false);
+    setAbcFinaleState(prev => ({ phase: "idle", reviewMode: false, burstKey: prev.burstKey }));
     setIsVictoryActive(false);
     setGameSessionKey(nextSessionKey);
     setTimeout(() => playKalimbaRevealSound(getAudioCtx(), soundEffects), 150);
@@ -17985,6 +19223,22 @@ export default function App() {
   const handleNavigateHome = () => {
     playClickSound();
     triggerHapticTap(vibrations);
+
+    const prevMemoryRoom = activeMemoryConfigRef.current?.multiplayerRoom?.roomCode;
+    if (prevMemoryRoom) {
+      leaveSecondaryMultiplayerRoom("memory", prevMemoryRoom);
+      activeMemoryConfigRef.current = null;
+      memoryBoardHistoryPushedRef.current = false;
+      setActiveMemoryConfig(null);
+      setMemoryMultiplayerModalMode(null);
+    }
+    const prevBlocksRoom = activeBlockSyncRoomRef.current?.roomCode;
+    if (prevBlocksRoom) {
+      leaveSecondaryMultiplayerRoom("blocks", prevBlocksRoom);
+      setActiveBlockSyncRoom(null);
+      setActiveBlockSyncConfig(null);
+      setShowBlockSyncRoomInviteModal(false);
+    }
 
     if (
       (currentScreen === "game" || (currentScreen === "settings" && fromGameplaySettings)) &&
@@ -18044,7 +19298,13 @@ export default function App() {
 
   const handleSelectDifficultySilo = (
     lvl: Difficulty,
-    options?: { startNewGame?: boolean; scrollToBoard?: boolean; scrollToEditorial?: boolean; editorialOnly?: boolean }
+    options?: {
+      startNewGame?: boolean;
+      scrollToBoard?: boolean;
+      scrollToEditorial?: boolean;
+      editorialOnly?: boolean;
+      variant?: SudokuVariant;
+    }
   ) => {
     setEditorialDifficulty(lvl as SeoDifficulty);
     if (!options?.editorialOnly) {
@@ -18083,7 +19343,18 @@ export default function App() {
     }
 
     if (options?.startNewGame) {
-      generateAndSetNewPuzzle(lvl);
+      generateAndSetNewPuzzle(
+        lvl,
+        undefined,
+        undefined,
+        undefined,
+        undefined,
+        undefined,
+        undefined,
+        undefined,
+        undefined,
+        options?.variant
+      );
       setIsTimerPaused(false);
       if (currentScreenRef.current !== "game") {
         navigateToScreen("game");
@@ -18476,6 +19747,18 @@ export default function App() {
             ...(resolvedRoomRaceData ? { roomRaceData: resolvedRoomRaceData } : {}),
           });
         } else {
+          if (resolveSudokuVariant(boardState?.variant) === "abc") {
+            const isFailedBoard = Boolean(
+              mistakeLimitEnabled &&
+              boardState &&
+              (boardState.maxMistakesLimit === 0
+                ? boardState.currentMistakesCount > 0
+                : boardState.currentMistakesCount >= (boardState.maxMistakesLimit ?? 3))
+            );
+            if (!isFailedBoard) {
+              setAbcFinaleState(prev => ({ ...prev, phase: "beat2_condense", reviewMode: true }));
+            }
+          }
           setEndGameStep(1);
           setShowGameOverModal(true);
         }
@@ -19387,7 +20670,18 @@ export default function App() {
     isDailyExhibitionRef.current = false;
     setIsDailyExhibition(false);
     setIsVictoryActive(false);
-    generateAndSetNewPuzzle(difficulty);
+    generateAndSetNewPuzzle(
+      difficulty,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      resolveSudokuVariant(sudokuVariantRef.current)
+    );
     setIsTimerPaused(false);
     navigateToScreen("game");
   };
@@ -19977,11 +21271,15 @@ export default function App() {
           saveCurrentGameToLocal(terminalWinState, sessionSeconds, difficulty);
 
           // Pre-Wave Settling Pause (150ms): allow the player to register that their final number has been committed before wave sweeps
-          setTimeout(() => {
-            requestAnimationFrame(() => {
-              setIsVictoryActive(true);
-            });
-          }, 150);
+          if (resolveSudokuVariant(terminalWinState.variant) !== "abc") {
+            setTimeout(() => {
+              requestAnimationFrame(() => {
+                setIsVictoryActive(true);
+              });
+            }, 150);
+          } else {
+            triggerHapticTap(vibrations);
+          }
 
           // Immediate terminal write on completion/victory to room players (zero secondary dependency)
           const liveRoomId = activeGameId || rematchGameId || (challengeSeed ? String(challengeSeed).padStart(6, '0').slice(-6) : null);
@@ -20681,11 +21979,15 @@ export default function App() {
               onClick={() => {
                 playClickSound();
                 if (context === "home") {
-                  handleSelectDifficultySilo(activeSilo.difficulty, { startNewGame: true });
+                  handleSelectDifficultySilo(activeSilo.difficulty, {
+                    startNewGame: true,
+                    variant: sudokuVariant,
+                  });
                 } else {
                   handleSelectDifficultySilo(activeSilo.difficulty, {
                     startNewGame: !challengeMode && boardState?.difficulty !== activeSilo.difficulty,
                     scrollToBoard: true,
+                    variant: boardState?.variant ?? sudokuVariant,
                   });
                 }
               }}
@@ -20748,6 +22050,31 @@ export default function App() {
                 <p className={`text-xs md:text-sm opacity-80 mt-1 ${darkMode ? "text-indigo-200/90" : "text-[#333333]/90"}`}>{t("webUsp4Desc")}</p>
               </div>
             </div>
+
+            {ENABLE_COLOR_SUDOKU && (
+              <div className="flex gap-4 md:col-span-2">
+                <div className="w-6 h-6 mt-0.5 shrink-0 grid grid-cols-3 gap-[2px] rounded-md p-[2px]">
+                  {[1, 2, 3, 4, 5, 6, 7, 8, 9].map((v) => {
+                    const sw = getColorSudokuSwatch(v, darkMode);
+                    return (
+                      <span
+                        key={v}
+                        className="rounded-[2px]"
+                        style={{ backgroundColor: sw.fill }}
+                      />
+                    );
+                  })}
+                </div>
+                <div>
+                  <h3 className={`font-bold text-sm md:text-base uppercase tracking-wide ${darkMode ? "text-indigo-100" : "text-[#333333]"}`}>
+                    Color Sudoku
+                  </h3>
+                  <p className={`text-xs md:text-sm opacity-80 mt-1 ${darkMode ? "text-indigo-200/90" : "text-[#33333]/90"}`}>
+                    Swap digits for tactile 3D silicone hues with subtle 1–9 corner indices — full classic validation, pencil notes, hints, and personal bests built right in.
+                  </p>
+                </div>
+              </div>
+            )}
           </div>
         </div>
 
@@ -21155,7 +22482,18 @@ export default function App() {
                 playClickSound();
                 if (context === "home") {
                   setDifficulty(activeSiloDiff);
-                  generateAndSetNewPuzzle(activeSiloDiff);
+                  generateAndSetNewPuzzle(
+                    activeSiloDiff,
+                    undefined,
+                    undefined,
+                    undefined,
+                    undefined,
+                    undefined,
+                    undefined,
+                    undefined,
+                    undefined,
+                    resolveSudokuVariant(sudokuVariant)
+                  );
                   setIsTimerPaused(false);
                   navigateToScreen("game");
                 } else {
@@ -21595,30 +22933,32 @@ export default function App() {
                   ? "bg-[#13111C] border-none shadow-none"
                   : "bg-[#F7F5FC] border-none shadow-none"
                 : darkMode
-                  ? "bg-[#121212] shadow-[0_2px_12px_rgba(0,0,0,0.3)]"
-                  : "bg-[#FDFBF7] shadow-[0_2px_12px_rgba(0,0,0,0.03)]"
+                  ? "bg-[#121212] border-none shadow-none"
+                  : "bg-[#FDFBF7] border-none shadow-none"
             }`}
         >
-          {(currentScreen === "blocks" || currentScreen === "memory") && (
-            <div
-              aria-hidden="true"
-              className={`pointer-events-none absolute inset-x-0 top-full h-7 transition-colors duration-200 ${
-                currentScreen === "memory"
+          <div
+            aria-hidden="true"
+            className={`pointer-events-none absolute inset-x-0 top-full h-7 transition-colors duration-200 ${
+              currentScreen === "blocks"
+                ? darkMode
+                  ? "bg-gradient-to-b from-[#141A21] via-[#141A21]/70 to-transparent"
+                  : "bg-gradient-to-b from-[#F4F8FB] via-[#F4F8FB]/70 to-transparent"
+                : currentScreen === "memory"
                   ? darkMode
                     ? "bg-gradient-to-b from-[#13111C] via-[#13111C]/70 to-transparent"
                     : "bg-gradient-to-b from-[#F7F5FC] via-[#F7F5FC]/70 to-transparent"
                   : darkMode
-                    ? "bg-gradient-to-b from-[#141A21] via-[#141A21]/70 to-transparent"
-                    : "bg-gradient-to-b from-[#F4F8FB] via-[#F4F8FB]/70 to-transparent"
-                }`}
-            />
-          )}
+                    ? "bg-gradient-to-b from-[#121212] via-[#121212]/70 to-transparent"
+                    : "bg-gradient-to-b from-[#FDFBF7] via-[#FDFBF7]/70 to-transparent"
+              }`}
+          />
           {/* Left Actions: Symmetrical 2-button container (Statistics/Back + Theme Quick-Toggle) */}
           <div className="flex items-center gap-1.5 sm:gap-2 shrink-0 z-10 justify-start">
             {/* Button 1: Statistics Modal Trigger / Back button */}
             <button
               onClick={() => {
-                playClickSound();
+                playOsAirDewClick();
                 triggerHapticTap(vibrations);
                 if (currentScreen === "game") {
                   // Requirement 3: Navigating to Home or Status via Back button must NOT forfeit; session remains intact for Resume
@@ -21641,8 +22981,11 @@ export default function App() {
                   setCurrentScreen("home");
                   setNavigationHistory(["home"]);
                   window.history.pushState({ view: "home" }, "", window.location.href);
+                } else if (currentScreen === "blocks" && (activeBlockSyncConfig || activeBlockSyncRoom)) {
+                  setActiveBlockSyncRoom(null);
+                  setActiveBlockSyncConfig(null);
                 } else if (currentScreen === "memory" && activeMemoryConfig) {
-                  setActiveMemoryConfig(null);
+                  exitMemoryBoardToHome(false);
                 } else if (currentScreen === "memory" && HOST_GAME_ID === "blocks") {
                   handleOpenBlockSyncEntry();
                 } else if (
@@ -21696,9 +23039,54 @@ export default function App() {
               )}
             </button>
 
-            {/* Button 2: Theme Indicator & Quick Toggle */}
+            {/* Button 2: Theme Indicator & Quick Toggle (Short Tap: Light/Dark, 480ms Long-Press: Theme Modal) */}
             <button
-              onClick={() => {
+              onPointerDown={(e) => {
+                if (e.pointerType === "mouse" && e.button !== 0) return;
+                themeLongPressTriggeredRef.current = false;
+                if (themeLongPressTimerRef.current !== null && typeof window !== "undefined") {
+                  window.clearTimeout(themeLongPressTimerRef.current);
+                  themeLongPressTimerRef.current = null;
+                }
+                if (currentScreen === "blocks" || currentScreen === "memory") return;
+                themeLongPressTimerRef.current = window.setTimeout(() => {
+                  themeLongPressTimerRef.current = null;
+                  themeLongPressTriggeredRef.current = true;
+                  triggerHapticTap(vibrations);
+                  playClickSound();
+                  setShowSudokuThemeModal(true);
+                }, 480);
+              }}
+              onPointerUp={() => {
+                if (themeLongPressTimerRef.current !== null && typeof window !== "undefined") {
+                  window.clearTimeout(themeLongPressTimerRef.current);
+                  themeLongPressTimerRef.current = null;
+                }
+              }}
+              onPointerLeave={() => {
+                if (themeLongPressTimerRef.current !== null && typeof window !== "undefined") {
+                  window.clearTimeout(themeLongPressTimerRef.current);
+                  themeLongPressTimerRef.current = null;
+                }
+              }}
+              onPointerCancel={() => {
+                if (themeLongPressTimerRef.current !== null && typeof window !== "undefined") {
+                  window.clearTimeout(themeLongPressTimerRef.current);
+                  themeLongPressTimerRef.current = null;
+                }
+              }}
+              onContextMenu={(e) => {
+                if (themeLongPressTriggeredRef.current) {
+                  e.preventDefault();
+                }
+              }}
+              onClick={(e) => {
+                if (themeLongPressTriggeredRef.current) {
+                  e.preventDefault();
+                  e.stopPropagation();
+                  themeLongPressTriggeredRef.current = false;
+                  return;
+                }
                 handleQuickToggleDarkMode();
               }}
               className={`w-9 h-9 sm:w-10 sm:h-10 rounded-full transition-all duration-150 cursor-pointer select-none active:translate-y-[2px] flex items-center justify-center border-none shadow-xs relative overflow-hidden shrink-0 ${darkMode ? "bg-zinc-900 hover:bg-zinc-800 text-white" : "bg-white text-stone-700"}`}
@@ -21791,8 +23179,12 @@ export default function App() {
           <div className="flex items-center gap-1.5 sm:gap-2 shrink-0 z-10 justify-end">
             <button
               onClick={() => {
-                playClickSound();
+                playOsAirDewClick();
                 triggerHapticTap(vibrations);
+                closeBlocksSubModalRef.current?.();
+                closeMemorySubModalRef.current?.();
+                setShowBlockSyncSettings(false);
+                setShowMemorySettings(false);
                 setShowBellInvitesModal(true);
               }}
               className={`relative w-9 h-9 sm:w-10 sm:h-10 rounded-full transition-all duration-300 cursor-pointer select-none active:translate-y-[2px] flex items-center justify-center border-none shadow-xs shrink-0 ${isBellWiggling || bellPing ? "scale-110 ring-2 ring-purple-400" : ""
@@ -21820,18 +23212,20 @@ export default function App() {
             <button
               onClick={() => {
                 if (currentScreen === "blocks") {
+                  playOsAirDewClick();
                   triggerHapticTap(vibrations);
+                  closeBlocksSubModalRef.current?.();
                   setShowBlockSyncSettings((prev) => !prev);
                   return;
                 }
                 if (currentScreen === "memory") {
-                  playClickSound();
+                  playOsAirDewClick();
                   triggerHapticTap(vibrations);
                   closeMemorySubModalRef.current?.();
                   setShowMemorySettings((prev) => !prev);
                   return;
                 }
-                playClickSound();
+                playOsAirDewClick();
                 triggerHapticTap(vibrations);
                 if (currentScreen === "settings") {
                   navigatorPop();
@@ -21855,170 +23249,795 @@ export default function App() {
           <div
             id="home-scroll-container"
             data-home-kbd-nav={isHomeKeyboardNavActive ? "true" : "false"}
-            className="flex-1 min-h-0 h-full w-full flex flex-col items-center justify-start overflow-y-auto overscroll-contain touch-pan-y select-none pt-[calc(70px+env(safe-area-inset-top,0px))]"
+            className={`flex-1 min-h-0 h-full w-full flex flex-col items-center justify-start select-none pt-[calc(98px+env(safe-area-inset-top,0px))] ${
+              Capacitor.isNativePlatform()
+                ? "overflow-hidden touch-none"
+                : "overflow-y-auto overscroll-contain touch-pan-y"
+            }`}
           >
+            <style>{`
+              @keyframes homeSudokuBoardFloat {
+                0%, 100% { transform: translate3d(0, -5px, 0); }
+                50% { transform: translate3d(0, 5px, 0); }
+              }
+              @keyframes homeDigitBobA {
+                0%, 100% { transform: translate3d(0, -4px, 22px) rotate(-8deg); }
+                50% { transform: translate3d(0, 4px, 22px) rotate(-4deg); }
+              }
+              @keyframes homeDigitBobB {
+                0%, 100% { transform: translate3d(0, 4px, 22px) rotate(9deg); }
+                50% { transform: translate3d(0, -4px, 22px) rotate(5deg); }
+              }
+              @keyframes homeDigitBobC {
+                0%, 100% { transform: translate3d(0, -3px, 22px) rotate(-6deg); }
+                50% { transform: translate3d(0, 5px, 22px) rotate(-2deg); }
+              }
+              @keyframes homeDifficultyPillBob {
+                0%, 100% { transform: translate3d(0, -3.5px, 24px) rotate(-2deg); }
+                50% { transform: translate3d(0, 3.5px, 24px) rotate(2deg); }
+              }
+              @keyframes homeShelfFloatA {
+                0%, 100% { transform: translate3d(0, -3px, 0) rotate(-1deg); }
+                50% { transform: translate3d(0, 3px, 0) rotate(1deg); }
+              }
+              @keyframes homeShelfFloatB {
+                0%, 100% { transform: translate3d(0, 3px, 0) rotate(1deg); }
+                50% { transform: translate3d(0, -3px, 0) rotate(-1deg); }
+              }
+              @media (prefers-reduced-motion: reduce) {
+                .home-3d-float-anim { animation: none !important; }
+              }
+            `}</style>
 
-            {/* Inner Wrapper spanning 100vh minus header to center elements vertically and push AdSense below the fold */}
-            <div className="w-full min-h-[calc(100vh-70px)] flex flex-col justify-center items-center p-3 md:p-6 shrink-0" id="home-screen-inner-wrapper">
+            {/* Inner Wrapper filling full available content height below 98px header + fade-skirt */}
+            <div className="w-full flex-1 min-h-full flex flex-col items-center px-3 sm:px-4 md:px-5 shrink-0" id="home-screen-inner-wrapper">
 
-              {/* Center column container: combines difficulty selectors and Play Button */}
-              <div className="w-full max-w-sm mx-auto flex flex-col justify-center gap-4 sm:gap-6 lg:gap-4 py-2 sm:py-6 lg:py-3 font-sans shrink-0" id="home-screen-inner-container">
+              {/* Center column container: 3-zone vertical stack (Top Anchor, Center 3D Showcase, Bottom Anchor) */}
+              <div className="w-full max-w-sm mx-auto flex-1 min-h-0 flex flex-col justify-between font-sans" id="home-screen-inner-container">
 
-                {/* 🔔 PASTEL WEB PUSH ACTIVATION BANNER (Strictly Web only) */}
-                {!Capacitor.isNativePlatform() && showWebPushPrompt && (
+                {/* ZONE 1 — TOP ANCHOR: Guest banner (if guest) + Equal-height Twin-Capsule Row */}
+                <div id="home-zone-1-top" className="w-full shrink-0 flex flex-col gap-2.5 pt-4 sm:pt-5">
+                  {/* 👤 ISOLATED GUEST BANNER PILL */}
+                  {isGuestSession && (
+                    <GuestBannerPill onConnectGoogle={handleConnectGoogle} darkMode={darkMode} isOnline={isOnline} />
+                  )}
+
+                  {/* EQUAL-HEIGHT TOP TWIN-CAPSULE ROW: DAILY CHALLENGE (Left) | AUTO-ROTATING SWIPEABLE TICKER (Right) */}
                   <div
-                    className={`w-full p-3.5 sm:p-4 mb-2 rounded-2xl flex items-center justify-between gap-3 shadow-sm select-none transition-all ${
-                      darkMode
-                        ? "bg-indigo-950/40 text-indigo-200"
-                        : "bg-indigo-50/90 text-indigo-900"
-                    }`}
-                    style={{ border: "none" }}
+                    className="w-full grid grid-cols-2 gap-2.5 items-stretch shrink-0 select-none"
+                    id="home-top-twin-capsules-row"
                   >
-                    <div className="flex items-center gap-2.5 min-w-0">
-                      <div className={`p-2 rounded-xl shrink-0 ${darkMode ? "bg-indigo-900/60 text-indigo-300" : "bg-indigo-100 text-indigo-600"}`}>
-                        <Bell className="w-4 h-4" />
-                      </div>
-                      <div className="flex flex-col min-w-0 text-left">
-                        <span className="text-xs font-bold leading-tight truncate">
-                          {t("web_push_title")}
-                        </span>
-                        <span className="text-[11px] leading-tight opacity-80 truncate">
-                          {t("web_push_desc")}
-                        </span>
-                      </div>
-                    </div>
-                    <div className="flex items-center gap-1.5 shrink-0">
-                      <button
-                        onClick={handleEnableWebPush}
-                        className="px-3 py-1.5 rounded-xl text-xs font-semibold bg-indigo-500 hover:bg-indigo-600 text-white shadow-sm active:scale-95 transition-all cursor-pointer"
-                        style={{ border: "none" }}
-                      >
-                        {t("web_push_enable")}
-                      </button>
-                      <button
-                        onClick={handleDismissWebPush}
-                        className={`p-1.5 rounded-lg opacity-60 hover:opacity-100 transition-opacity cursor-pointer ${
-                          darkMode ? "text-indigo-300 hover:bg-indigo-900/40" : "text-indigo-700 hover:bg-indigo-100"
-                        }`}
-                        style={{ border: "none" }}
-                        title="Dismiss"
-                        aria-label="Dismiss"
-                      >
-                        <X className="w-3.5 h-3.5" />
-                      </button>
-                    </div>
+                  {/* LEFT CAPSULE: Daily Challenge (tapping opens Daily Challenge modal/calendar directly) */}
+                  <div
+                    className="min-w-0 min-h-[82px] sm:min-h-[90px] flex items-stretch"
+                    id="home-feature-boxes-container"
+                  >
+                    <DailyChallengeCard
+                      key={`daily-home-${isGuestSession ? "guest" : (authUser?.uid || "guest")}`}
+                      uid={isGuestSession ? null : (authUser?.uid ?? null)}
+                      darkMode={darkMode}
+                      homeTile
+                      onStartDailyChallenge={handleLaunchDailyChallenge}
+                      onOpenDailyScreen={() => navigateToScreen("daily-challenge")}
+                      onModalOpenChange={setIsDailyCardModalOpen}
+                      refreshTrigger={dailyRefreshCounter}
+                    />
                   </div>
-                )}
 
-                {/* 👤 ISOLATED GUEST BANNER PILL */}
-                {isGuestSession && (
-                  <GuestBannerPill onConnectGoogle={handleConnectGoogle} darkMode={darkMode} isOnline={isOnline} />
-                )}
-
-                {/* DAILY CHALLENGE CARD */}
-                <div className="w-full flex flex-col gap-2.5 shrink-0 select-none" id="home-feature-boxes-container">
-                  <DailyChallengeCard
-                    key={`daily-home-${isGuestSession ? "guest" : (authUser?.uid || "guest")}`}
-                    uid={isGuestSession ? null : (authUser?.uid ?? null)}
-                    darkMode={darkMode}
-                    onStartDailyChallenge={handleLaunchDailyChallenge}
-                    onOpenDailyScreen={() => navigateToScreen("daily-challenge")}
-                    onModalOpenChange={setIsDailyCardModalOpen}
-                    refreshTrigger={dailyRefreshCounter}
-                  />
-                </div>
-
-                {/* 📌 PREMIUM FLOATING STICKY NOTE / CONVERSION CAROUSEL (CHIT, ZERO LAYOUT SHIFT) */}
-                <div className="w-full max-w-sm mx-auto h-[108px] sm:h-[124px] mb-4 sm:mb-6 lg:mb-2 shrink-0 select-none" id="home-record-badge-container">
-                  <AnimatePresence mode="wait" initial={false}>
-                    {!Capacitor.isNativePlatform() && conversionBadgeView === "playStore" ? (
-                      <motion.a
-                        key="home-badge-playstore"
-                        href={PLAY_STORE_URL}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        id="home-playstore-conversion-badge"
-                        initial={{ opacity: 0, y: 4 }}
-                        animate={{ opacity: 1, y: 0 }}
-                        exit={{ opacity: 0, y: -4 }}
-                        transition={{ duration: 0.22, ease: "easeOut" }}
-                        className={`card w-full h-full py-2 sm:py-3 px-5 sm:px-7 relative overflow-hidden rounded-2xl border-0 outline-none no-underline transition-colors duration-200 select-none flex flex-col justify-center items-center transform rotate-[-1.5deg] cursor-pointer active:scale-[0.99] ${darkMode
-                          ? "bg-[#0c4a6e] hover:bg-[#075985] text-[#bae6fd] shadow-[0_10px_25px_rgba(0,0,0,0.5)]"
-                          : "bg-[#E0F2FE] hover:bg-[#BAE6FD] text-[#0369A1] shadow-[0_10px_25px_rgba(3,105,161,0.08)]"
+                  {/* RIGHT CAPSULE: Swipeable Best Score / Web App Download / Web Push Ticker */}
+                  <div
+                    id="home-record-badge-container"
+                    className="min-w-0 h-full min-h-[82px] sm:min-h-[90px] touch-pan-y select-none relative"
+                    onPointerDown={(e) => {
+                      homeTickerPointerStartXRef.current = e.clientX;
+                      homeTickerSwipedRef.current = false;
+                    }}
+                    onPointerMove={(e) => {
+                      if (homeTickerPointerStartXRef.current === null) return;
+                      if (Math.abs(e.clientX - homeTickerPointerStartXRef.current) >= 12) {
+                        homeTickerSwipedRef.current = true;
+                      }
+                    }}
+                    onPointerUp={(e) => {
+                      if (homeTickerPointerStartXRef.current === null) return;
+                      const dx = e.clientX - homeTickerPointerStartXRef.current;
+                      homeTickerPointerStartXRef.current = null;
+                      if (Math.abs(dx) >= 12) {
+                        homeTickerSwipedRef.current = true;
+                        stepHomeTicker(dx < 0 ? 1 : -1);
+                      }
+                    }}
+                    onPointerCancel={() => {
+                      homeTickerPointerStartXRef.current = null;
+                      homeTickerSwipedRef.current = false;
+                    }}
+                    onClickCapture={(e) => {
+                      if (homeTickerSwipedRef.current) {
+                        e.preventDefault();
+                        e.stopPropagation();
+                        homeTickerSwipedRef.current = false;
+                      }
+                    }}
+                  >
+                    <AnimatePresence mode="wait" initial={false}>
+                      {activeHomeTickerSlide === "playStore" && !Capacitor.isNativePlatform() ? (
+                        <motion.a
+                          key="home-badge-playstore"
+                          href={PLAY_STORE_URL}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          id="home-playstore-conversion-badge"
+                          initial={{ opacity: 0, x: 8 }}
+                          animate={{ opacity: 1, x: 0 }}
+                          exit={{ opacity: 0, x: -8 }}
+                          transition={{ duration: 0.2, ease: "easeOut" }}
+                          className={`w-full h-full py-2.5 px-3 relative overflow-hidden rounded-2xl border-0 outline-none no-underline transition-colors duration-200 select-none flex flex-col justify-between cursor-pointer active:scale-[0.98] ${
+                            darkMode
+                              ? "bg-[#0c4a6e] hover:bg-[#075985] text-[#bae6fd] shadow-[0_8px_18px_rgba(0,0,0,0.4)]"
+                              : "bg-[#E0F2FE] hover:bg-[#BAE6FD] text-[#0369A1] shadow-[0_8px_18px_rgba(3,105,161,0.08)]"
                           }`}
-                        style={{ border: 'none' }}
-                      >
-                        {/* Subtle top tape aesthetic */}
-                        <div className={`absolute top-0 left-1/2 -translate-x-1/2 -translate-y-2 w-16 h-3.5 ${darkMode ? "bg-white/15" : "bg-white/60"} backdrop-blur-[1px] rotate-1 shadow-[0_1px_3px_rgba(0,0,0,0.05)] pointer-events-none transition-colors duration-200 z-10`} />
-
-                        {/* 3D Isometric Sudoku Perspective Watermark */}
-                        <Sudoku3DWatermark difficulty={homeContextDifficulty} />
-
-                        <div className="text-center relative z-10 flex flex-col items-center justify-center gap-0.5 max-w-full px-1">
-                          <span className="text-[10px] uppercase font-mono tracking-widest block font-bold opacity-75">
-                            SudokuSync
-                          </span>
-                          <div className="text-lg sm:text-2xl uppercase tracking-tight flex items-center justify-center gap-2 font-sans font-black leading-tight max-w-full">
-                            <span className="inline-flex items-center justify-center w-6 h-6 sm:w-7 sm:h-7 rounded-lg bg-white/90 dark:bg-white/95 shadow-[0_2px_6px_rgba(3,105,161,0.08)] shrink-0">
-                              <GooglePlayIcon className="w-4 h-4 sm:w-5 sm:h-5 shrink-0" />
+                          style={{ border: "none" }}
+                        >
+                          <Sudoku3DWatermark difficulty={homeContextDifficulty} />
+                          <div className="relative z-10 w-full flex items-center justify-between gap-1.5">
+                            <span className="inline-flex items-center gap-1 min-w-0">
+                              <span className="inline-flex items-center justify-center w-4 h-4 rounded bg-white/90 shrink-0">
+                                <GooglePlayIcon className="w-3 h-3 shrink-0" />
+                              </span>
+                              <span className="text-[10px] font-mono font-bold uppercase tracking-wider opacity-80 truncate">
+                                SudokuSync
+                              </span>
                             </span>
-                            <span className="truncate">{t("getAndroidApp")}</span>
-                            <ChevronRight className="w-4 h-4 sm:w-5 sm:h-5 shrink-0 opacity-80" />
+                            {homeTickerSlides.length > 1 && (
+                              <span className="flex items-center gap-1 shrink-0" aria-hidden="true">
+                                {homeTickerSlides.map((s, idx) => (
+                                  <span
+                                    key={s}
+                                    className={`w-1.5 h-1.5 rounded-full transition-opacity ${
+                                      idx === homeTickerIndex ? "bg-current opacity-90" : "bg-current opacity-30"
+                                    }`}
+                                  />
+                                ))}
+                              </span>
+                            )}
                           </div>
-                          <p className="text-xs sm:text-sm select-none opacity-90 font-semibold truncate max-w-full">
-                            {t("getAndroidAppSubtitle")}
-                          </p>
-                        </div>
-                      </motion.a>
-                    ) : (
-                      <motion.div
-                        key="home-badge-record"
-                        initial={{ opacity: 0, y: 4 }}
-                        animate={{ opacity: 1, y: 0 }}
-                        exit={{ opacity: 0, y: -4 }}
-                        transition={{ duration: 0.22, ease: "easeOut" }}
-                        className={`card w-full h-full py-2 sm:py-3 px-4 sm:px-7 relative overflow-hidden rounded-2xl border-0 transition-colors duration-200 select-none flex flex-col justify-center items-center gap-1 sm:gap-1.5 transform rotate-[-1.5deg] ${darkMode ? (
-                          homeContextDifficulty === "EASY" ? "bg-[#022c22] text-[#d1fae5] shadow-[0_10px_25px_rgba(0,0,0,0.5)]" :
-                            homeContextDifficulty === "MEDIUM" ? "bg-[#451a03] text-[#fef08a] shadow-[0_10px_25px_rgba(0,0,0,0.5)]" :
-                              homeContextDifficulty === "HARD" ? "bg-[#2e1065] text-[#e9d5ff] shadow-[0_10px_25px_rgba(0,0,0,0.5)]" :
-                                "bg-[#4c0519] text-[#fecdd3] shadow-[0_10px_25px_rgba(0,0,0,0.5)]"
-                        ) : (
-                          homeContextDifficulty === "EASY" ? "bg-[#D1FAE5] shadow-[0_10px_25px_rgba(6,95,70,0.06)] text-[#065F46]" :
-                            homeContextDifficulty === "MEDIUM" ? "bg-[#FFF99D] shadow-[0_10px_25px_rgba(133,77,14,0.06)] text-[#854D0E]" :
-                              homeContextDifficulty === "HARD" ? "bg-[#F3E8FF] shadow-[0_10px_25px_rgba(107,33,168,0.06)] text-[#6B21A8]" :
-                                "bg-[#FFE4E6] shadow-[0_10px_25px_rgba(157,23,77,0.06)] text-[#9D174D]"
-                        )
+                          <div className="relative z-10 flex items-center justify-between gap-1 min-w-0">
+                            <span className="font-sans font-black text-xs sm:text-sm uppercase tracking-tight leading-tight truncate">
+                              {t("getAndroidApp")}
+                            </span>
+                            <ChevronRight className="w-3.5 h-3.5 shrink-0 opacity-80" />
+                          </div>
+                        </motion.a>
+                      ) : activeHomeTickerSlide === "webPush" && !Capacitor.isNativePlatform() ? (
+                        <motion.button
+                          type="button"
+                          key="home-badge-webpush"
+                          id="home-webpush-ticker-badge"
+                          onClick={handleEnableWebPush}
+                          initial={{ opacity: 0, x: 8 }}
+                          animate={{ opacity: 1, x: 0 }}
+                          exit={{ opacity: 0, x: -8 }}
+                          transition={{ duration: 0.2, ease: "easeOut" }}
+                          className={`w-full h-full py-2.5 px-3 relative overflow-hidden rounded-2xl border-0 outline-none text-left transition-colors duration-200 select-none flex flex-col justify-between cursor-pointer active:scale-[0.98] ${
+                            darkMode
+                              ? "bg-indigo-950/60 hover:bg-indigo-950/80 text-indigo-200 shadow-[0_8px_18px_rgba(0,0,0,0.4)]"
+                              : "bg-indigo-50/95 hover:bg-indigo-100/90 text-indigo-900 shadow-[0_8px_18px_rgba(67,56,202,0.08)]"
                           }`}
-                        style={{ border: 'none' }}
-                      >
-                        {/* Subtle top tape aesthetic or fold bar, styled borderless */}
-                        <div className={`absolute top-0 left-1/2 -translate-x-1/2 -translate-y-2 w-16 h-3.5 ${darkMode ? "bg-white/15" : "bg-white/60"} backdrop-blur-[1px] rotate-1 shadow-[0_1px_3px_rgba(0,0,0,0.05)] pointer-events-none transition-colors duration-200 z-10`} />
-
-                        {/* 3D Isometric Sudoku Perspective Watermark */}
-                        <Sudoku3DWatermark difficulty={homeContextDifficulty} />
-
-                        <div className="text-center relative z-10 w-full max-w-full">
-                          <span className="text-[clamp(0.6875rem,2.4vw,0.75rem)] uppercase font-mono tracking-widest block mb-0.5 font-bold opacity-80 truncate max-w-full">
-                            {t('home_record_banner_title')}
-                          </span>
-                          <h2 className="text-[clamp(1.0625rem,4.4vw,1.5rem)] uppercase tracking-tight flex flex-nowrap items-center justify-center gap-1.5 sm:gap-2 font-sans font-black whitespace-nowrap max-w-full">
-                            <Timer className="w-[clamp(1rem,4vw,1.375rem)] h-[clamp(1rem,4vw,1.375rem)] stroke-[3.2] shrink-0" />
-                            <span className="min-w-0 truncate">{t('home_record_banner_best_time')}:</span>
-                            <span className="font-mono font-black text-[clamp(1.1875rem,4.8vw,1.625rem)] tabular-nums whitespace-nowrap shrink-0">
+                          style={{ border: "none" }}
+                        >
+                          <div className="relative z-10 w-full flex items-center justify-between gap-1.5">
+                            <span className="inline-flex items-center gap-1 min-w-0">
+                              <Bell className="w-3.5 h-3.5 shrink-0" />
+                              <span className="text-[10px] font-mono font-bold uppercase tracking-wider opacity-80 truncate">
+                                {t("web_push_enable")}
+                              </span>
+                            </span>
+                            {homeTickerSlides.length > 1 && (
+                              <span className="flex items-center gap-1 shrink-0" aria-hidden="true">
+                                {homeTickerSlides.map((s, idx) => (
+                                  <span
+                                    key={s}
+                                    className={`w-1.5 h-1.5 rounded-full transition-opacity ${
+                                      idx === homeTickerIndex ? "bg-current opacity-90" : "bg-current opacity-30"
+                                    }`}
+                                  />
+                                ))}
+                              </span>
+                            )}
+                          </div>
+                          <div className="relative z-10 flex items-center justify-between gap-1 min-w-0">
+                            <span className="font-sans font-black text-xs sm:text-sm leading-tight truncate">
+                              {t("web_push_title")}
+                            </span>
+                            <ChevronRight className="w-3.5 h-3.5 shrink-0 opacity-80" />
+                          </div>
+                        </motion.button>
+                      ) : (
+                        <motion.div
+                          key="home-badge-record"
+                          initial={{ opacity: 0, x: 8 }}
+                          animate={{ opacity: 1, x: 0 }}
+                          exit={{ opacity: 0, x: -8 }}
+                          transition={{ duration: 0.2, ease: "easeOut" }}
+                          className={`w-full h-full py-2.5 px-3 relative overflow-hidden rounded-2xl border-0 transition-colors duration-200 select-none flex flex-col justify-between ${
+                            darkMode
+                              ? homeContextDifficulty === "EASY"
+                                ? "bg-[#022c22] text-[#d1fae5] shadow-[0_8px_18px_rgba(0,0,0,0.4)]"
+                                : homeContextDifficulty === "MEDIUM"
+                                  ? "bg-[#451a03] text-[#fef08a] shadow-[0_8px_18px_rgba(0,0,0,0.4)]"
+                                  : homeContextDifficulty === "HARD"
+                                    ? "bg-[#2e1065] text-[#e9d5ff] shadow-[0_8px_18px_rgba(0,0,0,0.4)]"
+                                    : "bg-[#4c0519] text-[#fecdd3] shadow-[0_8px_18px_rgba(0,0,0,0.4)]"
+                              : homeContextDifficulty === "EASY"
+                                ? "bg-[#D1FAE5] shadow-[0_8px_18px_rgba(6,95,70,0.06)] text-[#065F46]"
+                                : homeContextDifficulty === "MEDIUM"
+                                  ? "bg-[#FFF99D] shadow-[0_8px_18px_rgba(133,77,14,0.06)] text-[#854D0E]"
+                                  : homeContextDifficulty === "HARD"
+                                    ? "bg-[#F3E8FF] shadow-[0_8px_18px_rgba(107,33,168,0.06)] text-[#6B21A8]"
+                                    : "bg-[#FFE4E6] shadow-[0_8px_18px_rgba(157,23,77,0.06)] text-[#9D174D]"
+                          }`}
+                          style={{ border: "none" }}
+                        >
+                          <Timer
+                            aria-hidden="true"
+                            className={`pointer-events-none select-none absolute right-1 -bottom-2.5 w-20 h-20 sm:w-[88px] sm:h-[88px] -rotate-12 stroke-[1.6] ${
+                              darkMode ? "opacity-[0.14]" : "opacity-[0.12]"
+                            }`}
+                          />
+                          <div className="relative z-10 w-full flex items-center justify-between gap-1.5 min-w-0">
+                            <span className="inline-flex items-center gap-1 min-w-0">
+                              <Timer className="w-3.5 h-3.5 stroke-[2.6] shrink-0" />
+                              <span className="text-[10px] font-mono font-bold uppercase tracking-wider opacity-85 truncate">
+                                {t("home_record_banner_best_time")}
+                              </span>
+                            </span>
+                            <div className="flex items-center gap-1.5 shrink-0">
+                              <span
+                                className={`px-1.5 py-0.5 rounded-full text-[9px] font-mono font-black uppercase tracking-wider leading-none ${
+                                  darkMode ? "bg-black/25 text-current" : "bg-white/75 text-current"
+                                }`}
+                              >
+                                {t(homeContextDifficulty.toLowerCase() as any)}
+                              </span>
+                              {homeTickerSlides.length > 1 && (
+                                <span className="flex items-center gap-1 shrink-0" aria-hidden="true">
+                                  {homeTickerSlides.map((s, idx) => (
+                                    <span
+                                      key={s}
+                                      className={`w-1.5 h-1.5 rounded-full transition-opacity ${
+                                        idx === homeTickerIndex ? "bg-current opacity-90" : "bg-current opacity-30"
+                                      }`}
+                                    />
+                                  ))}
+                                </span>
+                              )}
+                            </div>
+                          </div>
+                          <div className="relative z-10 flex items-baseline justify-between gap-1.5 min-w-0 mt-auto">
+                            <span className="font-mono font-black text-2xl sm:text-[26px] tabular-nums leading-none whitespace-nowrap">
                               {homeBestTime && homeBestTime > 0 ? formatTimer(homeBestTime) : "--:--"}
                             </span>
-                          </h2>
-                          <p className="mt-0.5 select-none handwriting opacity-95 text-[clamp(0.8125rem,3vw,0.9375rem)] font-semibold truncate max-w-full">
-                            {homeBestTime && homeBestTime > 0
-                              ? t('break_your_record')
-                              : t('noRecordPrompt')}
-                          </p>
-                        </div>
-                      </motion.div>
-                    )}
-                  </AnimatePresence>
+                          </div>
+                        </motion.div>
+                      )}
+                    </AnimatePresence>
+                  </div>
+                </div>
                 </div>
 
+                {/* ZONE 2 — CENTER SHOWCASE: REALISTIC 3D 9×9 SUDOKU BOARD + FLOATING BADGES */}
+                {(() => {
+                  const diffTheme = DIFFICULTY_GRID_THEMES[homeContextDifficulty] || DIFFICULTY_GRID_THEMES.EASY;
+                  const heavyBorderR = darkMode
+                    ? (homeContextDifficulty === "EASY" ? "border-r-[#0b6b52]" : homeContextDifficulty === "MEDIUM" ? "border-r-[#7c3207]" : homeContextDifficulty === "HARD" ? "border-r-[#4c1d95]" : "border-r-[#881337]")
+                    : (homeContextDifficulty === "EASY" ? "border-r-[#065f46]/55" : homeContextDifficulty === "MEDIUM" ? "border-r-[#854d0e]/55" : homeContextDifficulty === "HARD" ? "border-r-[#6b21a8]/55" : "border-r-[#9d174d]/55");
+                  const heavyBorderB = darkMode
+                    ? (homeContextDifficulty === "EASY" ? "border-b-[#0b6b52]" : homeContextDifficulty === "MEDIUM" ? "border-b-[#7c3207]" : homeContextDifficulty === "HARD" ? "border-b-[#4c1d95]" : "border-b-[#881337]")
+                    : (homeContextDifficulty === "EASY" ? "border-b-[#065f46]/55" : homeContextDifficulty === "MEDIUM" ? "border-b-[#854d0e]/55" : homeContextDifficulty === "HARD" ? "border-b-[#6b21a8]/55" : "border-b-[#9d174d]/55");
+                  const lightBorderR = darkMode
+                    ? (homeContextDifficulty === "EASY" ? "border-r-[#054031]" : homeContextDifficulty === "MEDIUM" ? "border-r-[#532004]" : homeContextDifficulty === "HARD" ? "border-r-[#31126b]" : "border-r-[#58061d]")
+                    : (homeContextDifficulty === "EASY" ? "border-r-[#065f46]/20" : homeContextDifficulty === "MEDIUM" ? "border-r-[#854d0e]/20" : homeContextDifficulty === "HARD" ? "border-r-[#6b21a8]/20" : "border-r-[#9d174d]/20");
+                  const lightBorderB = darkMode
+                    ? (homeContextDifficulty === "EASY" ? "border-b-[#054031]" : homeContextDifficulty === "MEDIUM" ? "border-b-[#532004]" : homeContextDifficulty === "HARD" ? "border-b-[#31126b]" : "border-b-[#58061d]")
+                    : (homeContextDifficulty === "EASY" ? "border-b-[#065f46]/20" : homeContextDifficulty === "MEDIUM" ? "border-b-[#854d0e]/20" : homeContextDifficulty === "HARD" ? "border-b-[#6b21a8]/20" : "border-b-[#9d174d]/20");
+                  const outerBorderCls = darkMode
+                    ? (homeContextDifficulty === "EASY" ? "border-[#0b6b52]" : homeContextDifficulty === "MEDIUM" ? "border-[#7c3207]" : homeContextDifficulty === "HARD" ? "border-[#4c1d95]" : "border-[#881337]")
+                    : (homeContextDifficulty === "EASY" ? "border-[#065f46]/55" : homeContextDifficulty === "MEDIUM" ? "border-[#854d0e]/55" : homeContextDifficulty === "HARD" ? "border-[#6b21a8]/55" : "border-[#9d174d]/55");
+
+                  // Crisp partially-solved 9x9 board showcase: [digit, isUserInk] (0 = blank)
+                  const showcaseCells: Array<[number, boolean]> = [
+                    [5, false], [3, false], [0, false], [0, false], [7, true],  [0, false], [0, false], [1, false], [2, true],
+                    [6, false], [0, false], [2, true],  [1, false], [9, false], [5, false], [0, false], [0, false], [0, false],
+                    [0, false], [9, false], [8, false], [0, false], [0, false], [0, false], [0, false], [6, false], [0, false],
+                    [8, false], [0, false], [0, false], [0, false], [6, true],  [0, false], [0, false], [0, false], [3, false],
+                    [4, false], [0, false], [0, false], [8, false], [0, false], [3, true],  [0, false], [0, false], [1, false],
+                    [7, false], [0, false], [0, false], [0, false], [2, true],  [0, false], [0, false], [0, false], [6, false],
+                    [0, false], [6, false], [0, false], [0, false], [0, false], [0, false], [2, false], [8, false], [0, false],
+                    [0, false], [0, false], [0, false], [4, false], [1, false], [9, false], [0, false], [0, false], [5, true],
+                    [0, false], [0, false], [3, true],  [0, false], [8, false], [0, false], [0, false], [7, false], [9, false],
+                  ];
+                  const activeR = 3;
+                  const activeC = 4;
+                  const animState = homeShowcasePageVisible && !homeShowcaseReducedMotion ? "running" : "paused";
+                  const activeVariant: SudokuVariant = ENABLE_COLOR_SUDOKU
+                    ? resolveSudokuVariant(sudokuVariant)
+                    : "classic";
+                  const homeVariantOrder: readonly SudokuVariant[] = ["classic", "color", "abc"];
+
+                  return (
+                    <div id="home-zone-2-showcase" className="w-full flex-1 flex flex-col items-center justify-center gap-3 min-h-0 py-2 select-none">
+                      <button
+                        type="button"
+                        id="home-sudoku-3d-showcase"
+                        aria-label={
+                          activeVariant === "color"
+                            ? "Play Color Sudoku"
+                            : activeVariant === "abc"
+                              ? "Play ABC Sudoku"
+                              : t("playNewGame")
+                        }
+                        onPointerDown={(e) => {
+                          homeShowcasePointerRef.current = {
+                            startX: e.clientX,
+                            startY: e.clientY,
+                            moved: false,
+                            swiped: false,
+                          };
+                        }}
+                        onPointerMove={(e) => {
+                          const rect = e.currentTarget.getBoundingClientRect();
+                          const nx = Math.max(-1, Math.min(1, ((e.clientX - rect.left) / Math.max(1, rect.width) - 0.5) * 2));
+                          const ny = Math.max(-1, Math.min(1, ((e.clientY - rect.top) / Math.max(1, rect.height) - 0.5) * 2));
+                          setHomeShowcaseTilt({
+                            rx: Math.max(-12, Math.min(12, Math.round(-ny * 12))),
+                            ry: Math.max(-12, Math.min(12, Math.round(nx * 12))),
+                          });
+                          if (homeShowcasePointerRef.current) {
+                            const dx = e.clientX - homeShowcasePointerRef.current.startX;
+                            const dy = e.clientY - homeShowcasePointerRef.current.startY;
+                            const dist = Math.hypot(dx, dy);
+                            if (dist >= 10) {
+                              homeShowcasePointerRef.current.moved = true;
+                            }
+                            if (
+                              ENABLE_COLOR_SUDOKU &&
+                              !homeShowcasePointerRef.current.swiped &&
+                              Math.abs(dx) >= 24 &&
+                              Math.abs(dx) > Math.abs(dy) * 1.15
+                            ) {
+                              homeShowcasePointerRef.current.swiped = true;
+                              homeShowcasePointerRef.current.moved = true;
+                              setSudokuVariant((prev) => {
+                                const curIdx = homeVariantOrder.indexOf(resolveSudokuVariant(prev));
+                                const safeIdx = curIdx >= 0 ? curIdx : 0;
+                                return dx < 0
+                                  ? homeVariantOrder[(safeIdx + 1) % homeVariantOrder.length]
+                                  : homeVariantOrder[(safeIdx + homeVariantOrder.length - 1) % homeVariantOrder.length];
+                              });
+                              triggerHapticTap(vibrations);
+                            }
+                          }
+                        }}
+                        onPointerUp={() => {
+                          setHomeShowcaseTilt({ rx: 7, ry: -8 });
+                        }}
+                        onPointerLeave={() => {
+                          setHomeShowcaseTilt({ rx: 7, ry: -8 });
+                        }}
+                        onPointerCancel={() => {
+                          setHomeShowcaseTilt({ rx: 7, ry: -8 });
+                          homeShowcasePointerRef.current = null;
+                        }}
+                        onClick={() => {
+                          if (homeShowcasePointerRef.current?.moved || homeShowcasePointerRef.current?.swiped) {
+                            homeShowcasePointerRef.current = null;
+                            return;
+                          }
+                          homeShowcasePointerRef.current = null;
+                          playClickSound();
+                          triggerHapticTap(vibrations);
+                          setShowDifficultySheet(true);
+                        }}
+                        style={{
+                          width: "clamp(172px, 25.5dvh, 222px)",
+                          height: "clamp(172px, 25.5dvh, 222px)",
+                          perspective: "880px",
+                          touchAction: ENABLE_COLOR_SUDOKU ? "pan-y" : undefined,
+                        }}
+                        className="relative bg-transparent border-0 p-0 cursor-pointer focus:outline-none group"
+                      >
+                        {/* Outer Float Wrapper (decoupled from inner 3D tilt & click) */}
+                        <div
+                          className="home-3d-float-anim w-full h-full relative"
+                          style={{
+                            transformStyle: "preserve-3d",
+                            animation: "homeSudokuBoardFloat 3.6s ease-in-out infinite",
+                            animationPlayState: animState,
+                          }}
+                        >
+                          {/* Inner Finger-Reactive 3D Perspective Board Stage */}
+                          <div
+                            className="w-full h-full relative transition-transform duration-200 ease-out"
+                            style={{
+                              transformStyle: "preserve-3d",
+                              transform: homeShowcaseReducedMotion
+                                ? "none"
+                                : `rotateX(${homeShowcaseTilt.rx}deg) rotateY(${homeShowcaseTilt.ry}deg)`,
+                            }}
+                          >
+                            {/* Back Depth Extrusion Plate */}
+                            <div
+                              aria-hidden="true"
+                              style={{ transform: "translate3d(4px, 6px, -12px)" }}
+                              className={`absolute inset-0 rounded-2xl ${
+                                darkMode
+                                  ? "bg-[#09090b] shadow-[0_18px_36px_rgba(0,0,0,0.68)]"
+                                  : "bg-[#E7E2D8] shadow-[0_18px_34px_rgba(43,108,176,0.14)]"
+                              }`}
+                            />
+
+                            {activeVariant === "color" ? (
+                              <ColorSudokuHomePreview
+                                darkMode={darkMode}
+                                boardStyle={sudokuBoardStyle}
+                                outerBorderCls={outerBorderCls}
+                                heavyBorderR={heavyBorderR}
+                                heavyBorderB={heavyBorderB}
+                                lightBorderR={lightBorderR}
+                                lightBorderB={lightBorderB}
+                                crosshairDark={diffTheme.crosshair.dark}
+                                crosshairLight={diffTheme.crosshair.light}
+                                activeDark={diffTheme.activeCell.dark}
+                                activeLight={diffTheme.activeCell.light}
+                                identicalDark={diffTheme.identical.dark}
+                                identicalLight={diffTheme.identical.light}
+                                animState={animState}
+                              />
+                            ) : activeVariant === "abc" ? (
+                              <AbcSudokuHomePreview
+                                darkMode={darkMode}
+                                difficulty={homeContextDifficulty}
+                                boardStyle={sudokuBoardStyle}
+                                animState={animState}
+                              />
+                            ) : (
+                              <>
+                                {sudokuBoardStyle === "molded" ? (
+                                  (() => {
+                                    const classicTrayTheme = getColorSudokuTrayTheme(
+                                      homeContextDifficulty,
+                                      darkMode
+                                    );
+                                    const moldedGivenStyle = getAbcEmbossedGivenStyle(
+                                      homeContextDifficulty,
+                                      darkMode
+                                    );
+                                    const miniSlotShadow = darkMode
+                                      ? "inset 0 1px 2.5px rgba(0, 0, 0, 0.65)"
+                                      : "inset 0 1px 2px rgba(15, 23, 42, 0.18)";
+
+                                    return (
+                                      <div
+                                        className="relative w-full h-full rounded-[18px] p-1 border grid grid-cols-3 grid-rows-3 gap-[2.5px] sm:gap-[3px] box-border overflow-visible"
+                                        style={{
+                                          backgroundColor: classicTrayTheme.trayBg,
+                                          borderColor: classicTrayTheme.trayBorder,
+                                          boxShadow: classicTrayTheme.trayShadow,
+                                        }}
+                                      >
+                                        {Array.from({ length: 3 }).map((_, boxR) =>
+                                          Array.from({ length: 3 }).map((__, boxC) => (
+                                            <div
+                                              key={`classic-preview-box-${boxR}-${boxC}`}
+                                              style={{
+                                                backgroundColor: classicTrayTheme.subBoxSeamBg,
+                                                ...(darkMode
+                                                  ? { boxShadow: `inset 0 0 2px 0.5px ${classicTrayTheme.trayBg}` }
+                                                  : {}),
+                                              }}
+                                              className={`grid grid-cols-3 grid-rows-3 ${darkMode ? "gap-[1px] sm:gap-[1.5px]" : "gap-[1px]"} p-0 w-full h-full min-w-0 min-h-0 rounded-[3px] overflow-visible`}
+                                            >
+                                              {Array.from({ length: 3 }).map((___, subR) =>
+                                                Array.from({ length: 3 }).map((____, subC) => {
+                                                  const r = boxR * 3 + subR;
+                                                  const c = boxC * 3 + subC;
+                                                  const idx = r * 9 + c;
+                                                  const [val, isUserInk] = showcaseCells[idx];
+                                                  const isActive = r === activeR && c === activeC;
+                                                  const isSibling =
+                                                    !isActive &&
+                                                    (r === activeR ||
+                                                      c === activeC ||
+                                                      (Math.floor(r / 3) === Math.floor(activeR / 3) &&
+                                                        Math.floor(c / 3) === Math.floor(activeC / 3)));
+                                                  const isIdentical = !isActive && val === 6;
+                                                  const isCrosshairSocket = isSibling || (isActive && val !== 0);
+
+                                                  const cellBg = isActive
+                                                    ? val !== 0
+                                                      ? darkMode
+                                                        ? diffTheme.activeCell.dark
+                                                        : diffTheme.activeCell.light
+                                                      : classicTrayTheme.activeEmptyBg
+                                                    : isIdentical
+                                                      ? darkMode
+                                                        ? diffTheme.identical.dark
+                                                        : diffTheme.identical.light
+                                                      : isCrosshairSocket
+                                                        ? classicTrayTheme.crosshairBg
+                                                        : classicTrayTheme.slotEven;
+
+                                                  const cellShadow = isActive
+                                                    ? `${miniSlotShadow}, inset 0 0 0 1.5px ${classicTrayTheme.activeEmptyBorder}`
+                                                    : isIdentical
+                                                      ? `${miniSlotShadow}, inset 0 0 0 1px ${classicTrayTheme.activeEmptyBorder}`
+                                                      : isCrosshairSocket
+                                                        ? `${miniSlotShadow}, inset 0 0 0 1px ${classicTrayTheme.crosshairBorder}`
+                                                        : miniSlotShadow;
+
+                                                  return (
+                                                    <div
+                                                      key={idx}
+                                                      style={{
+                                                        backgroundColor: cellBg,
+                                                        boxShadow: cellShadow,
+                                                      }}
+                                                      className="flex items-center justify-center min-w-0 min-h-0 rounded-[3px] p-0 leading-none select-none overflow-visible"
+                                                    >
+                                                      {val !== 0 && (
+                                                        <span
+                                                          style={
+                                                            !isUserInk
+                                                              ? {
+                                                                  color: moldedGivenStyle.color,
+                                                                  textShadow: moldedGivenStyle.textShadow,
+                                                                }
+                                                              : undefined
+                                                          }
+                                                          className={`tabular-nums leading-none ${
+                                                            isUserInk
+                                                              ? darkMode
+                                                                ? "text-[#38bdf8] handwriting font-normal text-[18.5px] sm:text-[23px]"
+                                                                : "text-[#2B6CB0] handwriting font-normal text-[18.5px] sm:text-[23px]"
+                                                              : darkMode
+                                                                ? "text-[#F8FAFC] font-sans font-normal text-[17px] sm:text-[21.5px]"
+                                                                : "text-stone-900 font-sans font-normal text-[17px] sm:text-[21.5px]"
+                                                          }`}
+                                                        >
+                                                          {val}
+                                                        </span>
+                                                      )}
+                                                    </div>
+                                                  );
+                                                })
+                                              )}
+                                            </div>
+                                          ))
+                                        )}
+                                      </div>
+                                    );
+                                  })()
+                                ) : (
+                                  /* Realistic 9×9 Sudoku Surface (Exact SudokuBoard.tsx Surface, Borders, Highlights & Blue Ink) */
+                                  <div
+                                    className={`relative w-full h-full rounded-2xl overflow-visible grid grid-cols-9 grid-rows-9 box-border border-[2px] ${outerBorderCls} ${
+                                      darkMode ? "bg-[#18181B]" : "bg-[#FAF8F5]"
+                                    }`}
+                                    style={{
+                                      boxShadow: darkMode
+                                        ? "inset 0 1px 0 rgba(255,255,255,0.12), 0 14px 28px rgba(0,0,0,0.55)"
+                                        : "inset 0 1px 0 rgba(255,255,255,0.9), 0 14px 28px rgba(15,23,42,0.1)",
+                                    }}
+                                  >
+                                    {showcaseCells.map(([val, isUserInk], idx) => {
+                                      const r = Math.floor(idx / 9);
+                                      const c = idx % 9;
+                                      const isActive = r === activeR && c === activeC;
+                                      const isSibling =
+                                        !isActive &&
+                                        (r === activeR ||
+                                          c === activeC ||
+                                          (Math.floor(r / 3) === Math.floor(activeR / 3) &&
+                                            Math.floor(c / 3) === Math.floor(activeC / 3)));
+                                      const isIdentical = !isActive && val === 6;
+
+                                      const cellStyle: React.CSSProperties = isActive
+                                        ? {
+                                            backgroundColor: darkMode
+                                              ? diffTheme.activeCell.dark
+                                              : diffTheme.activeCell.light,
+                                          }
+                                        : isIdentical
+                                          ? {
+                                              backgroundColor: darkMode
+                                                ? diffTheme.identical.dark
+                                                : diffTheme.identical.light,
+                                            }
+                                          : isSibling
+                                            ? darkMode
+                                              ? { backgroundColor: diffTheme.crosshair.dark }
+                                              : { backgroundColor: "#FFFFFF" }
+                                            : !darkMode
+                                              ? { backgroundColor: diffTheme.crosshair.light }
+                                              : { backgroundColor: "#18181B" };
+
+                                      const cornerRadiusClass =
+                                        r === 0 && c === 0
+                                          ? "rounded-tl-[14px]"
+                                          : r === 0 && c === 8
+                                            ? "rounded-tr-[14px]"
+                                            : r === 8 && c === 0
+                                              ? "rounded-bl-[14px]"
+                                              : r === 8 && c === 8
+                                                ? "rounded-br-[14px]"
+                                                : "";
+
+                                      const borders = `${
+                                        c === 2 || c === 5
+                                          ? `border-r-[1.8px] ${heavyBorderR}`
+                                          : c === 8
+                                            ? "border-r-0"
+                                            : `border-r ${lightBorderR}`
+                                      } ${
+                                        r === 2 || r === 5
+                                          ? `border-b-[1.8px] ${heavyBorderB}`
+                                          : r === 8
+                                            ? "border-b-0"
+                                            : `border-b ${lightBorderB}`
+                                      }`;
+
+                                      return (
+                                        <div
+                                          key={idx}
+                                          style={cellStyle}
+                                          className={`flex items-center justify-center min-w-0 min-h-0 p-0 leading-none select-none overflow-visible ${cornerRadiusClass} ${borders}`}
+                                        >
+                                          {val !== 0 && (
+                                            <span
+                                              className={`tabular-nums leading-none ${
+                                                isUserInk
+                                                  ? darkMode
+                                                    ? "text-[#38bdf8] handwriting font-normal text-[18.5px] sm:text-[23px]"
+                                                    : "text-[#2B6CB0] handwriting font-normal text-[18.5px] sm:text-[23px]"
+                                                  : darkMode
+                                                    ? "text-[#F8FAFC] font-sans font-normal text-[17px] sm:text-[21.5px]"
+                                                    : "text-stone-900 font-sans font-normal text-[17px] sm:text-[21.5px]"
+                                              }`}
+                                            >
+                                              {val}
+                                            </span>
+                                          )}
+                                        </div>
+                                      );
+                                    })}
+                                  </div>
+                                )}
+
+                                {/* Three Floating Blue User-Typed Numerals ('7' Top-Left, '3' Top-Right, '2' Bottom-Right) */}
+                                <div
+                                  aria-hidden="true"
+                                  className={`home-3d-float-anim pointer-events-none absolute -top-2.5 -left-2.5 sm:-top-3 sm:-left-3 w-9 h-9 sm:w-10 sm:h-10 rounded-xl flex items-center justify-center ${
+                                    darkMode
+                                      ? "bg-[#18181B]/95 border border-[#38bdf8]/35 text-[#38bdf8] shadow-[0_10px_22px_rgba(0,0,0,0.6),inset_0_1px_0_rgba(255,255,255,0.18)]"
+                                      : "bg-[#FAF8F5]/95 border border-[#2B6CB0]/25 text-[#2B6CB0] shadow-[0_10px_22px_rgba(43,108,176,0.22),inset_0_1px_0_rgba(255,255,255,0.95)]"
+                                  }`}
+                                  style={{
+                                    animation: "homeDigitBobA 3.1s ease-in-out infinite",
+                                    animationPlayState: animState,
+                                  }}
+                                >
+                                  <span className="handwriting tabular-nums font-bold text-lg sm:text-xl leading-none">
+                                    7
+                                  </span>
+                                </div>
+
+                                <div
+                                  aria-hidden="true"
+                                  className={`home-3d-float-anim pointer-events-none absolute -top-2 -right-3 sm:-top-2.5 sm:-right-3.5 w-8 h-8 sm:w-9 sm:h-9 rounded-xl flex items-center justify-center ${
+                                    darkMode
+                                      ? "bg-[#18181B]/95 border border-[#38bdf8]/35 text-[#38bdf8] shadow-[0_10px_22px_rgba(0,0,0,0.6),inset_0_1px_0_rgba(255,255,255,0.18)]"
+                                      : "bg-[#FAF8F5]/95 border border-[#2B6CB0]/25 text-[#2B6CB0] shadow-[0_10px_22px_rgba(43,108,176,0.22),inset_0_1px_0_rgba(255,255,255,0.95)]"
+                                  }`}
+                                  style={{
+                                    animation: "homeDigitBobB 3.7s ease-in-out -0.9s infinite",
+                                    animationPlayState: animState,
+                                  }}
+                                >
+                                  <span className="handwriting tabular-nums font-bold text-base sm:text-lg leading-none">
+                                    3
+                                  </span>
+                                </div>
+
+                                <div
+                                  aria-hidden="true"
+                                  className={`home-3d-float-anim pointer-events-none absolute -bottom-2.5 -right-2.5 sm:-bottom-3 sm:-right-3 w-9 h-9 sm:w-10 sm:h-10 rounded-xl flex items-center justify-center ${
+                                    darkMode
+                                      ? "bg-[#18181B]/95 border border-[#38bdf8]/35 text-[#38bdf8] shadow-[0_10px_22px_rgba(0,0,0,0.6),inset_0_1px_0_rgba(255,255,255,0.18)]"
+                                      : "bg-[#FAF8F5]/95 border border-[#2B6CB0]/25 text-[#2B6CB0] shadow-[0_10px_22px_rgba(43,108,176,0.22),inset_0_1px_0_rgba(255,255,255,0.95)]"
+                                  }`}
+                                  style={{
+                                    animation: "homeDigitBobC 4.2s ease-in-out -1.6s infinite",
+                                    animationPlayState: animState,
+                                  }}
+                                >
+                                  <span className="handwriting tabular-nums font-bold text-lg sm:text-xl leading-none">
+                                    2
+                                  </span>
+                                </div>
+                              </>
+                            )}
+
+                            {/* Floating Active Difficulty Pill — Bottom-Left Corner */}
+                            <div
+                              id="home-sudoku-3d-difficulty-pill"
+                              className={`home-3d-float-anim pointer-events-none absolute -bottom-3 -left-3 px-2.5 py-1 sm:px-3 sm:py-1 rounded-full border flex items-center justify-center ${
+                                getDifficultyColorTheme(homeContextDifficulty, darkMode).badgeBg
+                              } ${outerBorderCls} ${
+                                darkMode
+                                  ? "shadow-[0_10px_22px_rgba(0,0,0,0.6),inset_0_1px_0_rgba(255,255,255,0.16)]"
+                                  : "shadow-[0_10px_22px_rgba(15,23,42,0.14),inset_0_1px_0_rgba(255,255,255,0.88)]"
+                              }`}
+                              style={{
+                                animation: "homeDifficultyPillBob 3.9s ease-in-out -1.1s infinite",
+                                animationPlayState: animState,
+                              }}
+                            >
+                              <span className="font-mono font-black text-[10px] sm:text-[11px] tracking-wider uppercase whitespace-nowrap leading-none">
+                                {t(homeContextDifficulty.toLowerCase() as any)}
+                              </span>
+                            </div>
+                          </div>
+                        </div>
+                      </button>
+
+                      {ENABLE_COLOR_SUDOKU && (
+                        <div
+                          className="flex items-center justify-center gap-1.5 pt-2.5 sm:pt-3"
+                          role="tablist"
+                          aria-label="Sudoku visual mode"
+                        >
+                          {(["classic", "color", "abc"] as const).map((variantOption) => {
+                            const isSelected = activeVariant === variantOption;
+                            return (
+                              <button
+                                key={variantOption}
+                                type="button"
+                                role="tab"
+                                aria-selected={isSelected}
+                                aria-label={
+                                  variantOption === "color"
+                                    ? "Color Sudoku"
+                                    : variantOption === "abc"
+                                      ? "ABC Sudoku"
+                                      : "Classic Sudoku"
+                                }
+                                onClick={() => {
+                                  if (activeVariant !== variantOption) {
+                                    playClickSound();
+                                    triggerHapticTap(vibrations);
+                                    setSudokuVariant(variantOption);
+                                  }
+                                }}
+                                className={`h-1.5 rounded-full border-0 p-0 transition-all duration-200 cursor-pointer ${
+                                  isSelected
+                                    ? darkMode
+                                      ? "w-4 bg-[#E4E4E7]"
+                                      : "w-4 bg-stone-700"
+                                    : darkMode
+                                      ? "w-1.5 bg-[#52525B] hover:bg-[#71717A]"
+                                      : "w-1.5 bg-stone-300 hover:bg-stone-400"
+                                }`}
+                              />
+                            );
+                          })}
+                        </div>
+                      )}
+                    </div>
+                  );
+                })()}
+
+                {/* ZONE 3 — BOTTOM ANCHOR: Resume/Multiplayer, Play New Game & Mo Logic Shelf */}
+                <div id="home-zone-3-bottom" className="w-full shrink-0 flex flex-col gap-2.5 sm:gap-3 pb-5 sm:pb-7">
                 {/* 🔄 RESUME SOLO & MULTIPLAYER SIDE-BY-SIDE GRID - Adhering to the 'Zen' Design System */}
                 <div className="w-full grid grid-cols-2 gap-3.5 select-none shrink-0" id="solo-multiplayer-split-container">
                   {/* Left Button ('Resume' when active session exists, 'Review' when completed, or strictly disabled 'Resume' in zero state) */}
@@ -22044,6 +24063,7 @@ export default function App() {
                               setSessionSeconds(lastCompletedSession.seconds);
                               setDifficulty(lastCompletedSession.difficulty);
                             }
+                            setSudokuVariant(resolveSudokuVariant(reviewBoard?.variant));
                             if (!solutionGrid || solutionGrid.length !== 9) {
                               if (lastCompletedSession?.solutionGrid && lastCompletedSession.solutionGrid.length === 9) {
                                 setSolutionGrid(lastCompletedSession.solutionGrid);
@@ -22125,13 +24145,36 @@ export default function App() {
                       playClickSound();
                       openMultiplayerForGame("sudoku", () => setShowMultiplayerForkModal(true));
                     }}
-                    className={`border-none outline-none py-3 px-4 text-center transition-all duration-150 select-none rounded-2xl flex items-center justify-center gap-1.5 cursor-pointer shadow-md active:scale-[0.98] active:translate-y-px ${darkMode ? "border-none bg-[#2e1065]/60 hover:bg-[#2e1065]/70 text-[#d8b4fe] shadow-[0_4px_14px_rgba(0,0,0,0.45)]" : "border-none bg-[#f3e8ff]/60 hover:bg-[#e9d5ff]/60 active:bg-[#d8b4fe]/60 shadow-[0_8px_30px_rgba(107,33,168,0.04)] text-[#6B21A8]"
+                    className={`relative border-none outline-none py-3 px-4 text-center transition-all duration-150 select-none rounded-2xl flex items-center justify-center gap-1.5 cursor-pointer shadow-md active:scale-[0.98] active:translate-y-px ${darkMode ? "border-none bg-[#2e1065]/60 hover:bg-[#2e1065]/70 text-[#d8b4fe] shadow-[0_4px_14px_rgba(0,0,0,0.45)]" : "border-none bg-[#f3e8ff]/60 hover:bg-[#e9d5ff]/60 active:bg-[#d8b4fe]/60 shadow-[0_8px_30px_rgba(107,33,168,0.04)] text-[#6B21A8]"
                       }`}
                   >
                     <Users className="w-3.5 h-3.5 sm:w-4 sm:h-4 stroke-[3] shrink-0" />
                     <span className="font-sans font-black text-2xs sm:text-xs md:text-sm tracking-wider uppercase leading-none">
                       {t("multiplayerBtn")}
                     </span>
+                    {Boolean(
+                      (challengeMode && activeGameId) ||
+                        pendingChallenges.some(
+                          (p) => (!p.gameType || p.gameType === "sudoku") && p.type === "invite"
+                        )
+                    ) && (
+                      <span
+                        id="home-sudoku-multiplayer-pending-dot"
+                        aria-hidden="true"
+                        className="absolute top-2 right-2.5 inline-flex h-2 w-2 items-center justify-center"
+                      >
+                        <span
+                          className={`absolute inset-0 rounded-full animate-ping motion-reduce:animate-none ${
+                            darkMode ? "bg-[#d8b4fe]/60" : "bg-[#6B21A8]/50"
+                          }`}
+                        />
+                        <span
+                          className={`relative h-1.5 w-1.5 rounded-full ${
+                            darkMode ? "bg-[#d8b4fe]" : "bg-[#6B21A8]"
+                          }`}
+                        />
+                      </span>
+                    )}
                   </button>
                 </div>
 
@@ -22144,15 +24187,15 @@ export default function App() {
                     triggerHapticTap(vibrations);
                     setShowDifficultySheet(true);
                   }}
-                  className="w-full border-none p-5 sm:p-6 md:p-8 lg:py-3 lg:px-6 mt-4 sm:mt-6 lg:mt-2 text-center font-black text-xl md:text-2xl tracking-wider uppercase transition-all duration-200 active:scale-[0.98] dark:active:translate-y-px select-none rounded-[20px] shadow-sm dark:shadow-[0_4px_14px_rgba(0,0,0,0.45)] flex items-center justify-center gap-2 cursor-pointer bg-rose-100 hover:bg-rose-200 text-rose-800 dark:bg-rose-950 dark:hover:bg-rose-900 dark:text-rose-200"
+                  className="w-full border-none py-3.5 sm:py-4 px-5 md:py-4 md:px-6 text-center font-black text-xl md:text-2xl tracking-wider uppercase transition-all duration-200 active:scale-[0.98] dark:active:translate-y-px select-none rounded-[20px] shadow-sm dark:shadow-[0_4px_14px_rgba(0,0,0,0.45)] flex items-center justify-center gap-2 cursor-pointer bg-rose-100 hover:bg-rose-200 text-rose-800 dark:bg-rose-950 dark:hover:bg-rose-900 dark:text-rose-200"
                 >
                   <Play className="w-5 h-5 md:w-6 md:h-6 fill-current stroke-[2.5]" />
                   <span>{t("playNewGame")}</span>
                 </button>
 
                 {/* Mo Logic Arcade Shelf: Subtle divider + horizontal pastel game cards */}
-                <section aria-label="More from Mo Logic" className="w-full mt-5 sm:mt-6 lg:mt-4">
-                  <div className="flex items-center gap-3 px-2 mb-3 select-none">
+                <section aria-label="More from Mo Logic" className="w-full">
+                  <div className="flex items-center gap-3 px-2 mb-2.5 select-none">
                     <span className={`h-px flex-1 ${darkMode ? "bg-zinc-800/80" : "bg-stone-200/80"}`} />
                     <span className={`text-[10px] font-sans font-bold tracking-[0.2em] uppercase whitespace-nowrap ${darkMode ? "text-zinc-500" : "text-stone-400"}`}>
                       MORE FROM MO LOGIC
@@ -22162,7 +24205,7 @@ export default function App() {
 
                   <div
                     id="home-mo-logic-shelf"
-                    className="overflow-x-auto flex gap-4 px-4 pt-2 pb-6 scrollbar-hide no-scrollbar"
+                    className="overflow-x-auto flex gap-4 px-4 pt-1.5 pb-2 scrollbar-hide no-scrollbar"
                   >
                     <button
                       type="button"
@@ -22223,6 +24266,14 @@ export default function App() {
                         aria-hidden="true"
                         className="pointer-events-none z-0 absolute right-[14px] top-1/2 -translate-y-1/2 scale-100 w-[88px] h-[88px] flex items-center justify-center"
                       >
+                        <div
+                          className="home-3d-float-anim relative w-full h-full flex items-center justify-center"
+                          style={{
+                            animation: "homeShelfFloatA 3.5s ease-in-out infinite",
+                            animationPlayState:
+                              homeShowcasePageVisible && !homeShowcaseReducedMotion ? "running" : "paused",
+                          }}
+                        >
                         {/* Back Depth Layer: Subtle Secondary Tilted Plate */}
                         <div
                           style={{ transform: "rotate(-13deg) translate(-4px, 3px)" }}
@@ -22315,6 +24366,7 @@ export default function App() {
                                 : "bg-sky-300 border border-sky-400/75 shadow-[inset_0_1px_1px_rgba(255,255,255,0.65)]"
                             }`}
                           />
+                        </div>
                         </div>
                       </div>
                     </button>
@@ -22415,6 +24467,14 @@ export default function App() {
                         aria-hidden="true"
                         className="pointer-events-none z-0 absolute right-[14px] top-1/2 -translate-y-1/2 scale-100 w-[88px] h-[88px] flex items-center justify-center"
                       >
+                        <div
+                          className="home-3d-float-anim relative w-full h-full flex items-center justify-center"
+                          style={{
+                            animation: "homeShelfFloatB 3.9s ease-in-out -1.1s infinite",
+                            animationPlayState:
+                              homeShowcasePageVisible && !homeShowcaseReducedMotion ? "running" : "paused",
+                          }}
+                        >
                         {/* Back Face-Down Diamond Porcelain Card */}
                         <div
                           style={{ transform: "rotate(-13deg) translate(-12px, 4px)" }}
@@ -22450,10 +24510,12 @@ export default function App() {
                             size={28}
                           />
                         </div>
+                        </div>
                       </div>
                     </button>
                   </div>
                 </section>
+                </div>
 
               </div>
             </div>
@@ -22463,7 +24525,7 @@ export default function App() {
 
         {/* PANE 2: ACTIVE GAMEPLAY ARENA */}
         {currentScreen === "game" && (
-          <div id="game-scroll-container" className={`flex-1 min-h-0 h-full w-full overflow-y-auto overscroll-contain flex flex-col justify-start select-none p-1 sm:p-3 md:p-6 pt-[calc(70px+env(safe-area-inset-top,0px))] md:pt-[76px] lg:pt-[85px] pb-[clamp(30px,7.5vh,70px)] lg:pb-16 selection:bg-[#E0F2FE] bg-transparent ${Capacitor.isNativePlatform() ? "touch-none lg:touch-auto" : "touch-pan-y"}`}>
+          <div id="game-scroll-container" className={`flex-1 min-h-0 h-full w-full overflow-y-auto overscroll-contain flex flex-col justify-start select-none p-1 sm:p-3 md:p-6 pt-[calc(98px+env(safe-area-inset-top,0px))] pb-[clamp(30px,7.5vh,70px)] lg:pb-16 selection:bg-[#E0F2FE] bg-transparent ${Capacitor.isNativePlatform() ? "touch-none lg:touch-auto" : "touch-pan-y"}`}>
 
             {/* Main responsive outer layout container - Centers automatically as a unified cohesive block */}
             <div
@@ -22531,7 +24593,16 @@ export default function App() {
                   </div>
 
                   {/* ROW 2: HUD GROUP DIRECTLY ABOVE 9x9 BOARD */}
-                  <div className="w-full relative flex items-center justify-between px-1 mb-1 select-none shrink-0" id="unified-bridge-container">
+                  <div
+                    className={`w-full relative flex items-center justify-between px-1 mb-1 select-none shrink-0 transition-opacity duration-200 ease-out ${
+                      resolveSudokuVariant(boardState?.variant) === "abc" &&
+                      abcFinaleState.phase !== "idle" &&
+                      !abcFinaleState.reviewMode
+                        ? "opacity-0 pointer-events-none"
+                        : "opacity-100"
+                    }`}
+                    id="unified-bridge-container"
+                  >
                     {/* Left: Mistakes status metric */}
                     <span className={`font-mono font-medium text-sm sm:text-base tracking-wider uppercase leading-none select-none flex items-center ${darkMode ? "text-pink-400" : "text-[#9D174D]"}`}>
                       {t("errHeader")}:{boardState ? boardState.currentMistakesCount : 0}{mistakeLimitEnabled ? `/${boardState?.maxMistakesLimit ?? 3}` : ""}
@@ -22657,6 +24728,22 @@ export default function App() {
                                   }
                                   if (challengeMode && !isDisconnected) {
                                     setEndGameStep(1);
+                                  }
+                                  if (resolveSudokuVariant(boardState?.variant) === "abc") {
+                                    const isFailedBoard = Boolean(
+                                      mistakeLimitEnabled &&
+                                      boardState &&
+                                      (boardState.maxMistakesLimit === 0
+                                        ? boardState.currentMistakesCount > 0
+                                        : boardState.currentMistakesCount >= (boardState.maxMistakesLimit ?? 3))
+                                    );
+                                    if (!isFailedBoard) {
+                                      setAbcFinaleState(prev => ({
+                                        ...prev,
+                                        phase: "beat2_condense",
+                                        reviewMode: true,
+                                      }));
+                                    }
                                   }
                                   setShowGameOverModal(true);
                                 }
@@ -22784,10 +24871,35 @@ export default function App() {
                   </div>
 
                   {/* 2. CENTER CANVAS: Corner-to-Corner Sudoku grid with custom border hierarchy and height-aware sizing */}
-                  <div className="w-full flex items-center justify-center p-0.5 overflow-hidden relative rounded-xl">
+                  <div
+                    className="w-full flex items-center justify-center p-0.5 overflow-hidden relative rounded-xl"
+                    style={
+                      resolveSudokuVariant(boardState?.variant) === "abc" &&
+                      abcFinaleState.phase !== "idle" &&
+                      !abcFinaleState.reviewMode &&
+                      !(typeof window !== "undefined" && window.matchMedia?.("(prefers-reduced-motion: reduce)").matches)
+                        ? abcFinaleState.phase === "beat2_condense"
+                          ? {
+                              transform: "translate3d(0, -135px, 0) scale(0.78)",
+                              opacity: 0,
+                              transition:
+                                "transform 380ms cubic-bezier(0.22, 1, 0.36, 1), opacity 380ms cubic-bezier(0.22, 1, 0.36, 1)",
+                              willChange: "transform, opacity",
+                            }
+                          : {
+                              transform: "translate3d(0, -8px, 0) scale(1.02)",
+                              opacity: 1,
+                              transition: "transform 240ms cubic-bezier(0.22, 1, 0.36, 1)",
+                              willChange: "transform, opacity",
+                            }
+                        : undefined
+                    }
+                  >
                     <SudokuBoard
                       boardState={boardState}
                       difficulty={boardState?.difficulty || difficulty}
+                      variant={boardState?.variant}
+                      boardStyle={sudokuBoardStyle}
                       solutionGrid={solutionGrid}
                       isTimerPaused={isTimerPaused && !boardState?.isGameOver}
                       onResumeSession={() => setIsTimerPaused(false)}
@@ -22936,7 +25048,13 @@ export default function App() {
 
               {/* COLUMN 2: CONTROLS & NUMBERS DECK */}
               <div
-                className="w-full lg:w-[292px] shrink-0 flex flex-col gap-3 sm:gap-4 lg:gap-0 lg:justify-between px-2 py-3 sm:px-2 sm:py-4 lg:p-0 transition-colors duration-300 border-none select-none mt-2 lg:mt-0"
+                className={`w-full lg:w-[292px] shrink-0 flex flex-col gap-3 sm:gap-4 lg:gap-0 lg:justify-between px-2 py-3 sm:px-2 sm:py-4 lg:p-0 transition-all duration-200 border-none select-none mt-2 lg:mt-0 ${
+                  resolveSudokuVariant(boardState?.variant) === "abc" &&
+                  abcFinaleState.phase !== "idle" &&
+                  !abcFinaleState.reviewMode
+                    ? "opacity-0 pointer-events-none"
+                    : "opacity-100"
+                }`}
                 id="game-controls-column"
               >
 
@@ -23101,6 +25219,7 @@ export default function App() {
                 {/* 2 & 3. KEYPAD & CONTROLS DECK */}
                 <SudokuKeypad
                   difficulty={boardState?.difficulty || difficulty}
+                  variant={boardState?.variant}
                   boardState={boardState}
                   historyLength={history.length}
                   pencilMode={pencilMode}
@@ -23233,7 +25352,18 @@ export default function App() {
                 <button
                   onClick={() => {
                     playClickSound();
-                    generateAndSetNewPuzzle(difficulty);
+                    generateAndSetNewPuzzle(
+                      difficulty,
+                      undefined,
+                      undefined,
+                      undefined,
+                      undefined,
+                      undefined,
+                      undefined,
+                      undefined,
+                      undefined,
+                      resolveSudokuVariant(boardState?.variant ?? sudokuVariant)
+                    );
                     setIsTimerPaused(false);
                     addLog("🔄 Started a fresh new board!");
                   }}
@@ -23253,10 +25383,192 @@ export default function App() {
 
             {/* GAME OVER AND VICTORY OVERLAYS */}
 
+            {(() => {
+              const isAbcVictoryFinaleActive = Boolean(
+                boardState &&
+                boardState.isGameOver &&
+                resolveSudokuVariant(boardState.variant) === "abc" &&
+                !(mistakeLimitEnabled && (boardState.maxMistakesLimit === 0 ? boardState.currentMistakesCount > 0 : boardState.currentMistakesCount >= (boardState.maxMistakesLimit ?? 3))) &&
+                !isDailyRoomActive &&
+                !dailyChallengeActiveDate &&
+                !isDailyReviewSession &&
+                !dailyResultModalState?.isOpen &&
+                !isPostGameDailyCalendarOpen
+              );
+
+              if (!isAbcVictoryFinaleActive || !showGameOverModal || endGameStep !== 1) {
+                return null;
+              }
+
+              const activeRoomCode =
+                (activeGameId && /^\d{6}$/.test(activeGameId))
+                  ? activeGameId
+                  : (rematchGameId && /^\d{6}$/.test(rematchGameId) ? rematchGameId : undefined);
+
+              return (
+                <AbcVictoryFinale
+                  isOpen={true}
+                  reviewMode={abcFinaleState.reviewMode}
+                  burstKey={abcFinaleState.burstKey}
+                  darkMode={darkMode}
+                  difficulty={(boardState.difficulty || difficulty) as Difficulty}
+                  boardState={boardState}
+                  solutionGrid={solutionGrid}
+                  sessionSeconds={sessionSeconds}
+                  bestTime={bestTime || 0}
+                  previousRecordTime={previousRecordTime}
+                  isNewRecordAchieved={isNewRecordAchieved}
+                  mistakeLimitEnabled={mistakeLimitEnabled}
+                  isMultiplayer={Boolean(isTrueMultiplayer)}
+                  wasDisconnectedMultiplayer={wasDisconnectedMultiplayer}
+                  syncedLeaderboard={syncedLeaderboard}
+                  userProfile={userProfile}
+                  authUid={auth.currentUser?.uid || authUser?.uid || null}
+                  roomCode={activeRoomCode}
+                  challengeSeed={challengeSeed}
+                  playerName={getActiveDisplayName()}
+                  formatTimer={formatTimer}
+                  soundEffects={soundEffects}
+                  vibrations={vibrations}
+                  getAudioCtx={getAudioCtx}
+                  playClickSound={playClickSound}
+                  isOnline={isOnline}
+                  onOfflineToast={() => {
+                    triggerHapticTap(vibrations);
+                    showToast(t("noInternetConnection") || "No internet connection", "offline");
+                  }}
+                  onEnsureRoomCreated={async () => {
+                    return ensureCanonicalRoomProvisioned(
+                      boardState?.seed ?? challengeSeed ?? undefined,
+                      (boardState?.difficulty || difficulty) as Difficulty,
+                      boardState,
+                      solutionGrid
+                    );
+                  }}
+                  onClose={() => {
+                    setShowGameOverModal(false);
+                    setShowCelebrationConfetti(false);
+                    setAbcFinaleState(prev => ({ ...prev, phase: "idle", reviewMode: true }));
+                    setLockedNum(null);
+                    setActiveKeypadNum(null);
+                    if (preservedSoloBoardRef.current) {
+                      setBoardState(preservedSoloBoardRef.current.boardState);
+                      setSessionSeconds(preservedSoloBoardRef.current.sessionSeconds);
+                      setDifficulty(preservedSoloBoardRef.current.difficulty);
+                      setTimerEnabled(preservedSoloBoardRef.current.timerEnabled);
+                      setMistakeLimitEnabled(preservedSoloBoardRef.current.mistakeLimitEnabled);
+                      setChallengeMode(false);
+                      setActiveGameId(null);
+                      setRematchGameId(null);
+                      preservedSoloBoardRef.current = null;
+                      return;
+                    }
+                    setBoardState(prev => prev ? { ...prev, selectedRow: null, selectedCol: null } : null);
+                  }}
+                  onBackHome={() => {
+                    setShowGameOverModal(false);
+                    setShowCelebrationConfetti(false);
+                    setAbcFinaleState(prev => ({ phase: "idle", reviewMode: false, burstKey: prev.burstKey }));
+                    cleanupRoomSession();
+                    setWasDisconnectedMultiplayer(false);
+                    navigateToScreen("home");
+                  }}
+                  onPlayAgain={() => {
+                    setShowGameOverModal(false);
+                    setWasDisconnectedMultiplayer(false);
+                    if (isTrueMultiplayer) {
+                      setOpenedCreateFromMultiplayerResult(true);
+                      openCreateRoomModal(challengeDifficulty, challengeTimerEnabled);
+                    } else {
+                      generateAndSetNewPuzzle(
+                        difficulty,
+                        undefined,
+                        undefined,
+                        undefined,
+                        undefined,
+                        undefined,
+                        false,
+                        undefined,
+                        undefined,
+                        "abc"
+                      );
+                      setIsTimerPaused(false);
+                    }
+                  }}
+                  onChallengeFriends={handleSoloChallengeFriends}
+                  onSameGameReplay={async () => {
+                    if (!isOnline || (typeof navigator !== "undefined" && navigator.onLine === false)) {
+                      triggerHapticTap(vibrations);
+                      showToast(t("noInternetConnection") || "No internet connection", "offline");
+                      return;
+                    }
+                    setAbcFinaleState(prev => ({ ...prev, phase: "idle", reviewMode: true }));
+                    setRematchMatchMode("replay");
+                    const seed = pendingRematchSeed ?? boardState?.seed ?? (Math.floor(Math.random() * 900000) + 100000);
+                    const rCode = (activeGameId && /^\d{6}$/.test(activeGameId))
+                      ? activeGameId
+                      : String(seed).padStart(6, "0").slice(-6);
+
+                    const othersList: Array<{ id: string; name: string; isReal: boolean }> = [];
+                    syncedLeaderboard.forEach(r => {
+                      if (r.userId !== userProfile?.id && !othersList.some(o => o.id === r.userId)) {
+                        othersList.push({ id: r.userId, name: r.playerName, isReal: true });
+                      }
+                    });
+                    setLastGameParticipants(othersList);
+                    setRematchParticipants(othersList);
+                    setRematchGameId(rCode);
+                    setChallengeSeed(seed);
+                    setPendingRematchSeed(seed);
+                    setRematchInvitedPlayers(new Set());
+                    setLobbyAcceptedUserIds(new Set());
+                    setRematchInviteStates({});
+
+                    try {
+                      const puzzleFlat = (boardState as any)?.initialGrid
+                        ? (boardState as any).initialGrid.flat()
+                        : (boardState?.grid ? boardState.grid.map(row => row.map(cell => cell.isOriginalClue ? cell.value : 0)).flat() : null);
+
+                      const hostId = userProfile?.id || authUser?.uid || getOrCreateGuestIdentity().id;
+                      const hostName = getActiveDisplayName() || getOrCreateGuestIdentity().displayName;
+                      const { isLocked: effectiveLocked, pinHash: hashedPin } = await resolveRoomLockState(isRoomLocked, roomPin, rCode);
+
+                      await setDoc(doc(db, "rooms", rCode), {
+                        roomCode: rCode,
+                        seed: seed,
+                        difficulty: challengeDifficulty,
+                        sudokuVariant: "abc",
+                        ...(boardState?.gameMode === "custom" ? { gameMode: "custom" } : {}),
+                        hostId: hostId,
+                        hostName: hostName,
+                        createdById: hostId,
+                        createdByName: hostName,
+                        ...(puzzleFlat && puzzleFlat.length === 81 ? { puzzleFlat } : {}),
+                        mistakesLimit: challengeMistakeLimit,
+                        hintsLimit: challengeHintLimit,
+                        timerEnabled: challengeTimerEnabled,
+                        isLocked: effectiveLocked,
+                        pinHash: hashedPin,
+                        status: "active",
+                        createdAt: serverTimestamp(),
+                        updatedAt: serverTimestamp(),
+                        expiresAt: 0
+                      }, { merge: true });
+                    } catch (err) {
+                      console.error("[Firestore] Failed to update room for ABC SAME GAME:", err);
+                    }
+
+                    setEndGameStep(2);
+                  }}
+                  language={language}
+                />
+              );
+            })()}
+
             {/* 1. MULTIPLAYER LEADERBOARD MODAL (when isTrueMultiplayer is true and NOT a Daily Room) */}
-            {Boolean(isTrueMultiplayer && !isDailyRoomActive && !dailyChallengeActiveDate && !dailyResultModalState?.isOpen) && (
+            {Boolean(isTrueMultiplayer && !isDailyRoomActive && !dailyChallengeActiveDate && !dailyResultModalState?.isOpen && !(resolveSudokuVariant(boardState?.variant) === "abc" && boardState?.isGameOver && !(mistakeLimitEnabled && (boardState.maxMistakesLimit === 0 ? boardState.currentMistakesCount > 0 : boardState.currentMistakesCount >= (boardState.maxMistakesLimit ?? 3))) && endGameStep === 1)) && (
               <GameOverModal
-                isOpen={Boolean(showGameOverModal && isTrueMultiplayer && !isDailyRoomActive && !dailyChallengeActiveDate && !dailyResultModalState?.isOpen)}
+                isOpen={Boolean(showGameOverModal && isTrueMultiplayer && !isDailyRoomActive && !dailyChallengeActiveDate && !dailyResultModalState?.isOpen && !(resolveSudokuVariant(boardState?.variant) === "abc" && boardState?.isGameOver && !(mistakeLimitEnabled && (boardState.maxMistakesLimit === 0 ? boardState.currentMistakesCount > 0 : boardState.currentMistakesCount >= (boardState.maxMistakesLimit ?? 3))) && endGameStep === 1))}
                 isMultiplayer={Boolean(challengeMode)}
                 completedGames={completedGames}
                 onClose={() => {
@@ -23311,12 +25623,18 @@ export default function App() {
                   const entryFailed = Boolean(myEntry && (entryStatus === "mistake_game_over" || entryStatus === "failed" || Boolean(myEntry.failed) || (challengeMistakeLimit < 999 && (challengeMistakeLimit === 0 ? Number(myEntry.mistakes || 0) > 0 : Number(myEntry.mistakes || 0) >= challengeMistakeLimit))));
                   const entryLeft = Boolean(myEntry && !entryFailed && (entryStatus === "left" || entryStatus === "abandoned" || entryStatus === "forfeited" || Boolean(myEntry.isAbandoned)));
                   const entryWon = Boolean(myEntry && !entryFailed && !entryLeft && !myEntry.isPending && (Boolean(myEntry.isWon) || entryStatus === "won" || entryStatus === "completed" || entryStatus === "victory"));
+                  const resolvedFallbackVariant = resolveSudokuVariant(
+                    boardState?.variant ?? sudokuVariant
+                  );
                   return {
                     seed: challengeSeed,
                     isGameOver: entryWon || entryFailed || entryLeft,
                     maxMistakesLimit: challengeMistakeLimit,
                     currentMistakesCount: myEntry ? Number(myEntry.mistakes || 0) : 0,
-                    hintsCount: myEntry ? Number(myEntry.hints ?? myEntry.hintsUsed ?? 0) : 0
+                    hintsCount: myEntry ? Number(myEntry.hints ?? myEntry.hintsUsed ?? 0) : 0,
+                    ...(resolvedFallbackVariant !== "classic"
+                      ? { variant: resolvedFallbackVariant }
+                      : {}),
                   };
                 })() : null)}
                 mistakeLimitEnabled={mistakeLimitEnabled}
@@ -23385,6 +25703,7 @@ export default function App() {
                         roomCode: roomCode,
                         seed: seed,
                         difficulty: isDailyReplayRoom ? dailyChallengeDifficultyRef.current : challengeDifficulty,
+                        sudokuVariant: isDailyReplayRoom ? "classic" : resolveSudokuVariant(boardState?.variant),
                         ...(isDailyReplayRoom
                           ? { gameMode: "daily", dailyDate: dailyChallengeActiveDateRef.current }
                           : boardState?.gameMode === "custom"
@@ -23536,7 +25855,9 @@ export default function App() {
                       challengeHintLimit,
                       isCustomReplay ? { puzzle: boardState?.initialGrid, solution: solutionGrid } : undefined,
                       true,
-                      isCustomReplay ? "custom" : undefined
+                      isCustomReplay ? "custom" : undefined,
+                      undefined,
+                      resolveSudokuVariant(boardState?.variant)
                     );
                   }
                   setSessionSeconds(0);
@@ -23551,7 +25872,7 @@ export default function App() {
             )}
 
             {/* 2. SOLO GAME OVER AND VICTORY OVERLAY (when challengeMode is false OR offline fallback) */}
-            {boardState && showGameOverModal && (!isTrueMultiplayer) && !isDailyRoomActive && !dailyChallengeActiveDate && !isDailyReviewSession && !dailyResultModalState?.isOpen && !isPostGameDailyCalendarOpen && (
+            {boardState && showGameOverModal && (!isTrueMultiplayer) && !isDailyRoomActive && !dailyChallengeActiveDate && !isDailyReviewSession && !dailyResultModalState?.isOpen && !isPostGameDailyCalendarOpen && !(resolveSudokuVariant(boardState.variant) === "abc" && boardState.isGameOver && !(mistakeLimitEnabled && (boardState.maxMistakesLimit === 0 ? boardState.currentMistakesCount > 0 : boardState.currentMistakesCount >= (boardState.maxMistakesLimit ?? 3)))) && (
               <div className="fixed inset-0 z-50 bg-[#FDFBF7]/80 dark:bg-[#1A1A1A]/80 backdrop-blur-sm flex items-center justify-center p-6" style={{ paddingBottom: 'env(safe-area-inset-bottom)' }}>
                 {/* Backdrop click dismisser — closes overlay and reveals the completed board */}
                 <div
@@ -23889,7 +26210,9 @@ export default function App() {
                           undefined,
                           isCustomReplay ? { puzzle: boardState?.initialGrid, solution: solutionGrid } : undefined,
                           false,
-                          isCustomReplay ? "custom" : undefined
+                          isCustomReplay ? "custom" : undefined,
+                          undefined,
+                          resolveSudokuVariant(boardState?.variant ?? sudokuVariant)
                         );
                         setIsTimerPaused(false);
                         setShowGameOverModal(false);
@@ -23905,7 +26228,18 @@ export default function App() {
                     <button
                       onClick={() => {
                         playClickSound();
-                        generateAndSetNewPuzzle(difficulty, undefined, undefined, undefined, undefined, undefined, false);
+                        generateAndSetNewPuzzle(
+                          difficulty,
+                          undefined,
+                          undefined,
+                          undefined,
+                          undefined,
+                          undefined,
+                          false,
+                          undefined,
+                          undefined,
+                          resolveSudokuVariant(boardState?.variant ?? sudokuVariant)
+                        );
                         setIsTimerPaused(false);
                         setShowGameOverModal(false);
                         setWasDisconnectedMultiplayer(false);
@@ -23935,6 +26269,11 @@ export default function App() {
             fromGameplaySettings={fromGameplaySettings}
             darkMode={darkMode}
             setDarkMode={handleToggleDarkMode}
+            boardStyle={sudokuBoardStyle}
+            onOpenThemeModal={() => {
+              playClickSound();
+              setShowSudokuThemeModal(true);
+            }}
             soundEffects={soundEffects}
             setSoundEffects={handleToggleSoundEffects}
             vibrations={vibrations}
@@ -24732,21 +27071,27 @@ export default function App() {
 
         {/* PANE: BLOCK SYNC (/blocks) */}
         {currentScreen === "blocks" && (() => {
-          const blockSyncGameNode = (
+          const blocksUid =
+            isGuestSession || !auth.currentUser || auth.currentUser.isAnonymous
+              ? null
+              : authUser?.uid || auth.currentUser.uid;
+          const isInBlockBoard = Boolean(activeBlockSyncConfig || activeBlockSyncRoom);
+          const blockSyncContentNode = isInBlockBoard ? (
             <BlockSyncGame
-              key={`blocks-${isGuestSession ? "guest" : (authUser?.uid || "guest")}`}
+              key={`blocks-${blocksUid || "guest"}-${activeBlockSyncConfig?.seed ?? "free"}-${activeBlockSyncConfig?.mode ?? "classic"}`}
               darkMode={darkMode}
-              uid={isGuestSession ? null : (authUser?.uid ?? null)}
+              uid={blocksUid}
               soundEffects={soundEffects}
               vibrations={vibrations}
               language={language}
               isSettingsOpen={showBlockSyncSettings}
+              launchConfig={activeBlockSyncConfig}
               hasPendingMultiplayerRoom={Boolean(
-                !activeBlockSyncRoom &&
-                  getMostRecentPendingBlocksRoom(isGuestSession ? null : (authUser?.uid ?? null))
+                !activeBlockSyncRoom && getMostRecentPendingBlocksRoom(blocksUid)
               )}
               suppressAutoHowToPlay={Boolean(
                 showBlockSyncSettings ||
+                  inspectingBlockMatch ||
                   blockSyncResumeChoiceState ||
                   showBlockSyncRoomInviteModal ||
                   blockSyncResultsModal ||
@@ -24761,7 +27106,14 @@ export default function App() {
               onToggleSoundEffects={handleToggleSoundEffects}
               onToggleVibrations={handleToggleVibrations}
               onLanguageChange={handleLanguageChange}
-              onBackHome={() => handleNavigateHome()}
+              onBackHome={() => {
+                const prevCode = activeBlockSyncRoomRef.current?.roomCode;
+                if (prevCode) {
+                  leaveSecondaryMultiplayerRoom("blocks", prevCode);
+                }
+                setActiveBlockSyncRoom(null);
+                setActiveBlockSyncConfig(null);
+              }}
               onOpenMoreGames={() => {
                 handleNavigateHome();
                 if (typeof window !== "undefined") {
@@ -24781,47 +27133,118 @@ export default function App() {
                   }
                 });
               }}
+              onModalOpenChange={setIsBlocksModalOpen}
+              closeModalRef={closeBlocksSubModalRef}
+              registerReplayTrigger={(fn) => {
+                blockSyncReplayTriggerRef.current = fn;
+              }}
               multiplayerRoom={activeBlockSyncRoom}
               roomStandings={blockSyncRoomStandings}
               onSubmitRoomResult={handleSubmitBlockSyncRoomResult}
               onLeaveMultiplayerRoom={() => {
+                const prevCode = activeBlockSyncRoomRef.current?.roomCode;
+                if (prevCode) {
+                  leaveSecondaryMultiplayerRoom("blocks", prevCode);
+                }
                 setActiveBlockSyncRoom(null);
-                setCurrentScreen("home");
+                setActiveBlockSyncConfig(null);
               }}
+            />
+          ) : (
+            <BlockSyncHomeView
+              key={`blocks-home-${blocksUid || "guest"}-${blocksVaultRevision}`}
+              uid={blocksUid}
+              darkMode={darkMode}
+              soundEffects={soundEffects}
+              vibrations={vibrations}
+              isOnline={isOnline}
+              isExternalOverlayOpen={Boolean(
+                showBlockSyncSettings ||
+                  inspectingBlockMatch ||
+                  blockSyncResumeChoiceState ||
+                  showBlockSyncRoomInviteModal ||
+                  blockSyncResultsModal ||
+                  showUpdateRequiredModal ||
+                  showMultiplayerForkModal ||
+                  showCreateChallengeModal ||
+                  showJoinRoomModal ||
+                  showInviteModal ||
+                  showBellInvitesModal ||
+                  showAuthModal ||
+                  activeCompliancePage ||
+                  showDisplayNameModal ||
+                  showDeleteAccountModal
+              )}
+              onStartGame={(cfg) => {
+                const prevCode = activeBlockSyncRoomRef.current?.roomCode;
+                const nextCode = cfg.multiplayerRoom?.roomCode;
+                if (prevCode && prevCode !== nextCode) {
+                  leaveSecondaryMultiplayerRoom("blocks", prevCode);
+                }
+                setActiveBlockSyncRoom(cfg.multiplayerRoom ?? null);
+                setActiveBlockSyncConfig(cfg);
+              }}
+              onOpenMultiplayer={() => {
+                triggerHapticTap(vibrations);
+                openMultiplayerForGame("blocks", () => {
+                  setShowMultiplayerForkModal(true);
+                });
+              }}
+              onSelectShelfGame={(targetGame) => {
+                if (targetGame === "memory") {
+                  playOsAirDewClick();
+                  triggerHapticTap(vibrations);
+                  handleOpenMemorySyncEntry();
+                } else if (targetGame === "blocks") {
+                  handleOpenBlockSyncEntry();
+                } else {
+                  playOsAirDewClick();
+                  handleNavigateHome();
+                }
+              }}
+              shelfResetKey={`${currentScreen}-${isInBlockBoard ? "in" : "home"}-${showSettingsModal ? "s1" : "s0"}-${showBlockSyncSettings ? "b1" : "b0"}`}
+              onModalOpenChange={setIsBlocksModalOpen}
+              closeModalRef={closeBlocksSubModalRef}
             />
           );
 
           if (Capacitor.isNativePlatform()) {
-            return blockSyncGameNode;
+            return (
+              <div className="flex-1 min-h-0 h-full w-full flex flex-col">
+                {blockSyncContentNode}
+              </div>
+            );
           }
 
           return (
             <div
               id="blocks-web-scroll-container"
-              className={`flex-1 min-h-0 h-full w-full overflow-y-auto overscroll-y-contain flex flex-col ${
-                darkMode ? "bg-[#141A21]" : "bg-[#F4F8FB]"
-              }`}
+              className={`flex-1 min-h-0 h-full w-full ${
+                isInBlockBoard ? "overflow-y-auto overscroll-y-contain" : "overflow-hidden"
+              } flex flex-col ${darkMode ? "bg-[#141A21]" : "bg-[#F4F8FB]"}`}
             >
               <div className="w-full h-full min-h-full shrink-0 flex flex-col">
-                {blockSyncGameNode}
+                {blockSyncContentNode}
               </div>
-              <BlockSyncWebGuide
-                darkMode={darkMode}
-                onNavigateHome={() => handleNavigateHome()}
-                onNavigateLegal={(page) => navigateToScreen(page)}
-                onNavigateWebPath={(path) => {
-                  if (isBlocksPath(path)) {
-                    navigateToScreen("blocks");
-                  } else {
-                    handleNavigateHome();
+              {isInBlockBoard && (
+                <BlockSyncWebGuide
+                  darkMode={darkMode}
+                  onNavigateHome={() => handleNavigateHome()}
+                  onNavigateLegal={(page) => navigateToScreen(page)}
+                  onNavigateWebPath={(path) => {
+                    if (isBlocksPath(path)) {
+                      navigateToScreen("blocks");
+                    } else {
+                      handleNavigateHome();
+                    }
+                  }}
+                  onScrollToBoard={() =>
+                    document
+                      .getElementById("blocks-web-scroll-container")
+                      ?.scrollTo({ top: 0, behavior: "smooth" })
                   }
-                }}
-                onScrollToBoard={() =>
-                  document
-                    .getElementById("blocks-web-scroll-container")
-                    ?.scrollTo({ top: 0, behavior: "smooth" })
-                }
-              />
+                />
+              )}
             </div>
           );
         })()}
@@ -24851,18 +27274,56 @@ export default function App() {
                     showAuthModal ||
                     activeCompliancePage ||
                     showUpdateRequiredModal ||
-                    showMemorySettings
+                    showMemorySettings ||
+                    inspectingMemoryMatch
                   )
                 }
                 playerName={resolveMemoryPlayerName()}
                 roomStandings={memoryRoomStandings}
                 onPlayAgain={() => {
+                  const prevRoom = activeMemoryConfigRef.current?.multiplayerRoom;
+                  if (prevRoom) {
+                    const nextRoundId = createMemoryRoundId();
+                    const nextRoom: MemoryRoomConfig = {
+                      ...prevRoom,
+                      roundId: nextRoundId,
+                    };
+                    if (isOnline) {
+                      const pName =
+                        getActiveDisplayName() || getOrCreateGuestIdentity().displayName;
+                      const gId =
+                        userProfileRef.current?.id ||
+                        userProfile?.id ||
+                        getOrCreateGuestIdentity().id;
+                      void setDoc(
+                        doc(db, "rooms", prevRoom.roomCode),
+                        {
+                          roundId: nextRoundId,
+                          round: increment(1),
+                          updatedAt: serverTimestamp(),
+                        },
+                        { merge: true }
+                      ).catch((err) => {
+                        console.warn("[MemoryMultiplayer] Replay round bump warning:", err);
+                      });
+                      void joinMemoryRoom(prevRoom.roomCode, {
+                        isDirectInvite: true,
+                        roundId: nextRoundId,
+                        forceResetRound: true,
+                        playerName: pName,
+                        guestId: gId,
+                      });
+                    }
+                    setActiveMemoryConfig((prev) =>
+                      prev
+                        ? { ...prev, multiplayerRoom: nextRoom, pendingRoomSession: null }
+                        : null
+                    );
+                    setMemoryRunKey((k) => k + 1);
+                    return;
+                  }
                   setActiveMemoryConfig((prev) => {
                     if (!prev) return null;
-                    // Multiplayer rooms preserve exact deterministic seed on replay
-                    if (prev.multiplayerRoom) {
-                      return { ...prev, pendingRoomSession: null };
-                    }
                     return {
                       ...prev,
                       seed: `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`,
@@ -24870,10 +27331,10 @@ export default function App() {
                   });
                   setMemoryRunKey((k) => k + 1);
                 }}
-                onBackToMemoryHome={() => setActiveMemoryConfig(null)}
+                onBackToMemoryHome={() => exitMemoryBoardToHome(false)}
                 onOpenMultiplayer={() => {
                   triggerHapticTap(vibrations);
-                  playClickSound();
+                  playMemorySignatureModalCue(true, soundEffects);
                   openMultiplayerForGame("memory", () => {
                     if (activeMemoryConfig?.multiplayerRoom) {
                       setMemoryMultiplayerModalMode("inroom");
@@ -24907,26 +27368,25 @@ export default function App() {
               soundEffects={soundEffects}
               vibrations={vibrations}
               onStartGame={(cfg) => {
-                setActiveMemoryConfig(cfg);
-                setMemoryRunKey((k) => k + 1);
+                launchMemoryBoard(cfg);
               }}
               onOpenMultiplayer={() => {
                 triggerHapticTap(vibrations);
-                playClickSound();
                 openMultiplayerForGame("memory", () => {
                   setShowMultiplayerForkModal(true);
                 });
               }}
               onSelectShelfGame={(targetGame) => {
                 if (targetGame === "blocks") {
-                  playClickSound();
+                  playOsAirDewClick();
                   triggerHapticTap(vibrations);
                   handleOpenBlockSyncEntry();
                 } else if (targetGame === "memory") {
-                  playClickSound();
+                  playOsAirDewClick();
                   triggerHapticTap(vibrations);
                   handleOpenMemorySyncEntry();
                 } else {
+                  playOsAirDewClick();
                   handleNavigateHome();
                 }
               }}
@@ -24943,7 +27403,11 @@ export default function App() {
             darkMode={darkMode}
             language={language}
             onStartDifficulty={(diff) =>
-              handleSelectDifficultySilo(diff, { startNewGame: true, scrollToBoard: true })
+              handleSelectDifficultySilo(diff, {
+                startNewGame: true,
+                scrollToBoard: true,
+                variant: sudokuVariant,
+              })
             }
             onOpenDailyChallenge={() => navigateToScreen("daily-challenge")}
             onOpenSolver={() => navigateToScreen("solver")}
@@ -24961,7 +27425,11 @@ export default function App() {
               darkMode={darkMode}
               language={language}
               onStartDifficulty={(diff) =>
-                handleSelectDifficultySilo(diff, { startNewGame: true, scrollToBoard: true })
+                handleSelectDifficultySilo(diff, {
+                  startNewGame: true,
+                  scrollToBoard: true,
+                  variant: sudokuVariant,
+                })
               }
               onOpenDailyChallenge={() => navigateToScreen("daily-challenge")}
               onOpenSolver={() => navigateToScreen("solver")}
@@ -25589,136 +28057,122 @@ export default function App() {
 
 
       {/* 🤝 TOGETHER MODE: UNIFIED MULTIPLAYER MODAL WRAPPER (LOBBY | JOIN | CREATE) */}
-      {(showMultiplayerForkModal || showJoinRoomModal || showCreateChallengeModal) && (
-        <div
-          className="fixed inset-0 z-[10000] flex items-center justify-center bg-black/60 backdrop-blur-xs p-4"
-        >
-          {/* Backdrop click dismisser (disabled for JoinRoomModal and CreateChallengeModal to prevent accidental closure while typing) */}
-          <div
-            className={`absolute inset-0 ${(showJoinRoomModal || showCreateChallengeModal) ? "pointer-events-none" : "cursor-pointer"}`}
-            onClick={() => {
-              if (showJoinRoomModal || showCreateChallengeModal) return;
-              playClickSound();
-              setShowMultiplayerForkModal(false);
-              if (openedCreateFromMultiplayerResult) {
-                setOpenedCreateFromMultiplayerResult(false);
-                setShowGameOverModal(true);
-                setEndGameStep(1);
-              }
-              if (currentScreen === "game" && !boardState?.isGameOver) {
-                setIsTimerPaused(false);
-              }
-            }}
-          />
+      {/* 1. ROUTE SELECTION (LOBBY) */}
+      <MultiplayerForkModal
+        isOpen={showMultiplayerForkModal}
+        activeGame={
+          currentScreen === "memory"
+            ? "memory"
+            : currentScreen === "blocks"
+              ? "blocks"
+              : "sudoku"
+        }
+        onClose={() => {
+          setShowMultiplayerForkModal(false);
+          if (openedCreateFromMultiplayerResult) {
+            setOpenedCreateFromMultiplayerResult(false);
+            setShowGameOverModal(true);
+            setEndGameStep(1);
+          }
+          if (currentScreen === "game" && !boardState?.isGameOver) {
+            setIsTimerPaused(false);
+          }
+        }}
+        onCreateRoom={() => openCreateRoomModal()}
+        onOpenJoinRoom={() => {
+          setShowMultiplayerForkModal(false);
+          setJoinRoomCodeInput("");
+          setJoinRoomPinInput("");
+          setJoinRoomError(null);
+          setShowJoinRoomModal(true);
+        }}
+        pendingBlocksRoom={getMostRecentPendingBlocksRoom(
+          isGuestSession ? null : (authUser?.uid ?? null)
+        )}
+        onResumePendingBlocksRoom={(session) => {
+          setShowMultiplayerForkModal(false);
+          setShowJoinRoomModal(false);
+          setShowCreateChallengeModal(false);
+          setOpenedCreateFromMultiplayerResult(false);
+          setActiveBlockSyncRoom(session.config);
+          setActiveBlockSyncConfig({
+            mode: session.config.mode,
+            timeLimitSec: session.config.timeLimitSec,
+            undoAllowed: session.config.undoAllowed,
+            seed: session.config.roomSeed,
+            multiplayerRoom: session.config,
+          });
+          navigateToScreen("blocks");
+        }}
+        pendingMemoryRoom={getMostRecentPendingMemoryRoom(
+          isGuestSession ? null : (authUser?.uid ?? null)
+        )}
+        onResumePendingMemoryRoom={(session) => {
+          setShowMultiplayerForkModal(false);
+          setShowJoinRoomModal(false);
+          setShowCreateChallengeModal(false);
+          setOpenedCreateFromMultiplayerResult(false);
+          setMemoryMultiplayerModalMode(null);
+          navigateToScreen("memory");
+          launchMemoryBoard({
+            mode: session.config.mode,
+            gridSize: session.config.gridSize,
+            categories: session.config.categories,
+            seed: session.config.seed,
+            showLabelsClassic: false,
+            wavePeekEnabled: Boolean(session.config.initialWavePeek),
+            timeRushEnabled: Boolean(session.config.timeRush),
+            multiplayerRoom: session.config,
+            pendingRoomSession: session,
+          });
+        }}
+        isOnline={isOnline}
+        darkMode={darkMode}
+        playClickSound={playClickSound}
+      />
 
-          {/* 1. ROUTE SELECTION (LOBBY) */}
-          {showMultiplayerForkModal && (
-            <MultiplayerForkModal
-              isOpen={true}
-              activeGame={
-                currentScreen === "memory"
-                  ? "memory"
-                  : currentScreen === "blocks"
-                    ? "blocks"
-                    : "sudoku"
-              }
-              onClose={() => {
-                setShowMultiplayerForkModal(false);
-                if (openedCreateFromMultiplayerResult) {
-                  setOpenedCreateFromMultiplayerResult(false);
-                  setShowGameOverModal(true);
-                  setEndGameStep(1);
-                }
-                if (currentScreen === "game" && !boardState?.isGameOver) {
-                  setIsTimerPaused(false);
-                }
-              }}
-              onCreateRoom={() => openCreateRoomModal()}
-              onOpenJoinRoom={() => {
-                setShowMultiplayerForkModal(false);
-                setJoinRoomCodeInput("");
-                setJoinRoomPinInput("");
-                setJoinRoomError(null);
-                setShowJoinRoomModal(true);
-              }}
-              pendingBlocksRoom={getMostRecentPendingBlocksRoom(
-                isGuestSession ? null : (authUser?.uid ?? null)
-              )}
-              onResumePendingBlocksRoom={(session) => {
-                setShowMultiplayerForkModal(false);
-                setShowJoinRoomModal(false);
-                setShowCreateChallengeModal(false);
-                setOpenedCreateFromMultiplayerResult(false);
-                setActiveBlockSyncRoom(session.config);
-                navigateToScreen("blocks");
-              }}
-              pendingMemoryRoom={getMostRecentPendingMemoryRoom(
-                isGuestSession ? null : (authUser?.uid ?? null)
-              )}
-              onResumePendingMemoryRoom={(session) => {
-                setShowMultiplayerForkModal(false);
-                setShowJoinRoomModal(false);
-                setShowCreateChallengeModal(false);
-                setOpenedCreateFromMultiplayerResult(false);
-                setMemoryMultiplayerModalMode(null);
-                setActiveMemoryConfig({
-                  mode: session.config.mode,
-                  gridSize: session.config.gridSize,
-                  categories: session.config.categories,
-                  seed: session.config.seed,
-                  showLabelsClassic: false,
-                  wavePeekEnabled: Boolean(session.config.initialWavePeek),
-                  timeRushEnabled: Boolean(session.config.timeRush),
-                  multiplayerRoom: session.config,
-                  pendingRoomSession: session,
-                });
-                setMemoryRunKey((k) => k + 1);
-                navigateToScreen("memory");
-              }}
-              isOnline={isOnline}
-              darkMode={darkMode}
-              playClickSound={playClickSound}
-            />
-          )}
+      {/* 2. JOIN ROOM BY CODE */}
+      <JoinRoomModal
+        isOpen={showJoinRoomModal}
+        onClose={() => setShowJoinRoomModal(false)}
+        onBack={() => {
+          setShowJoinRoomModal(false);
+          setShowMultiplayerForkModal(true);
+        }}
+        roomCodeInput={joinRoomCodeInput}
+        setRoomCodeInput={setJoinRoomCodeInput}
+        roomPinInput={joinRoomPinInput}
+        setRoomPinInput={setJoinRoomPinInput}
+        joinRoomError={joinRoomError}
+        setJoinRoomError={setJoinRoomError}
+        isJoiningRoomLoading={isJoiningRoomLoading}
+        onJoinRoom={handleExecuteJoinRoomByCode}
+        isOnline={isOnline}
+        darkMode={darkMode}
+        playClickSound={playClickSound}
+        activeGame={
+          currentScreen === "memory"
+            ? "memory"
+            : currentScreen === "blocks"
+              ? "blocks"
+              : "sudoku"
+        }
+      />
 
-          {/* 2. JOIN ROOM BY CODE */}
-          {showJoinRoomModal && (
-            <JoinRoomModal
-              isOpen={true}
-              onClose={() => setShowJoinRoomModal(false)}
-              onBack={() => {
-                setShowJoinRoomModal(false);
-                setShowMultiplayerForkModal(true);
-              }}
-              roomCodeInput={joinRoomCodeInput}
-              setRoomCodeInput={setJoinRoomCodeInput}
-              roomPinInput={joinRoomPinInput}
-              setRoomPinInput={setJoinRoomPinInput}
-              joinRoomError={joinRoomError}
-              setJoinRoomError={setJoinRoomError}
-              isJoiningRoomLoading={isJoiningRoomLoading}
-              onJoinRoom={handleExecuteJoinRoomByCode}
-              isOnline={isOnline}
-              darkMode={darkMode}
-              playClickSound={playClickSound}
-              activeGame={
-                currentScreen === "memory"
-                  ? "memory"
-                  : currentScreen === "blocks"
-                    ? "blocks"
-                    : "sudoku"
-              }
-            />
-          )}
-
-          {/* 3. CREATE / CHALLENGE SETUP */}
-          <CreateChallengeModal
-            isOpen={showCreateChallengeModal}
+      {/* 3. CREATE / CHALLENGE SETUP */}
+      <CreateChallengeModal
+        isOpen={showCreateChallengeModal}
             currentUserId={userProfile?.id || auth.currentUser?.uid || getActiveAuthUid() || undefined}
             onClose={() => {
               setShowCreateChallengeModal(false);
               setOpenedCreateFromMultiplayerResult(false);
               setShowGameOverModal(false);
+              createModalRoomCodeRef.current = null;
+              setCreateModalRoomSeed(null);
+              if (currentScreenRef.current === "game" || currentScreenRef.current === "home") {
+                setSelectedCreateRoomGame("sudoku");
+                selectedCreateRoomGameRef.current = "sudoku";
+              }
               if (!challengeMode) {
                 isDailyRoomRef.current = false;
                 setIsDailyRoomActive(false);
@@ -25733,6 +28187,12 @@ export default function App() {
             onBack={openedCreateFromMultiplayerResult ? () => {
               setShowCreateChallengeModal(false);
               setOpenedCreateFromMultiplayerResult(false);
+              createModalRoomCodeRef.current = null;
+              setCreateModalRoomSeed(null);
+              if (currentScreenRef.current === "game" || currentScreenRef.current === "home") {
+                setSelectedCreateRoomGame("sudoku");
+                selectedCreateRoomGameRef.current = "sudoku";
+              }
               if (!challengeMode) {
                 isDailyRoomRef.current = false;
                 setIsDailyRoomActive(false);
@@ -25747,6 +28207,12 @@ export default function App() {
               setEndGameStep(1);
             } : () => {
               setShowCreateChallengeModal(false);
+              createModalRoomCodeRef.current = null;
+              setCreateModalRoomSeed(null);
+              if (currentScreenRef.current === "game" || currentScreenRef.current === "home") {
+                setSelectedCreateRoomGame("sudoku");
+                selectedCreateRoomGameRef.current = "sudoku";
+              }
               if (!challengeMode) {
                 isDailyRoomRef.current = false;
                 setIsDailyRoomActive(false);
@@ -25759,7 +28225,13 @@ export default function App() {
               }
               setShowMultiplayerForkModal(true);
             }}
-            challengeSeed={challengeSeed}
+            challengeSeed={
+              isDailyRoomActive
+                ? challengeSeed
+                : selectedCreateRoomGame === "sudoku"
+                  ? (createModalRoomSeed ?? challengeSeed)
+                  : (createModalRoomSeed ?? challengeSeed)
+            }
             boardState={boardState}
             isRoomLocked={isRoomLocked}
             setIsRoomLocked={setIsRoomLocked}
@@ -25802,6 +28274,10 @@ export default function App() {
             onMistakeLimitAbove3={triggerMistakeLimitAlert}
             onHintLimitAbove3={triggerHintLimitAlert}
             isOnline={isOnline}
+            onOfflineToast={() => {
+              triggerHapticTap(vibrations);
+              showToast(t("noInternetConnection") || "No internet connection", "offline");
+            }}
             darkMode={darkMode}
             playClickSound={playClickSound}
             isDailyChallenge={isDailyRoomActive}
@@ -25810,9 +28286,34 @@ export default function App() {
               if (!isDailyRoomActive) {
                 setSelectedCreateRoomGame(game);
                 selectedCreateRoomGameRef.current = game;
-                if (isOnline) {
-                  void updateRoomSettingsInFirestore({ gameType: game });
+                if (
+                  game === "sudoku" &&
+                  createModalRoomCodeRef.current &&
+                  /^\d{6}$/.test(createModalRoomCodeRef.current)
+                ) {
+                  setChallengeSeed(Number(createModalRoomCodeRef.current));
+                  setActiveGameId(createModalRoomCodeRef.current);
                 }
+                if (isOnline) {
+                  void updateRoomSettingsInFirestore({
+                    gameType: game,
+                    ...(game === "sudoku"
+                      ? { sudokuVariant: createRoomSudokuVariantRef.current }
+                      : {}),
+                  });
+                }
+              }
+            }}
+            sudokuVariant={createRoomSudokuVariant}
+            onChangeSudokuVariant={(nextVariant) => {
+              const resolved = resolveSudokuVariant(nextVariant);
+              setCreateRoomSudokuVariant(resolved);
+              createRoomSudokuVariantRef.current = resolved;
+              if (!isDailyRoomActive && isOnline) {
+                void updateRoomSettingsInFirestore({
+                  gameType: "sudoku",
+                  sudokuVariant: resolved,
+                });
               }
             }}
             blocksRoomMode={blocksRoomMode}
@@ -25900,9 +28401,7 @@ export default function App() {
                 void updateRoomSettingsInFirestore({ gameType: "memory", timeRush });
               }
             }}
-          />
-        </div>
-      )}
+      />
 
       {/* 🧩 BLOCK SYNC DUAL-TRACK RESUME CHOICE MODAL */}
       <BlockSyncResumeChoiceModal
@@ -25913,11 +28412,19 @@ export default function App() {
         onResumeMultiplayer={(session) => {
           setBlockSyncResumeChoiceState(null);
           setActiveBlockSyncRoom(session.config);
+          setActiveBlockSyncConfig({
+            mode: session.config.mode,
+            timeLimitSec: session.config.timeLimitSec,
+            undoAllowed: session.config.undoAllowed,
+            seed: session.config.roomSeed,
+            multiplayerRoom: session.config,
+          });
           navigateToScreen("blocks");
         }}
         onPlaySoloClassic={() => {
           setBlockSyncResumeChoiceState(null);
           setActiveBlockSyncRoom(null);
+          setActiveBlockSyncConfig({ mode: "classic", undoAllowed: true });
           navigateToScreen("blocks");
         }}
         onClose={() => setBlockSyncResumeChoiceState(null)}
@@ -26463,6 +28970,13 @@ export default function App() {
           boardState={{
             seed: notificationResultModal?.seed,
             ...(isActiveMatchingRoom && boardState?.grid ? { grid: boardState.grid } : {}),
+            ...(() => {
+              const modalVariant = resolveSudokuVariant(
+                notificationResultModal?.sudokuVariant ??
+                  (isActiveMatchingRoom ? boardState?.variant : undefined)
+              );
+              return modalVariant !== "classic" ? { variant: modalVariant } : {};
+            })(),
             isGameOver: myIsTerminal,
             maxMistakesLimit: mLim,
             currentMistakesCount: myMistakes,
@@ -26504,8 +29018,17 @@ export default function App() {
             const diff = notificationResultModal?.difficulty || "EASY";
             const parts = notificationResultModal?.participants || [];
             const nDailyDate = notificationResultModal?.gameMode === "daily" ? notificationResultModal?.dailyDate : null;
+            const nVariant = nDailyDate
+              ? "classic"
+              : resolveSudokuVariant(
+                  notificationResultModal?.sudokuVariant ??
+                    (isActiveMatchingRoom ? boardState?.variant : undefined)
+                );
 
             setRematchMatchMode("replay");
+            setSudokuVariant(nVariant);
+            setCreateRoomSudokuVariant(nVariant);
+            createRoomSudokuVariantRef.current = nVariant;
             const othersList: Array<{ id: string; name: string; isReal: boolean }> = [];
             parts.forEach((r: any) => {
               if (r.userId !== userProfile?.id && !othersList.some(o => o.id === r.userId)) {
@@ -26664,7 +29187,11 @@ export default function App() {
               setTimerEnabled(tEnabled);
 
               registerChallengeJoin(roomCode);
-              generateAndSetNewPuzzle(diff, targetSeed, mLimit, tEnabled, hLimit, undefined, true);
+              const rematchVariant = resolveSudokuVariant(
+                notificationResultModal?.sudokuVariant ?? boardState?.variant
+              );
+              setSudokuVariant(rematchVariant);
+              generateAndSetNewPuzzle(diff, targetSeed, mLimit, tEnabled, hLimit, undefined, true, undefined, undefined, rematchVariant);
             }
             setSessionSeconds(0);
             setIsTimerPaused(false);
@@ -27648,6 +30175,7 @@ export default function App() {
                         playClickSound();
 
                         handleToggleDarkMode(DEFAULT_SETTINGS.darkMode);
+                        handleSelectBoardStyle("classic");
                         handleToggleSoundEffects(DEFAULT_SETTINGS.soundEffects);
                         handleToggleVibrations(DEFAULT_SETTINGS.hapticVibrations);
                         handleToggleNotifications(DEFAULT_SETTINGS.pushNotifications);
@@ -28171,83 +30699,114 @@ export default function App() {
           0
         );
 
+        const formatMemoryRunSizeLabel = (run: MemoryRunStats) => {
+          if (typeof run.gridSize === "number" || run.mode === "flash") {
+            return t("memory_tiles_count", { count: Number(run.gridSize) || run.totalPairs });
+          }
+          if (run.gridSize === "6x6") {
+            if (run.totalPairs === 18) return "6 × 6";
+            if (run.totalPairs === 14) return "4 × 7";
+            return "4 × 6";
+          }
+          return String(run.gridSize).replace("x", " × ");
+        };
+
         const memoryHistoryItems: GameSettingsHistoryItem[] = vault.recentRuns.map((run, idx) => {
           const modeTitle =
             run.mode === "smart"
-              ? "Smart Pairs"
+              ? t("memory_mode_smart_pair")
               : run.mode === "flash"
-                ? "Flash Match"
-                : "Classic";
-          const sizeLabel =
-            typeof run.gridSize === "number" ? `${run.gridSize} tiles` : String(run.gridSize);
+                ? t("memory_mode_flash")
+                : t("memory_mode_classic");
+          const sizeLabel = formatMemoryRunSizeLabel(run);
+          const roomTag = run.roomCode
+            ? ` · ${t("memory_room_chip", { code: run.roomCode })}`
+            : "";
+          const rankPrefix =
+            run.roomCode && run.playerRank ? `#${run.playerRank} · ` : "";
           return {
             id: `${run.completedAt}-${idx}`,
-            title: `${modeTitle} · ${sizeLabel}`,
-            subtitle: `${run.elapsedSeconds}s · ${run.moves} moves · ${run.accuracyPct}% accuracy`,
+            title: `${modeTitle} · ${sizeLabel}${roomTag}`,
+            subtitle: t("memory_run_subtitle", {
+              seconds: run.elapsedSeconds,
+              moves: run.moves,
+              accuracy: run.accuracyPct,
+            }),
             badgeText: run.isDaily
-              ? "Daily"
+              ? t("memory_daily_label")
               : run.isNewBest
-                ? `Best · ${run.score}`
-                : `${run.score} pts`,
+                ? t("memory_best_badge_pts", { score: run.score })
+                : `${rankPrefix}${t("memory_pts_value", { score: run.score })}`,
             isWin: run.matchedPairs >= run.totalPairs,
+            onClick: () => setInspectingMemoryMatch(run),
           };
         });
 
         const memoryStatCards: GameSettingsStatCard[] = [
           {
             id: "best-score",
-            label: "Best Score",
+            label: t("memory_best_score_label"),
             value: overallBestScore,
-            subLabel: `${totalGamesPlayed} played`,
+            subLabel: t("memory_played_count", { count: totalGamesPlayed }),
           },
           {
             id: "games-won",
-            label: "Games Won",
+            label: t("memory_games_won_label"),
             value: totalGamesWon,
             subLabel:
               totalGamesPlayed > 0
-                ? `${Math.round((totalGamesWon / totalGamesPlayed) * 100)}% win rate`
-                : "No runs yet",
+                ? t("memory_win_rate_pct", {
+                    pct: Math.round((totalGamesWon / totalGamesPlayed) * 100),
+                  })
+                : t("memory_no_runs_yet"),
           },
           {
             id: "best-accuracy",
-            label: "Best Accuracy",
+            label: t("memory_best_accuracy_label"),
             value: `${overallBestAccuracy}%`,
-            subLabel: "All modes",
+            subLabel: t("memory_all_modes_label"),
           },
           {
             id: "daily-streak",
-            label: "Daily Streak",
+            label: t("memory_daily_streak"),
             value: vault.dailyStreak || 0,
-            subLabel: "Official seed",
+            subLabel: t("memory_official_seed_label"),
           },
         ];
 
         const memoryStatSummaryRows = [
           {
             id: "classic-best",
-            label: "Classic Best Score",
-            value: `${vault.bestByMode.classic?.bestScore || 0} pts`,
+            label: t("memory_classic_best_score"),
+            value: t("memory_pts_value", {
+              score: vault.bestByMode.classic?.bestScore || 0,
+            }),
           },
           {
             id: "smart-best",
-            label: "Smart Pairs Best Score",
-            value: `${vault.bestByMode.smart?.bestScore || 0} pts`,
+            label: t("memory_smart_best_score"),
+            value: t("memory_pts_value", {
+              score: vault.bestByMode.smart?.bestScore || 0,
+            }),
           },
           {
             id: "flash-best",
-            label: "Flash Match Best Score",
-            value: `${vault.bestByMode.flash?.bestScore || 0} pts`,
+            label: t("memory_flash_best_score"),
+            value: t("memory_pts_value", {
+              score: vault.bestByMode.flash?.bestScore || 0,
+            }),
           },
           {
             id: "total-matches",
-            label: "Total Matches Played",
+            label: t("memory_total_matches_played"),
             value: String(totalGamesPlayed),
           },
         ];
 
         return (
-          <GameSettingsShell
+          <>
+            <GameSettingsShell
+              key="game-settings-shell"
             isOpen={showMemorySettings}
             gameId="memory"
             gameDisplayName="Memory Sync"
@@ -28301,9 +30860,10 @@ export default function App() {
                   console.warn("[Firestore] Failed to reset Memory Sync cloud data:", err);
                 });
               }
-              setActiveMemoryConfig(null);
+              exitMemoryBoardToHome(false);
+              setInspectingMemoryMatch(null);
               setMemoryVaultRevision((r) => r + 1);
-              showToast("Memory Sync progress reset.", "info");
+              showToast(t("memory_progress_reset_toast"), "info");
             }}
             onDeleteMoLogicAccount={handleDeleteAccountAndData}
             isDeletingAccount={isDeletingAccount}
@@ -28342,18 +30902,736 @@ export default function App() {
             }
             onGoHome={
               activeMemoryConfig
-                ? () => setActiveMemoryConfig(null)
+                ? () => exitMemoryBoardToHome(false)
                 : () => handleNavigateHome()
             }
             suspendKeyboardLayer={Boolean(
-              showDisplayNameModal ||
+              inspectingMemoryMatch ||
+                showDisplayNameModal ||
                 activeCompliancePage ||
                 showDeleteAccountModal ||
                 showAuthModal
             )}
+            backHandlerRef={memorySettingsBackRef}
+            onSubViewDepthChange={setGameSettingsSubViewDepth}
             onClose={() => setShowMemorySettings(false)}
-            playClickSound={playClickSound}
+            playClickSound={playOsAirDewClick}
           />
+
+          <MoModal
+            isOpen={Boolean(inspectingMemoryMatch)}
+            onClose={() => {
+              playClickSound();
+              triggerHapticTap(vibrations);
+              setInspectingMemoryMatch(null);
+            }}
+            variant="center"
+            zIndexClass="z-[10001]"
+            maxWidthClass="max-w-md"
+            dialogRef={memoryInspectorRef}
+            ariaLabel={t("memory_match_record")}
+            surfaceClassName={`flex flex-col max-h-[88dvh] overflow-hidden rounded-3xl ${
+              darkMode ? "bg-[#161B24] text-slate-100" : "bg-[#F6F7FB] text-[#241B35]"
+            }`}
+          >
+            {inspectingMemoryMatch && (() => {
+              const run = inspectingMemoryMatch;
+              const modeLabel =
+                run.mode === "smart"
+                  ? t("memory_mode_smart_pair")
+                  : run.mode === "flash"
+                    ? t("memory_mode_flash")
+                    : t("memory_mode_classic");
+              const sizeLabel = formatMemoryRunSizeLabel(run);
+              const didWin = run.matchedPairs >= run.totalPairs && run.totalPairs > 0;
+              const derivedRank =
+                run.playerRank ??
+                (() => {
+                  const found = run.roomStandings?.find((s) => s.isCurrentUser);
+                  return found?.rank;
+                })();
+              const formatRankLabel = (rankNum: number) =>
+                rankNum === 1
+                  ? t("memory_rank_1st")
+                  : rankNum === 2
+                    ? t("memory_rank_2nd")
+                    : rankNum === 3
+                      ? t("memory_rank_3rd")
+                      : t("memory_rank_nth", { rank: rankNum });
+              const mm = String(Math.floor(Math.max(0, run.elapsedSeconds) / 60)).padStart(2, "0");
+              const ss = String(Math.max(0, run.elapsedSeconds) % 60).padStart(2, "0");
+              const pairGridCols = run.boardPairs && run.boardPairs.length >= 10 ? 3 : 2;
+
+              return (
+                <div className="flex-1 min-h-0 flex flex-col max-h-[88dvh]">
+                  <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain p-5 flex flex-col gap-3.5">
+                    {/* Symmetric 36x36px Back + Centered Title + Close Header */}
+                    <div className="grid grid-cols-[36px_1fr_36px] items-center gap-2">
+                      <button
+                        type="button"
+                        aria-label={t("back")}
+                        onClick={() => {
+                          playClickSound();
+                          triggerHapticTap(vibrations);
+                          setInspectingMemoryMatch(null);
+                        }}
+                        className={`w-9 h-9 rounded-full border-0 flex items-center justify-center cursor-pointer transition-transform active:scale-90 shrink-0 ${
+                          darkMode
+                            ? "text-slate-200 hover:bg-white/10"
+                            : "text-[#4C3D6B] hover:bg-[#EFEAFF]"
+                        }`}
+                      >
+                        <ArrowLeft className="w-4 h-4" />
+                      </button>
+                      <div className="min-w-0 text-center">
+                        <p
+                          className={`text-[10px] font-bold uppercase tracking-widest ${
+                            darkMode ? "text-[#A78BFA]" : "text-[#7C3AED]"
+                          }`}
+                        >
+                          MEMORY SYNC · {t("memory_match_record")}
+                        </p>
+                        <h2 className="text-base sm:text-lg font-black tracking-tight mt-0.5 truncate">
+                          {modeLabel} · {sizeLabel}
+                        </h2>
+                        <p className="text-[11px] font-medium opacity-65 mt-0.5 truncate">
+                          {formatMatchTimestamp(run.completedAt, language)}
+                        </p>
+                      </div>
+                      <button
+                        type="button"
+                        aria-label={t("close")}
+                        onClick={() => {
+                          playClickSound();
+                          triggerHapticTap(vibrations);
+                          setInspectingMemoryMatch(null);
+                        }}
+                        className={`w-9 h-9 rounded-full border-0 flex items-center justify-center cursor-pointer transition-transform active:scale-90 shrink-0 ${
+                          darkMode
+                            ? "text-slate-200 hover:bg-white/10"
+                            : "text-[#4C3D6B] hover:bg-[#EFEAFF]"
+                        }`}
+                      >
+                        <X className="w-4 h-4" />
+                      </button>
+                    </div>
+
+                    {/* Metadata Badges: Rank / Room Copy Pill / New Best / Daily */}
+                    {(run.roomCode || derivedRank || run.isNewBest || run.isDaily || !didWin) && (
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        {derivedRank !== undefined && (
+                          <span
+                            className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-black ${
+                              derivedRank === 1
+                                ? darkMode
+                                  ? "bg-amber-400/20 text-amber-300"
+                                  : "bg-amber-100 text-amber-800"
+                                : derivedRank === 2
+                                  ? darkMode
+                                    ? "bg-slate-400/20 text-slate-200"
+                                    : "bg-slate-200 text-slate-700"
+                                  : derivedRank === 3
+                                    ? darkMode
+                                      ? "bg-orange-400/20 text-orange-300"
+                                      : "bg-orange-100 text-orange-800"
+                                    : darkMode
+                                      ? "bg-[#A78BFA]/20 text-[#DDD6FE]"
+                                      : "bg-[#EFEAFF] text-[#5B21B6]"
+                            }`}
+                          >
+                            {derivedRank === 1 ? (
+                              <Crown className="w-3.5 h-3.5" />
+                            ) : (
+                              <Trophy className="w-3.5 h-3.5" />
+                            )}
+                            {formatRankLabel(derivedRank)}
+                          </span>
+                        )}
+                        {run.roomCode && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              playClickSound();
+                              triggerHapticTap(vibrations);
+                              if (typeof navigator !== "undefined" && navigator.clipboard?.writeText) {
+                                void navigator.clipboard.writeText(run.roomCode || "").catch(() => {});
+                              }
+                              setCopiedMemoryInspectorRoomCode(true);
+                              window.setTimeout(() => setCopiedMemoryInspectorRoomCode(false), 1800);
+                            }}
+                            className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-bold border-0 cursor-pointer transition-colors ${
+                              darkMode
+                                ? "bg-[#A78BFA]/20 text-[#DDD6FE] hover:bg-[#A78BFA]/30"
+                                : "bg-[#EFEAFF] text-[#5B21B6] hover:bg-[#E4DCFF]"
+                            }`}
+                          >
+                            {copiedMemoryInspectorRoomCode ? (
+                              <>
+                                <Check className="w-3 h-3" />
+                                <span>{t("roomCodeCopied")}</span>
+                              </>
+                            ) : (
+                              <>
+                                <Copy className="w-3 h-3" />
+                                <span>{t("memory_room_chip", { code: run.roomCode })}</span>
+                              </>
+                            )}
+                          </button>
+                        )}
+                        {run.isNewBest && !run.isExhibition && (
+                          <span
+                            className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-black ${
+                              darkMode
+                                ? "bg-amber-400/20 text-amber-300"
+                                : "bg-amber-100 text-amber-800"
+                            }`}
+                          >
+                            <Award className="w-3.5 h-3.5" />
+                            {t("memory_new_best")}
+                          </span>
+                        )}
+                        {run.isDaily && (
+                          <span
+                            className={`inline-flex items-center px-2.5 py-1 rounded-full text-[11px] font-bold ${
+                              darkMode
+                                ? "bg-emerald-400/18 text-emerald-300"
+                                : "bg-emerald-100 text-emerald-800"
+                            }`}
+                          >
+                            {t("memory_daily_label")}
+                          </span>
+                        )}
+                        {!didWin && (
+                          <span
+                            className={`inline-flex items-center px-2.5 py-1 rounded-full text-[11px] font-bold ${
+                              darkMode
+                                ? "bg-rose-400/18 text-rose-300"
+                                : "bg-rose-100 text-rose-700"
+                            }`}
+                          >
+                            {t("memory_time_up_title")}
+                          </span>
+                        )}
+                      </div>
+                    )}
+
+                    {/* Hero Final Score */}
+                    <div
+                      className={`p-3.5 rounded-2xl text-center ${
+                        darkMode
+                          ? "bg-[#1D2330] shadow-[inset_0_1px_0_rgba(255,255,255,0.08)]"
+                          : "bg-white shadow-[0_6px_18px_rgba(124,58,237,0.07)]"
+                      }`}
+                    >
+                      <span className="text-[10px] font-bold uppercase tracking-widest opacity-60">
+                        {t("memory_final_score")}
+                      </span>
+                      <p className="text-3xl font-black tabular-nums mt-0.5 leading-none">
+                        {run.score.toLocaleString()}
+                      </p>
+                    </div>
+
+                    {/* Completed Board Twin-Capsule Reconstruction */}
+                    {run.boardPairs && run.boardPairs.length > 0 ? (
+                      <div
+                        className={`p-2.5 rounded-2xl ${
+                          darkMode ? "bg-[#1B1728]" : "bg-white/95 shadow-[0_6px_18px_rgba(124,58,237,0.06)]"
+                        }`}
+                      >
+                        <div className="flex items-center justify-between text-[10px] font-bold uppercase tracking-wider opacity-65 mb-2 px-0.5">
+                          <span>{t("memory_board_pairs_count", { count: run.boardPairs.length })}</span>
+                        </div>
+                        <div
+                          className="grid gap-1.5"
+                          style={{
+                            gridTemplateColumns: `repeat(${pairGridCols}, minmax(0, 1fr))`,
+                          }}
+                        >
+                          {run.boardPairs.map((pair) => {
+                            const cardItem =
+                              MEMORY_CARD_ITEMS.find(
+                                (item) =>
+                                  item.id === (pair.iconKey || pair.pairId) ||
+                                  item.label.toLowerCase() === pair.label.toLowerCase()
+                              ) || MEMORY_CARD_ITEMS[0];
+                            const accentHex = darkMode
+                              ? cardItem.hexDark
+                              : pair.accentColor || cardItem.hexLight;
+                            const haloBg = getPastelHaloBackground(accentHex, 0.18);
+                            const renderIconSlot = () => (
+                              <div
+                                className={`relative w-full aspect-square rounded-[20%] flex items-center justify-center overflow-hidden ${
+                                  darkMode
+                                    ? "bg-[#182928] shadow-[inset_0_1px_0_rgba(255,255,255,0.2)]"
+                                    : "bg-white/95 shadow-[inset_0_1px_0_rgba(255,255,255,0.9)]"
+                                }`}
+                              >
+                                <div
+                                  className="w-[79%] h-[79%] rounded-[22%] flex items-center justify-center"
+                                  style={{ backgroundColor: haloBg }}
+                                >
+                                  <MemoryVectorIcon
+                                    item={cardItem}
+                                    darkMode={darkMode}
+                                    className="w-[76%] h-[76%]"
+                                  />
+                                </div>
+                              </div>
+                            );
+                            const renderWordSlot = () => (
+                              <div
+                                className={`relative w-full aspect-square rounded-[20%] flex flex-col items-center justify-center px-0.5 overflow-hidden ${
+                                  darkMode
+                                    ? "bg-[#182928] shadow-[inset_0_1px_0_rgba(255,255,255,0.2)]"
+                                    : "bg-white/95 shadow-[inset_0_1px_0_rgba(255,255,255,0.9)]"
+                                }`}
+                              >
+                                <span
+                                  className={`text-[8.5px] font-semibold tracking-tight text-center leading-[1.05] break-words max-w-full ${
+                                    darkMode ? "text-slate-100" : "text-[#1E1633]"
+                                  }`}
+                                >
+                                  {pair.label}
+                                </span>
+                                <span
+                                  aria-hidden="true"
+                                  className="mt-0.5 w-[48%] h-[2.5px] rounded-full opacity-90"
+                                  style={{ backgroundColor: accentHex }}
+                                />
+                              </div>
+                            );
+
+                            return (
+                              <div
+                                key={pair.pairId}
+                                className={`relative rounded-xl p-1 border-2 overflow-hidden ${
+                                  darkMode
+                                    ? "border-[#34D399] bg-[#34D399]/[0.12]"
+                                    : "border-[#10B981] bg-[#10B981]/[0.07]"
+                                }`}
+                              >
+                                <div className="relative grid grid-cols-2 gap-1 items-center">
+                                  <span
+                                    aria-hidden="true"
+                                    className={`pointer-events-none absolute top-0.5 bottom-0.5 left-1/2 -translate-x-1/2 w-[1px] ${
+                                      darkMode ? "bg-[#34D399]/30" : "bg-[#10B981]/30"
+                                    }`}
+                                  />
+                                  {renderIconSlot()}
+                                  {pair.isSmartPair ? renderWordSlot() : renderIconSlot()}
+                                </div>
+                              </div>
+                            );
+                          })}
+                        </div>
+                      </div>
+                    ) : (
+                      <div
+                        className={`p-3 rounded-2xl text-xs text-center ${
+                          darkMode ? "bg-[#1D2330] text-slate-300" : "bg-white text-[#4C3D6B]"
+                        }`}
+                      >
+                        {t("memory_legacy_snapshot_desc", {
+                          matched: run.matchedPairs,
+                          total: run.totalPairs,
+                          accuracy: run.accuracyPct,
+                        })}
+                      </div>
+                    )}
+
+                    {/* 4-Column Stat Strip */}
+                    <div className="grid grid-cols-4 gap-1.5">
+                      <div
+                        className={`px-1.5 py-2 rounded-xl text-center ${
+                          darkMode
+                            ? "bg-[#1D2330] shadow-[inset_0_1px_0_rgba(255,255,255,0.08)]"
+                            : "bg-white shadow-[0_4px_12px_rgba(124,58,237,0.06)]"
+                        }`}
+                      >
+                        <span className="text-[9.5px] font-bold uppercase tracking-wider opacity-60 block truncate">
+                          {t("memory_moves_label")}
+                        </span>
+                        <span className="text-sm font-black tabular-nums">{run.moves}</span>
+                      </div>
+                      <div
+                        className={`px-1.5 py-2 rounded-xl text-center ${
+                          darkMode
+                            ? "bg-[#1D2330] shadow-[inset_0_1px_0_rgba(255,255,255,0.08)]"
+                            : "bg-white shadow-[0_4px_12px_rgba(124,58,237,0.06)]"
+                        }`}
+                      >
+                        <span className="text-[9.5px] font-bold uppercase tracking-wider opacity-60 block truncate">
+                          {t("timeLabel")}
+                        </span>
+                        <span className="text-sm font-black tabular-nums">{mm}:{ss}</span>
+                      </div>
+                      <div
+                        className={`px-1.5 py-2 rounded-xl text-center ${
+                          darkMode
+                            ? "bg-[#1D2330] shadow-[inset_0_1px_0_rgba(255,255,255,0.08)]"
+                            : "bg-white shadow-[0_4px_12px_rgba(124,58,237,0.06)]"
+                        }`}
+                      >
+                        <span className="text-[9.5px] font-bold uppercase tracking-wider opacity-60 block truncate">
+                          {t("memory_accuracy_label")}
+                        </span>
+                        <span className="text-sm font-black tabular-nums">{run.accuracyPct}%</span>
+                      </div>
+                      <div
+                        className={`px-1.5 py-2 rounded-xl text-center ${
+                          darkMode
+                            ? "bg-[#1D2330] shadow-[inset_0_1px_0_rgba(255,255,255,0.08)]"
+                            : "bg-white shadow-[0_4px_12px_rgba(124,58,237,0.06)]"
+                        }`}
+                      >
+                        <span className="text-[9.5px] font-bold uppercase tracking-wider opacity-60 block truncate">
+                          {t("memory_max_streak")}
+                        </span>
+                        <span className="text-sm font-black tabular-nums">{run.maxStreak}×</span>
+                      </div>
+                    </div>
+
+                    {/* Multiplayer Room Standings Podium */}
+                    {run.roomStandings && run.roomStandings.length > 0 && (
+                      <div
+                        className={`p-3 rounded-2xl flex flex-col gap-1.5 ${
+                          darkMode ? "bg-[#1D2330]" : "bg-white shadow-[0_4px_12px_rgba(124,58,237,0.06)]"
+                        }`}
+                      >
+                        <div className="flex items-center justify-between text-[10px] font-bold uppercase tracking-wider opacity-65 px-0.5">
+                          <span className="inline-flex items-center gap-1">
+                            <Users className="w-3.5 h-3.5" />
+                            {t("memory_room_standings")}
+                          </span>
+                        </div>
+                        <div className="flex flex-col gap-1.5 max-h-32 overflow-y-auto pr-0.5">
+                          {run.roomStandings.map((entry, idx) => {
+                            const r = entry.rank || idx + 1;
+                            return (
+                              <div
+                                key={`${entry.uid || entry.name}-${idx}`}
+                                className={`px-3 py-2 rounded-xl flex items-center justify-between text-xs ${
+                                  entry.isCurrentUser
+                                    ? darkMode
+                                      ? "bg-[#2D254A] text-[#EDE9FE]"
+                                      : "bg-[#EFEAFF] text-[#4C1D95]"
+                                    : darkMode
+                                      ? "bg-[#252D3D]"
+                                      : "bg-[#F6F3FD]"
+                                }`}
+                              >
+                                <span className="font-bold truncate inline-flex items-center gap-1.5">
+                                  <span className="text-[11px] font-black opacity-80">
+                                    {formatRankLabel(r)}
+                                  </span>
+                                  <span className="truncate">{entry.name}</span>
+                                </span>
+                                <span className="font-black tabular-nums shrink-0">
+                                  {t("memory_pts_value", { score: entry.score.toLocaleString() })}
+                                </span>
+                              </div>
+                            );
+                          })}
+                        </div>
+                      </div>
+                    )}
+                  </div>
+
+                  {/* Pinned Footer: Variant-Specific Play CTA */}
+                  <div
+                    className={`px-5 pb-4 pt-2 shrink-0 ${
+                      darkMode ? "border-t border-white/10" : "border-t border-violet-100"
+                    }`}
+                  >
+                    <button
+                      id="memory-inspector-play-variant-btn"
+                      type="button"
+                      onClick={() => {
+                        playClickSound();
+                        triggerHapticTap(vibrations);
+                        const savedSettings = loadMemorySettings(memoryUid);
+                        setInspectingMemoryMatch(null);
+                        setShowMemorySettings(false);
+                        launchMemoryBoard({
+                          mode: run.mode,
+                          gridSize: run.gridSize,
+                          categories:
+                            run.categories && run.categories.length > 0
+                              ? run.categories
+                              : savedSettings.selectedCategories,
+                          seed: `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`,
+                          showLabelsClassic: savedSettings.showLabelsClassic,
+                          wavePeekEnabled: savedSettings.wavePeekEnabled,
+                          timeRushEnabled: run.isTimeRush,
+                        });
+                      }}
+                      className={`w-full min-h-[46px] rounded-2xl border-0 font-bold text-xs uppercase tracking-wider inline-flex items-center justify-center gap-2 cursor-pointer transition-transform active:scale-[0.98] ${
+                        darkMode
+                          ? "bg-[#A78BFA] text-[#13111C] hover:bg-[#B8A2FF] shadow-[0_8px_22px_rgba(167,139,250,0.28)]"
+                          : "bg-[#7C3AED] text-white hover:bg-[#6D28D9] shadow-[0_8px_22px_rgba(124,58,237,0.26)]"
+                      }`}
+                    >
+                      <Play className="w-4 h-4 fill-current shrink-0" />
+                      <span>{t("play_variant_cta", { variant: sizeLabel })}</span>
+                    </button>
+                  </div>
+                </div>
+              );
+            })()}
+          </MoModal>
+        </>
+      );
+      })()}
+
+      {/* 🧩 SHARED 2-TIER SETTINGS SHELL — BLOCK SYNC */}
+      {currentScreen === "blocks" && (() => {
+        const blocksUid =
+          isGuestSession || !auth.currentUser || auth.currentUser.isAnonymous
+            ? null
+            : authUser?.uid || auth.currentUser.uid;
+        const vault = loadBlocksVault(blocksUid);
+        const matches = getBlocksMatchHistory(blocksUid);
+        const topRuns = vault.topRuns || [];
+        const gamesPlayed = vault.gamesPlayed || 0;
+        const averageScore =
+          matches.length > 0
+            ? Math.round(matches.reduce((acc, m) => acc + (m.score || 0), 0) / matches.length)
+            : 0;
+
+        const blockHistoryItems: GameSettingsHistoryItem[] = matches.map((match) => ({
+          id: match.id,
+          title:
+            match.mode === "multiplayer"
+              ? `${t("blocks_multiplayer_match")}${match.roomCode ? ` · #${match.roomCode}` : ""}`
+              : t("blocks_solo_match"),
+          subtitle: `${formatMatchTimestamp(match.playedAt, language)} · ${t("blocks_top_percentile", {
+            pct: Math.max(1, 100 - (match.percentile || 0)),
+          })}`,
+          badgeText: match.isNewBest
+            ? `${t("blocks_new_best_badge")} · ${match.score.toLocaleString()}`
+            : match.score.toLocaleString(),
+          isWin: match.isNewBest,
+          onClick: () => setInspectingBlockMatch(match),
+        }));
+
+        const blockStatCards: GameSettingsStatCard[] = [
+          {
+            id: "blocks-best",
+            label: t("blocks_best_score_label"),
+            value: vault.bestScore.toLocaleString(),
+          },
+          {
+            id: "blocks-played",
+            label: t("blocks_played_label"),
+            value: String(gamesPlayed),
+          },
+          {
+            id: "blocks-avg",
+            label: t("blocks_average_label"),
+            value: averageScore.toLocaleString(),
+          },
+        ];
+
+        const blockStatSummaryRows = topRuns.slice(0, 5).map((run, idx) => ({
+          id: run.id,
+          label: `#${idx + 1} ${t("blocks_personal_top_runs")}`,
+          value: run.score.toLocaleString(),
+        }));
+
+        const resolveBlocksPlayerName = () => {
+          const guestFallback = getOrCreateGuestIdentity().displayName;
+          const raw = (userProfile?.name || "").trim();
+          return raw &&
+            !isGenericDisplayName(raw) &&
+            !/^User\s*\d*$/i.test(raw)
+            ? raw
+            : guestFallback;
+        };
+
+        return (
+          <>
+            <GameSettingsShell
+              key="game-settings-shell"
+              isOpen={showBlockSyncSettings}
+              gameId="blocks"
+              gameDisplayName="Block Sync"
+              darkMode={darkMode}
+              isOnline={isOnline}
+              userProfile={userProfile}
+              displayName={resolveBlocksPlayerName()}
+              isConnectingGoogle={isConnectingGoogle}
+              soundEffects={soundEffects}
+              onToggleSoundEffects={handleToggleSoundEffects}
+              vibrations={vibrations}
+              onToggleVibrations={handleToggleVibrations}
+              notificationsEnabled={notificationsEnabled}
+              onToggleNotifications={handleToggleNotifications}
+              language={language}
+              onLanguageChange={handleLanguageChange}
+              onEditDisplayName={() => {
+                const currentName =
+                  userProfile?.name && !isGenericDisplayName(userProfile.name)
+                    ? userProfile.name
+                    : "";
+                setEnteredDisplayName(currentName);
+                setDisplayNameCallbackAction(null);
+                setDisplayNameError(null);
+                setShowDisplayNameModal(true);
+              }}
+              onConnectGoogle={() => void handleConnectGoogle()}
+              onCancelConnectGoogle={handleCancelGoogleLogin}
+              onLogout={() => {
+                setShowBlockSyncSettings(false);
+                void handleLogout();
+              }}
+              onResetGameProgress={() => {
+                const resetTs = resetBlocksLocalData(blocksUid);
+                if (!isGuestSession && blocksUid) {
+                  const userDocRef = doc(db, "users", blocksUid);
+                  void setDoc(
+                    userDocRef,
+                    {
+                      blocksVault: {
+                        version: 1,
+                        bestScore: 0,
+                        gamesPlayed: 0,
+                        topRuns: [],
+                        recentMatches: [],
+                        dailyCompleted: {},
+                        dailyStreak: 0,
+                        lastDailyCompletedDate: null,
+                        updatedAt: resetTs,
+                      },
+                      blocksSettings: createDefaultBlocksSettings(),
+                      blocksTutorialSeen: false,
+                      blocksResetAt: resetTs,
+                      updatedAt: serverTimestamp(),
+                    },
+                    { merge: true }
+                  ).catch((err) => {
+                    console.warn("[Firestore] Failed to reset Block Sync cloud data:", err);
+                  });
+                }
+                setActiveBlockSyncRoom(null);
+                setActiveBlockSyncConfig(null);
+                setInspectingBlockMatch(null);
+                setBlocksVaultRevision((r) => r + 1);
+                showToast(t("blocks_progress_reset_toast"), "info");
+              }}
+              onDeleteMoLogicAccount={handleDeleteAccountAndData}
+              isDeletingAccount={isDeletingAccount}
+              onOpenLegalPage={(page) => setActiveCompliancePage(page)}
+              historyItems={blockHistoryItems}
+              statCards={blockStatCards}
+              statSummaryRows={blockStatSummaryRows}
+              players={multiplayerPlayers}
+              currentUserId={userProfile?.id || auth.currentUser?.uid || getActiveAuthUid() || undefined}
+              requestedFriendIds={requestedFriendIds}
+              onAddFriend={(player) => void handleAddRecentFriend(player)}
+              onRemoveFriend={(id, name) => void handleToggleFriend(id, name)}
+              onSelectGame={(targetGame) => {
+                if (targetGame === "memory") {
+                  handleOpenMemorySyncEntry();
+                } else if (targetGame === "sudoku") {
+                  handleNavigateHome();
+                }
+              }}
+              onReplayGame={
+                activeBlockSyncConfig || activeBlockSyncRoom
+                  ? () => blockSyncReplayTriggerRef.current?.()
+                  : undefined
+              }
+              onGoHome={
+                activeBlockSyncConfig || activeBlockSyncRoom
+                  ? () => {
+                      setActiveBlockSyncRoom(null);
+                      setActiveBlockSyncConfig(null);
+                    }
+                  : () => handleNavigateHome()
+              }
+              suspendKeyboardLayer={Boolean(
+                inspectingBlockMatch ||
+                  showDisplayNameModal ||
+                  activeCompliancePage ||
+                  showDeleteAccountModal ||
+                  showAuthModal
+              )}
+              backHandlerRef={blockSettingsBackRef}
+              onSubViewDepthChange={setGameSettingsSubViewDepth}
+              onClose={() => setShowBlockSyncSettings(false)}
+              playClickSound={playOsAirDewClick}
+            />
+
+            {inspectingBlockMatch && (() => {
+              const blocksSettings = loadBlocksSettings(blocksUid);
+              const reviewVariant: "classic" | "rush" =
+                activeBlockSyncConfig?.mode === "rush" ||
+                (activeBlockSyncConfig === null && blocksSettings.preferredMode === "rush")
+                  ? "rush"
+                  : "classic";
+              const reviewVariantLabel =
+                reviewVariant === "rush"
+                  ? t("blocks_mode_rush")
+                  : t("blocks_mode_classic");
+
+              return (
+              <BlockSyncEndGameModal
+                darkMode={darkMode}
+                reviewMode={true}
+                zIndexClass="z-[10001]"
+                playedAtLabel={formatMatchTimestamp(
+                  inspectingBlockMatch.playedAt,
+                  language
+                )}
+                reviewPlayLabel={t("play_variant_cta", { variant: reviewVariantLabel })}
+                onPlayReviewVariant={() => {
+                  playClickSound();
+                  triggerHapticTap(vibrations);
+                  setInspectingBlockMatch(null);
+                  setShowBlockSyncSettings(false);
+                  setActiveBlockSyncRoom(null);
+                  setActiveBlockSyncConfig({
+                    mode: reviewVariant,
+                    ...(reviewVariant === "rush"
+                      ? { timeLimitSec: blocksSettings.rushTimeLimitSec }
+                      : {}),
+                    undoAllowed: blocksSettings.undoAllowed,
+                    seed: Date.now(),
+                    resumeSession: null,
+                  });
+                }}
+                onCloseReview={() => {
+                  playClickSound();
+                  triggerHapticTap(vibrations);
+                  setInspectingBlockMatch(null);
+                }}
+                finalScore={inspectingBlockMatch.score}
+                previousBestScore={
+                  inspectingBlockMatch.isNewBest
+                    ? Math.max(0, inspectingBlockMatch.bestAtTime - 1)
+                    : inspectingBlockMatch.bestAtTime
+                }
+                bestScore={inspectingBlockMatch.bestAtTime}
+                initialSessionBest={inspectingBlockMatch.bestAtTime}
+                isNewBest={inspectingBlockMatch.isNewBest}
+                percentileData={{
+                  higherThanPercent: inspectingBlockMatch.percentile,
+                  topPercent: Math.max(1, 100 - inspectingBlockMatch.percentile),
+                }}
+                finalBoardState={inspectingBlockMatch.boardSnapshot}
+                tileClasses={getBlockSyncTileClasses(darkMode)}
+                roomMode={inspectingBlockMatch.mode === "multiplayer"}
+                roomCode={inspectingBlockMatch.roomCode}
+                standings={inspectingBlockMatch.roomStandings?.map((entry) => ({
+                  id: entry.uid || entry.name,
+                  name: entry.name,
+                  score: entry.score,
+                  isSelf: entry.isCurrentUser,
+                }))}
+              />
+              );
+            })()}
+          </>
         );
       })()}
 
@@ -29059,36 +32337,19 @@ export default function App() {
       </AnimatePresence>
 
       {/* 🔔 BELL NOTIFICATIONS MODAL OVERLAY */}
-      <AnimatePresence>
-        {showBellInvitesModal && (
-          <motion.div
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            transition={{ duration: 0.2 }}
-            className="fixed inset-0 z-[100000] flex items-center justify-center bg-black/50 backdrop-blur-xs p-4"
-          >
-            {/* Backdrop click dismisser */}
-            <div
-              className="absolute inset-0 cursor-pointer"
-              onClick={() => {
-                playClickSound();
-                setShowBellInvitesModal(false);
-              }}
-            />
-
-            <motion.div
-              ref={bellModalDialogRef}
-              role="dialog"
-              aria-modal="true"
-              aria-label={t("challenge_invites_title")}
-              initial={{ opacity: 0, scale: 0.95, y: 15 }}
-              animate={{ opacity: 1, scale: 1, y: 0 }}
-              exit={{ opacity: 0, scale: 0.95, y: 15 }}
-              transition={{ type: "spring", damping: 28, stiffness: 220 }}
-              className={`relative w-full max-w-md rounded-3xl p-6 border-none flex flex-col gap-4 shadow-[0_20px_50px_rgba(0,0,0,0.15)] select-none z-[100001] transition-colors duration-300 ${darkMode ? "bg-zinc-900 text-stone-100" : "bg-white text-stone-850"
-                }`}
-            >
+      <MoModal
+        isOpen={showBellInvitesModal}
+        onClose={() => setShowBellInvitesModal(false)}
+        variant="center"
+        dialogRef={bellModalDialogRef}
+        ariaLabel={t("challenge_invites_title")}
+        zIndexClass="z-[100000]"
+        maxWidthClass="max-w-md"
+        backdropClassName="bg-black/50"
+        surfaceClassName={darkMode ? "bg-zinc-900 text-stone-100 border-none" : "bg-white text-stone-850 border-none"}
+        panelClassName="p-6 gap-4 text-left transition-colors duration-300"
+        boxShadow="0 20px 50px rgba(0,0,0,0.15)"
+      >
               <div className="flex justify-between items-center pb-2 border-b border-stone-200/50 dark:border-zinc-800/50">
                 <div className="flex items-center gap-2">
                   <Bell
@@ -29558,10 +32819,21 @@ export default function App() {
                       >
                         <div className="flex justify-between items-start">
                           <div className="flex flex-col text-left">
-                            <div className="flex items-center gap-1.5">
+                            <div className="flex items-center gap-1.5 flex-wrap">
                               <span className={`text-[10px] font-mono font-black uppercase tracking-wider px-2 py-0.5 rounded-full ${diffTheme.badgeBg}`}>
                                 {`${(challenge.difficulty || challengeDifficulty || "MEDIUM").toUpperCase()} RACE`}
                               </span>
+                              {getSudokuVariantTag(challenge.sudokuVariant) && (
+                                <span
+                                  className={`text-[10px] font-mono font-black uppercase tracking-wider px-2 py-0.5 rounded-full ${
+                                    darkMode
+                                      ? "bg-sky-500/15 text-sky-300"
+                                      : "bg-sky-100 text-[#2B6CB0]"
+                                  }`}
+                                >
+                                  {`Sudoku Sync · ${getSudokuVariantTag(challenge.sudokuVariant)}`}
+                                </span>
+                              )}
                             </div>
                             {(() => {
                               const text = t("invited_by", { name: "___NAME___" });
@@ -29633,10 +32905,7 @@ export default function App() {
                   })
                 )}
               </div>
-            </motion.div>
-          </motion.div>
-        )}
-      </AnimatePresence>
+      </MoModal>
 
       {/* 📥 IN-APP INVITATION TOAST BANNER */}
       <AnimatePresence>
@@ -29850,6 +33119,17 @@ export default function App() {
                             <span className={`text-[10px] font-mono font-black uppercase tracking-wider px-2 py-0.5 rounded-full ${notifTheme.badgeBg}`}>
                               {`${(activeInviteNotification.difficulty || notifDifficulty || "MEDIUM").toUpperCase()} RACE`}
                             </span>
+                            {getSudokuVariantTag(activeInviteNotification.sudokuVariant) && (
+                              <span
+                                className={`text-[10px] font-mono font-black uppercase tracking-wider px-2 py-0.5 rounded-full ${
+                                  darkMode
+                                    ? "bg-sky-500/15 text-sky-300"
+                                    : "bg-sky-100 text-[#2B6CB0]"
+                                }`}
+                              >
+                                {`Sudoku Sync · ${getSudokuVariantTag(activeInviteNotification.sudokuVariant)}`}
+                              </span>
+                            )}
                             <span className={`text-[10px] font-mono font-bold px-1.5 py-0.2 rounded-full ${notifTheme.badgeBg}`}>
                               {inviteCountdown}s
                             </span>
@@ -29894,7 +33174,11 @@ export default function App() {
                         } catch (e) {
                           console.error("Failed to decline invite in DB:", e);
                         }
-                        setPendingChallenges(prev => prev.filter(c => c.id !== activeInviteNotification.id && c.inviteId !== activeInviteNotification.id));
+                        setPendingChallenges(prev => {
+                          const updated = prev.filter(c => c.id !== activeInviteNotification.id && c.inviteId !== activeInviteNotification.id);
+                          persistPendingChallengesList(updated);
+                          return updated;
+                        });
                         setActiveInviteNotification(null);
                       }}
                       className={`flex-1 py-2 px-3 rounded-xl font-medium text-xs sm:text-sm text-center transition-colors border-none cursor-pointer active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset ${
@@ -30098,6 +33382,9 @@ export default function App() {
           <div className="fixed inset-0 z-[20000] flex items-center justify-center bg-black/60 backdrop-blur-md p-4 overflow-y-auto">
             <div className="absolute inset-0 cursor-pointer" onClick={() => setActiveCompliancePage(null)} />
             <motion.div
+              ref={complianceModalRef}
+              role="dialog"
+              aria-modal="true"
               initial={{ scale: 0.95, opacity: 0, y: 15 }}
               animate={{ scale: 1, opacity: 1, y: 0 }}
               exit={{ scale: 0.95, opacity: 0, y: 15 }}
@@ -30107,16 +33394,27 @@ export default function App() {
                 boxShadow: darkMode ? '0 10px 40px rgba(0,0,0,0.6)' : '0 4px 20px rgba(0,0,0,0.08)'
               }}
             >
-              <div className="flex justify-between items-center shrink-0 mb-4 pb-2 border-b border-stone-200/50 dark:border-zinc-800/50">
-                <h3 className="text-xl font-sans font-black uppercase tracking-wide leading-normal overflow-visible">
-                  {activeCompliancePage === "about" && t("aboutUs")}
+              <div className="grid grid-cols-[36px_1fr_36px] items-center gap-2 shrink-0 mb-4 pb-2 border-b border-stone-200/50 dark:border-zinc-800/50">
+                <button
+                  type="button"
+                  aria-label={t("backAction")}
+                  onClick={() => { playClickSound(); setActiveCompliancePage(null); }}
+                  className={`w-9 h-9 rounded-full border-none cursor-pointer flex items-center justify-center transition-all active:scale-95 hover:scale-105 ${darkMode ? "bg-zinc-800 hover:bg-zinc-750 text-stone-250" : "bg-stone-100 hover:bg-stone-200 text-stone-700"
+                    }`}
+                >
+                  <ArrowLeft className="w-4 h-4" />
+                </button>
+                <h3 className="text-lg sm:text-xl font-sans font-black uppercase tracking-wide leading-normal text-center truncate">
+                  {activeCompliancePage === "about" && t("mo_about_mo_logic")}
                   {activeCompliancePage === "contact" && t("contactUs")}
                   {activeCompliancePage === "privacy" && t("privacyPolicyTitle")}
                   {activeCompliancePage === "terms" && t("termsOfServiceTitle")}
                 </h3>
                 <button
+                  type="button"
+                  aria-label={t("closeTooltip")}
                   onClick={() => { playClickSound(); setActiveCompliancePage(null); }}
-                  className={`p-1.5 rounded-full border-none cursor-pointer transition-all active:scale-95 hover:scale-105 ${darkMode ? "bg-zinc-800 hover:bg-zinc-750 text-stone-250" : "bg-stone-100 hover:bg-stone-200 text-stone-700"
+                  className={`w-9 h-9 rounded-full border-none cursor-pointer flex items-center justify-center transition-all active:scale-95 hover:scale-105 ${darkMode ? "bg-zinc-800 hover:bg-zinc-750 text-stone-250" : "bg-stone-100 hover:bg-stone-200 text-stone-700"
                     }`}
                 >
                   <X className="w-4 h-4" />
@@ -30155,6 +33453,8 @@ export default function App() {
         darkMode={darkMode}
         bestTimes={bestTimes}
         formatTimer={formatTimer}
+        selectedVariant={sudokuVariant}
+        onVariantChange={setSudokuVariant}
         onClose={() => {
           playClickSound();
           setShowDifficultySheet(false);
@@ -30170,8 +33470,27 @@ export default function App() {
           isDailyExhibitionRef.current = false;
           setIsDailyExhibition(false);
           setIsVictoryActive(false);
-          handleSelectDifficultySilo(selectedDiff, { startNewGame: true });
+          handleSelectDifficultySilo(selectedDiff, { startNewGame: true, variant: sudokuVariant });
         }}
+      />
+
+      {/* 🎨 SUDOKU THEME PICKER (Color Theme + Board Style) */}
+      <SudokuThemeModal
+        isOpen={showSudokuThemeModal}
+        onClose={() => setShowSudokuThemeModal(false)}
+        darkMode={darkMode}
+        onSetDarkMode={handleToggleDarkMode}
+        boardStyle={sudokuBoardStyle}
+        onSelectBoardStyle={handleSelectBoardStyle}
+        activeDifficulty={(boardState?.difficulty || difficulty) as Difficulty}
+        activeVariant={
+          currentScreen === "game" || (currentScreen === "settings" && fromGameplaySettings)
+            ? resolveSudokuVariant(boardState?.variant)
+            : resolveSudokuVariant(sudokuVariant)
+        }
+        soundEffects={soundEffects}
+        vibrations={vibrations}
+        playClickSound={playClickSound}
       />
 
       {/* 💡 REWARDED AD HINT MODAL */}

@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useRef } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import { getOrderedShelfGames } from "../../config/moLogicHost";
 import type { MoLogicGameId } from "../../utils/gameThemeRegistry";
 import {
@@ -37,6 +37,32 @@ export const MoLogicGamesShelf: React.FC<MoLogicGamesShelfProps> = ({
   resetKey,
 }) => {
   const scrollRef = useRef<HTMLDivElement | null>(null);
+  const [isPageVisible, setIsPageVisible] = useState<boolean>(() =>
+    typeof document === "undefined" ? true : document.visibilityState !== "hidden"
+  );
+  const [prefersReducedMotion, setPrefersReducedMotion] = useState<boolean>(() =>
+    typeof window !== "undefined" && typeof window.matchMedia === "function"
+      ? window.matchMedia("(prefers-reduced-motion: reduce)").matches
+      : false
+  );
+
+  useEffect(() => {
+    if (typeof document === "undefined") return;
+    const onVisChange = () => setIsPageVisible(document.visibilityState !== "hidden");
+    document.addEventListener("visibilitychange", onVisChange);
+    return () => document.removeEventListener("visibilitychange", onVisChange);
+  }, []);
+
+  useEffect(() => {
+    if (typeof window === "undefined" || typeof window.matchMedia !== "function") return;
+    const mq = window.matchMedia("(prefers-reduced-motion: reduce)");
+    const onChange = (ev: MediaQueryListEvent) => setPrefersReducedMotion(ev.matches);
+    mq.addEventListener?.("change", onChange);
+    return () => mq.removeEventListener?.("change", onChange);
+  }, []);
+
+  const shelfAnimState = isPageVisible && !prefersReducedMotion ? "running" : "paused";
+
   const orderedGames = useMemo(
     () => getOrderedShelfGames(currentGameId),
     [currentGameId]
@@ -56,6 +82,23 @@ export const MoLogicGamesShelf: React.FC<MoLogicGamesShelfProps> = ({
       aria-label={shelfTitle}
       className="w-full mt-2 sm:mt-3 shrink-0 select-none"
     >
+      <style>{`
+        @keyframes moShelfFloatA {
+          0%, 100% { transform: translate3d(0, -3px, 0) rotate(-1deg); }
+          50% { transform: translate3d(0, 3px, 0) rotate(1deg); }
+        }
+        @keyframes moShelfFloatB {
+          0%, 100% { transform: translate3d(0, 3px, 0) rotate(1deg); }
+          50% { transform: translate3d(0, -3px, 0) rotate(-1deg); }
+        }
+        @keyframes moShelfFloatC {
+          0%, 100% { transform: translate3d(0, -2.5px, 0) rotate(-1.2deg); }
+          50% { transform: translate3d(0, 2.5px, 0) rotate(1.2deg); }
+        }
+        @media (prefers-reduced-motion: reduce) {
+          .mo-shelf-float-anim { animation: none !important; }
+        }
+      `}</style>
       <div className="flex items-center gap-3 px-1 mb-2 select-none">
         <span
           className={`h-px flex-1 ${
@@ -132,6 +175,13 @@ export const MoLogicGamesShelf: React.FC<MoLogicGamesShelfProps> = ({
                   className="pointer-events-none z-0 absolute right-[14px] top-1/2 -translate-y-1/2 scale-100 w-[88px] h-[88px] flex items-center justify-center"
                 >
                   <div
+                    className="mo-shelf-float-anim relative w-full h-full flex items-center justify-center"
+                    style={{
+                      animation: "moShelfFloatC 4.1s ease-in-out -0.6s infinite",
+                      animationPlayState: shelfAnimState,
+                    }}
+                  >
+                  <div
                     style={{ transform: "rotate(-12deg) translate(-5px, 3px)" }}
                     className={`absolute w-[64px] h-[64px] sm:w-[72px] sm:h-[72px] rounded-[13px] ${
                       darkMode
@@ -176,6 +226,7 @@ export const MoLogicGamesShelf: React.FC<MoLogicGamesShelfProps> = ({
                         );
                       })}
                     </div>
+                  </div>
                   </div>
                 </div>
               </button>
@@ -238,6 +289,13 @@ export const MoLogicGamesShelf: React.FC<MoLogicGamesShelfProps> = ({
                   aria-hidden="true"
                   className="pointer-events-none z-0 absolute right-[14px] top-1/2 -translate-y-1/2 scale-100 w-[88px] h-[88px] flex items-center justify-center"
                 >
+                  <div
+                    className="mo-shelf-float-anim relative w-full h-full flex items-center justify-center"
+                    style={{
+                      animation: "moShelfFloatA 3.5s ease-in-out infinite",
+                      animationPlayState: shelfAnimState,
+                    }}
+                  >
                   <div
                     style={{ transform: "rotate(-13deg) translate(-4px, 3px)" }}
                     className={`absolute w-[66px] h-[66px] sm:w-[74px] sm:h-[74px] rounded-[13px] ${
@@ -329,6 +387,7 @@ export const MoLogicGamesShelf: React.FC<MoLogicGamesShelfProps> = ({
                       }`}
                     />
                   </div>
+                  </div>
                 </div>
               </button>
             );
@@ -402,6 +461,13 @@ export const MoLogicGamesShelf: React.FC<MoLogicGamesShelfProps> = ({
                 className="pointer-events-none z-0 absolute right-[14px] top-1/2 -translate-y-1/2 scale-100 w-[88px] h-[88px] flex items-center justify-center"
               >
                 <div
+                  className="mo-shelf-float-anim relative w-full h-full flex items-center justify-center"
+                  style={{
+                    animation: "moShelfFloatB 3.9s ease-in-out -1.1s infinite",
+                    animationPlayState: shelfAnimState,
+                  }}
+                >
+                <div
                   style={{ transform: "rotate(-13deg) translate(-12px, 4px)" }}
                   className={`absolute w-[48px] h-[62px] sm:w-[52px] sm:h-[68px] rounded-[24%] flex items-center justify-center ${
                     darkMode
@@ -434,6 +500,7 @@ export const MoLogicGamesShelf: React.FC<MoLogicGamesShelfProps> = ({
                     darkMode={darkMode}
                     size={28}
                   />
+                </div>
                 </div>
               </div>
             </button>

@@ -98,6 +98,22 @@ export interface MemoryWaveBreakdown {
   wave3: number;
 }
 
+export interface MemoryRunBoardPair {
+  pairId: string;
+  label: string;
+  iconKey?: string;
+  accentColor?: string;
+  isSmartPair?: boolean;
+}
+
+export interface MemoryRunStandingSnapshot {
+  uid: string;
+  name: string;
+  score: number;
+  rank: number;
+  isCurrentUser?: boolean;
+}
+
 export interface MemoryRunStats {
   mode: MemoryMode;
   gridSize: ClassicGridSize | FlashTileCount;
@@ -117,6 +133,10 @@ export interface MemoryRunStats {
   dailyDateKey?: string;
   isExhibition?: boolean;
   isNewBest?: boolean;
+  boardPairs?: MemoryRunBoardPair[];
+  roomCode?: string;
+  playerRank?: number;
+  roomStandings?: MemoryRunStandingSnapshot[];
   completedAt: string;
 }
 
@@ -157,6 +177,7 @@ export interface MemoryRoomConfig {
   roomCode: string;
   gameType: "memory";
   seed: string | number;
+  roundId?: string;
   mode: MemoryMode;
   gridSize: ClassicGridSize | FlashTileCount;
   tileCount?: FlashTileCount;
@@ -174,6 +195,7 @@ export interface MemoryParticipantResult {
   accuracyPct: number;
   maxStreak: number;
   completed: boolean;
+  roundId?: string;
   authUid: string;
   guestId?: string;
   name: string;
@@ -190,6 +212,9 @@ export interface MemoryRoomStandingEntry {
   accuracyPct: number;
   maxStreak: number;
   completed: boolean;
+  roundId?: string;
+  status?: string;
+  left?: boolean;
   isSelf?: boolean;
 }
 

@@ -20,6 +20,7 @@ export interface CompletedGameRecord {
   strictMistakeLimit?: boolean;
   roomCode?: string;
   isRoomCreated?: boolean;
+  sudokuVariant?: "classic" | "color" | "abc";
 }
 
 export interface MultiplayerPlayerRecord {

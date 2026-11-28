@@ -52,6 +52,8 @@ export interface DailyChallengeCardProps {
   darkMode?: boolean;
   /** Optional compact pill layout for tight side-by-side desktop slots */
   compact?: boolean;
+  /** Home twin-capsule 3-tier layout with elevated out-of-box Trophy badge */
+  homeTile?: boolean;
   /** Callback to launch today's Daily Challenge on the master App.tsx board */
   onStartDailyChallenge?: (payload: DailyChallengeLaunchPayload) => void;
   /** Optional counter incremented by App.tsx whenever daily vault state updates */
@@ -118,6 +120,7 @@ export const DailyChallengeCard: React.FC<DailyChallengeCardProps> = ({
   uid,
   darkMode = false,
   compact = false,
+  homeTile = false,
   onStartDailyChallenge,
   refreshTrigger = 0,
   onModalOpenChange,
@@ -396,6 +399,66 @@ export const DailyChallengeCard: React.FC<DailyChallengeCardProps> = ({
         : darkMode
           ? "bg-[#b45309] hover:bg-[#d97706] shadow-none text-[#fef3c7]"
           : "bg-[#FCD34D] hover:bg-[#FBBF24] shadow-none text-[#78350F]";
+
+  if (homeTile) {
+    const homeStatusHeadline =
+      effectiveStatus === "COMPLETED"
+        ? `${t(daily.difficulty.toLowerCase() as any)} · ${formattedTimer}`
+        : effectiveStatus === "IN_PROGRESS"
+          ? `${t("dailyResumeCta")} · ${formattedTimer}`
+          : t("dailyPlayTodayCta");
+
+    return (
+      <>
+        <button
+          type="button"
+          id="home-daily-challenge-btn"
+          onClick={openCalendar}
+          aria-label={t("dailyOpenCalendarBtn")}
+          title={t("dailyOpenCalendarBtn")}
+          className={`relative w-full h-full min-h-[82px] sm:min-h-[90px] px-3 py-2.5 rounded-2xl border-0 outline-none flex flex-col justify-between items-stretch text-left overflow-hidden transition-all duration-150 cursor-pointer active:scale-[0.98] ${
+            darkMode
+              ? "bg-[#451a03]/90 hover:bg-[#78350f]/90 text-[#fde68a] shadow-[0_8px_18px_rgba(0,0,0,0.4)]"
+              : "bg-[#FEF3C7]/95 hover:bg-[#FDE68A]/95 text-[#92400E] shadow-[0_8px_18px_rgba(146,64,14,0.08)]"
+          }`}
+        >
+          {/* Large Tilted Embossed Trophy Backdrop (inward tilt aligned with Best Time card) */}
+          <Trophy
+            aria-hidden="true"
+            className={`pointer-events-none select-none absolute right-1 -bottom-2 w-20 h-20 sm:w-[88px] sm:h-[88px] -rotate-12 stroke-[1.6] ${
+              darkMode
+                ? "text-[#FDE68A]/[0.12] drop-shadow-[0_-1px_0_rgba(0,0,0,0.45)]"
+                : "text-[#B45309]/[0.13] drop-shadow-[0_1px_0_rgba(255,255,255,0.65)]"
+            }`}
+          />
+
+          {/* Top Row: DAILY CHALLENGE label + Streak Pill */}
+          <div className="relative z-10 w-full flex items-center justify-between gap-1.5 min-w-0">
+            <span className="text-[10px] font-mono font-bold uppercase tracking-wider opacity-85 truncate leading-none">
+              {t("dailyChallengeLabel")}
+            </span>
+            <span
+              className={`inline-flex items-center gap-0.5 shrink-0 px-1.5 py-0.5 rounded-full font-mono text-[10px] font-black ${
+                darkMode
+                  ? "bg-black/25 text-[#fde68a]"
+                  : "bg-white/75 text-[#92400E]"
+              }`}
+            >
+              <Flame className="w-3 h-3 shrink-0" />
+              <span>{effectiveStats.currentStreak}</span>
+            </span>
+          </div>
+
+          {/* Middle Bold Status Headline */}
+          <div className="relative z-10 font-sans font-black text-base sm:text-lg leading-tight truncate">
+            {homeStatusHeadline}
+          </div>
+        </button>
+
+        {sharedModals}
+      </>
+    );
+  }
 
   if (compact) {
     return (

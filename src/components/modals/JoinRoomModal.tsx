@@ -1,5 +1,5 @@
 import React, { useRef, useState, useEffect, useCallback } from "react";
-import { motion } from "motion/react";
+import { MoModal } from "../../core/ui/MoModal";
 import { X, RefreshCw, Play, XCircle, Lock, Unlock, WifiOff } from "lucide-react";
 import { doc, getDoc } from "firebase/firestore";
 import { db } from "../../firebase";
@@ -176,21 +176,19 @@ export const JoinRoomModal: React.FC<JoinRoomModalProps> = ({
     },
   });
 
-  if (!isOpen) return null;
-
   return (
-    <motion.div
-      ref={dialogRef}
-      role="dialog"
-      aria-modal="true"
-      aria-label={t("joinRoomTitle")}
-      data-block-sync-dialog={isBlocksTheme ? "true" : undefined}
-      key="multiplayer-join-modal"
-      initial={{ scale: 0.96, opacity: 0 }}
-      animate={{ scale: 1, opacity: 1 }}
-      exit={{ scale: 0.96, opacity: 0 }}
-      transition={{ duration: 0.15, ease: "easeOut" }}
-      className={`relative w-full max-w-[420px] rounded-3xl p-6 flex flex-col gap-4 select-none z-[10001] text-left transition-colors duration-300 ${
+    <MoModal
+      isOpen={isOpen}
+      onClose={onClose}
+      variant="center"
+      dialogRef={dialogRef}
+      ariaLabel={t("joinRoomTitle")}
+      zIndexClass="z-[10000]"
+      maxWidthClass="max-w-[420px]"
+      backdropClassName="bg-black/60"
+      closeOnBackdropClick={false}
+      overflowClassName="overflow-y-auto overscroll-contain"
+      surfaceClassName={
         isMemoryTheme
           ? (darkMode
               ? "bg-[#1C1829] text-slate-100 border-none"
@@ -200,9 +198,11 @@ export const JoinRoomModal: React.FC<JoinRoomModalProps> = ({
                 ? "bg-[#141A21] text-slate-100 border border-white/10"
                 : "bg-[#F4F8FB] text-[#1E293B] border border-[#D4E4F0]")
             : (darkMode ? "bg-[#1A1A1A] text-stone-200 border-none" : "bg-[#FDFBF7] text-stone-850 border-none")
-      }`}
-      style={{
-        boxShadow: darkMode ? '0 10px 40px rgba(0,0,0,0.6)' : '0 4px 20px rgba(0,0,0,0.08)'
+      }
+      panelClassName="p-6 gap-4 text-left transition-colors duration-300"
+      boxShadow={darkMode ? "0 10px 40px rgba(0,0,0,0.6)" : "0 4px 20px rgba(0,0,0,0.08)"}
+      panelProps={{
+        "data-block-sync-dialog": isBlocksTheme ? "true" : undefined,
       }}
     >
       {/* Header */}
@@ -540,6 +540,6 @@ export const JoinRoomModal: React.FC<JoinRoomModalProps> = ({
           <span className="truncate">{isJoiningRoomLoading ? t("joiningText") : t("joinGameAction")}</span>
         </button>
       </div>
-    </motion.div>
+    </MoModal>
   );
 };

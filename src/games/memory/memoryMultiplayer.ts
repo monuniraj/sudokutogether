@@ -137,11 +137,16 @@ export function parseMemoryRoomConfigFromDoc(
   // Competitive Anti-Cheat Lock: initialWavePeek defaults strictly to false unless explicitly enabled
   const initialWavePeek = rData?.initialWavePeek === true || rData?.memoryWavePeek === true;
   const timeRush = mode === "classic" && Boolean(rData?.timeRush ?? rData?.memoryTimeRush);
+  const roundId =
+    typeof rData?.roundId === "string" && rData.roundId.trim()
+      ? rData.roundId.trim()
+      : undefined;
 
   return {
     roomCode,
     gameType: "memory",
     seed,
+    ...(roundId ? { roundId } : {}),
     mode,
     gridSize,
     ...(mode === "flash" ? { tileCount: flashCount } : {}),
@@ -153,9 +158,14 @@ export function parseMemoryRoomConfigFromDoc(
   };
 }
 
+export function createMemoryRoundId(): string {
+  return `round_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 7)}`;
+}
+
 export interface CreateMemoryRoomOptions {
   roomCode?: string;
   seed?: string | number;
+  roundId?: string;
   mode: MemoryMode;
   gridSize: ClassicGridSize | FlashTileCount;
   categories: MemoryCategoryId[];
@@ -184,6 +194,10 @@ export async function createMemoryRoom(
       ? options.roomCode.trim()
       : String(Math.floor(100000 + Math.random() * 900000));
   const seed = options.seed ?? `${roomCode}-${Date.now().toString(36)}`;
+  const roundId =
+    options.roundId && options.roundId.trim()
+      ? options.roundId.trim()
+      : createMemoryRoundId();
   const categories = sanitizeRoomCategories(options.categories);
   const initialWavePeek = Boolean(options.initialWavePeek);
   const timeRush = options.mode === "classic" && Boolean(options.timeRush);
@@ -210,6 +224,7 @@ export async function createMemoryRoom(
     roomCode,
     gameType: "memory",
     seed,
+    roundId,
     mode: options.mode,
     gridSize: cleanGridSize,
     ...(flashTileCount ? { tileCount: flashTileCount } : {}),
@@ -225,6 +240,8 @@ export async function createMemoryRoom(
       roomCode,
       gameType: "memory",
       seed,
+      roundId,
+      round: 1,
       mode: options.mode,
       memoryMode: options.mode,
       gridSize: cleanGridSize,
@@ -258,6 +275,7 @@ export async function createMemoryRoom(
       authUid,
       guestId: options.guestId || authUid,
       challengeId: docId,
+      roundId,
       playerName: hostName,
       displayName: hostName,
       name: hostName,
@@ -297,6 +315,8 @@ export interface JoinMemoryRoomOptions {
   isDirectInvite?: boolean;
   playerName?: string;
   guestId?: string;
+  roundId?: string;
+  forceResetRound?: boolean;
   preloadedRoomData?: Record<string, any> | null;
 }
 
@@ -368,7 +388,14 @@ export async function joinMemoryRoom(
   const selfIds = new Set<string>(
     [authUid, options?.guestId].filter((v): v is string => Boolean(v))
   );
-  const roomConfig = parseMemoryRoomConfigFromDoc(cleanCode, rData, selfIds);
+  const parsedConfig = parseMemoryRoomConfigFromDoc(cleanCode, rData, selfIds);
+  const activeRoundId =
+    options?.roundId && options.roundId.trim()
+      ? options.roundId.trim()
+      : parsedConfig.roundId;
+  const finalRoomConfig: MemoryRoomConfig = activeRoundId
+    ? { ...parsedConfig, roundId: activeRoundId }
+    : parsedConfig;
   const playerName =
     String(options?.playerName || "Player").trim().slice(0, 50) || "Player";
   const docId = getMemorySeedDocId(cleanCode);
@@ -384,8 +411,13 @@ export async function joinMemoryRoom(
     );
     const existingSnap = await getDoc(playerRef);
     const existingData = existingSnap.exists() ? existingSnap.data() : null;
+    const isSameRound =
+      !activeRoundId ||
+      (typeof existingData?.roundId === "string" && existingData.roundId.trim() === activeRoundId);
     const alreadyDone =
-      Boolean(existingData?.completed) || existingData?.status === "completed";
+      isSameRound &&
+      !options?.forceResetRound &&
+      (Boolean(existingData?.completed) || existingData?.status === "completed");
 
     if (!alreadyDone) {
       const stubPayload = {
@@ -395,6 +427,7 @@ export async function joinMemoryRoom(
         authUid,
         guestId: options?.guestId || authUid,
         challengeId: docId,
+        ...(activeRoundId ? { roundId: activeRoundId } : {}),
         playerName,
         displayName: playerName,
         name: playerName,
@@ -421,13 +454,53 @@ export async function joinMemoryRoom(
     console.warn("[MemoryMultiplayer] Participant stub initialization warning:", err);
   }
 
-  return { success: true, roomConfig, roomData: rData };
+  return { success: true, roomConfig: finalRoomConfig, roomData: rData };
+}
+
+export async function leaveMemoryRoom(
+  roomCode: string,
+  explicitUid?: string | null
+): Promise<void> {
+  const cleanCode = String(roomCode || "").trim();
+  if (!cleanCode) return;
+  if (typeof navigator !== "undefined" && !navigator.onLine) return;
+
+  const canonicalAuthUid =
+    auth.currentUser?.uid ||
+    explicitUid ||
+    (await resolveCanonicalMemoryAuthUid());
+  if (!canonicalAuthUid) return;
+
+  const docId = getMemorySeedDocId(cleanCode);
+  const leavePayload = {
+    status: "left",
+    leftAt: serverTimestamp(),
+    updatedAt: serverTimestamp(),
+  };
+
+  try {
+    await Promise.all([
+      setDoc(
+        doc(db, "rooms", cleanCode, "players", canonicalAuthUid),
+        leavePayload,
+        { merge: true }
+      ),
+      setDoc(
+        doc(db, "challenge_results", docId, "participants", canonicalAuthUid),
+        leavePayload,
+        { merge: true }
+      ),
+    ]);
+  } catch (err) {
+    console.warn("[MemoryMultiplayer] leaveMemoryRoom notice:", err);
+  }
 }
 
 function mapDocToStanding(
   docId: string,
   d: Record<string, any>,
-  selfIds: Set<string>
+  selfIds: Set<string>,
+  activeRoundId?: string
 ): MemoryRoomStandingEntry {
   const authUid = d.authUid ? String(d.authUid) : docId;
   const guestId = d.guestId ? String(d.guestId) : undefined;
@@ -436,20 +509,41 @@ function mapDocToStanding(
     selfIds.has(authUid) ||
     Boolean(guestId && selfIds.has(guestId));
 
-  const completed = Boolean(
+  const docRoundId =
+    typeof d.roundId === "string" && d.roundId.trim()
+      ? d.roundId.trim()
+      : undefined;
+  const matchesActiveRound =
+    !activeRoundId || (Boolean(docRoundId) && docRoundId === activeRoundId);
+
+  const rawCompleted = Boolean(
     d.completed || d.status === "completed" || (d.isPending === false && d.isWon)
   );
+  const completed = matchesActiveRound && rawCompleted;
+  const rawStatus = typeof d.status === "string" ? d.status : undefined;
+  const isLeft =
+    rawStatus === "left" ||
+    rawStatus === "abandoned" ||
+    rawStatus === "disconnected";
+
   return {
     id: docId,
     authUid,
     guestId,
     name: String(d.displayName || d.name || d.playerName || "Player"),
-    score: Math.max(0, Math.floor(Number(d.score) || 0)),
-    moves: Math.max(0, Math.floor(Number(d.moves) || 0)),
-    elapsedSeconds: Math.max(0, Math.floor(Number(d.elapsedSeconds ?? d.timeSec) || 0)),
-    accuracyPct: Math.min(100, Math.max(0, Math.round(Number(d.accuracyPct) || 0))),
-    maxStreak: Math.max(0, Math.floor(Number(d.maxStreak) || 0)),
+    score: matchesActiveRound ? Math.max(0, Math.floor(Number(d.score) || 0)) : 0,
+    moves: matchesActiveRound ? Math.max(0, Math.floor(Number(d.moves) || 0)) : 0,
+    elapsedSeconds: matchesActiveRound
+      ? Math.max(0, Math.floor(Number(d.elapsedSeconds ?? d.timeSec) || 0))
+      : 0,
+    accuracyPct: matchesActiveRound
+      ? Math.min(100, Math.max(0, Math.round(Number(d.accuracyPct) || 0)))
+      : 0,
+    maxStreak: matchesActiveRound ? Math.max(0, Math.floor(Number(d.maxStreak) || 0)) : 0,
     completed,
+    roundId: docRoundId,
+    status: rawStatus,
+    left: isLeft,
     isSelf,
   };
 }
@@ -464,6 +558,7 @@ export function sortMemoryRoomStandings(
       if (a.moves > 0 && b.moves > 0 && a.moves !== b.moves) return a.moves - b.moves;
       if (a.elapsedSeconds !== b.elapsedSeconds) return a.elapsedSeconds - b.elapsedSeconds;
     }
+    if (Boolean(a.left) !== Boolean(b.left)) return a.left ? 1 : -1;
     return a.name.localeCompare(b.name);
   });
 }
@@ -482,17 +577,23 @@ export async function fetchMemoryRoomStandings(
 
   const byId = new Map<string, MemoryRoomStandingEntry>();
   try {
-    const [playersSnap, participantsSnap] = await Promise.all([
+    const [roomSnap, playersSnap, participantsSnap] = await Promise.all([
+      getDoc(doc(db, "rooms", cleanCode)),
       getDocs(collection(db, "rooms", cleanCode, "players")),
       getDocs(collection(db, "challenge_results", docId, "participants")),
     ]);
 
+    const activeRoundId =
+      roomSnap.exists() && typeof roomSnap.data()?.roundId === "string"
+        ? String(roomSnap.data()?.roundId).trim() || undefined
+        : undefined;
+
     playersSnap.forEach((pDoc) => {
-      const entry = mapDocToStanding(pDoc.id, pDoc.data(), selfIds);
+      const entry = mapDocToStanding(pDoc.id, pDoc.data(), selfIds, activeRoundId);
       byId.set(entry.authUid || entry.id, entry);
     });
     participantsSnap.forEach((pDoc) => {
-      const entry = mapDocToStanding(pDoc.id, pDoc.data(), selfIds);
+      const entry = mapDocToStanding(pDoc.id, pDoc.data(), selfIds, activeRoundId);
       const key = entry.authUid || entry.id;
       const existing = byId.get(key);
       if (!existing || isBetterMemoryResult(entry, existing)) {
@@ -518,19 +619,53 @@ export function subscribeMemoryRoomPlayers(
     [selfAuthUid, selfGuestId, auth.currentUser?.uid].filter((v): v is string => Boolean(v))
   );
 
-  return onSnapshot(
+  let activeRoundId: string | undefined;
+  let latestPlayerDocs: Array<{ id: string; data: Record<string, any> }> = [];
+
+  const emitStandings = () => {
+    const entries = latestPlayerDocs.map((docItem) =>
+      mapDocToStanding(docItem.id, docItem.data, selfIds, activeRoundId)
+    );
+    onStandings(sortMemoryRoomStandings(entries));
+  };
+
+  const unsubRoom = onSnapshot(
+    doc(db, "rooms", cleanCode),
+    (roomSnap) => {
+      const nextRoundId =
+        roomSnap.exists() && typeof roomSnap.data()?.roundId === "string"
+          ? String(roomSnap.data()?.roundId).trim() || undefined
+          : undefined;
+      if (nextRoundId !== activeRoundId) {
+        activeRoundId = nextRoundId;
+        if (latestPlayerDocs.length > 0) {
+          emitStandings();
+        }
+      }
+    },
+    (err) => {
+      console.warn(`[MemoryMultiplayer] Room metadata snapshot warning for ${cleanCode}:`, err);
+    }
+  );
+
+  const unsubPlayers = onSnapshot(
     collection(db, "rooms", cleanCode, "players"),
     (snapshot) => {
-      const entries: MemoryRoomStandingEntry[] = [];
-      snapshot.forEach((docSnap) => {
-        entries.push(mapDocToStanding(docSnap.id, docSnap.data(), selfIds));
-      });
-      onStandings(sortMemoryRoomStandings(entries));
+      latestPlayerDocs = snapshot.docs.map((docSnap) => ({
+        id: docSnap.id,
+        data: docSnap.data() as Record<string, any>,
+      }));
+      emitStandings();
     },
     (err) => {
       console.warn(`[MemoryMultiplayer] Snapshot error for room ${cleanCode}:`, err);
     }
   );
+
+  return () => {
+    unsubRoom();
+    unsubPlayers();
+  };
 }
 
 export async function submitMemoryRoomResult(
@@ -561,15 +696,28 @@ export async function submitMemoryRoomResult(
   let shouldWrite = true;
 
   try {
-    const [existingPlayerSnap, existingResultSnap] = await Promise.all([
+    const [roomSnap, existingPlayerSnap, existingResultSnap] = await Promise.all([
+      getDoc(doc(db, "rooms", cleanCode)),
       getDoc(roomPlayerRef),
       getDoc(participantRef),
     ]);
+
+    const roomRoundId =
+      roomSnap.exists() && typeof roomSnap.data()?.roundId === "string"
+        ? String(roomSnap.data()?.roundId).trim() || undefined
+        : undefined;
+    const effectiveRoundId =
+      (result.roundId && result.roundId.trim()) || roomRoundId;
 
     const prevCandidates: Array<Pick<MemoryParticipantResult, "completed" | "score" | "moves" | "elapsedSeconds">> = [];
     for (const snap of [existingPlayerSnap, existingResultSnap]) {
       if (!snap.exists()) continue;
       const d = snap.data();
+      const docRoundId =
+        typeof d?.roundId === "string" && d.roundId.trim() ? d.roundId.trim() : undefined;
+      if (effectiveRoundId && docRoundId !== effectiveRoundId) {
+        continue;
+      }
       const prevDone = Boolean(d?.completed || d?.status === "completed");
       if (prevDone || Number(d?.score || 0) > 0) {
         prevCandidates.push({
@@ -604,6 +752,7 @@ export async function submitMemoryRoomResult(
         authUid: canonicalAuthUid,
         guestId: result.guestId || canonicalAuthUid,
         challengeId: docId,
+        ...(effectiveRoundId ? { roundId: effectiveRoundId } : {}),
         playerName: safeName,
         displayName: safeName,
         name: safeName,

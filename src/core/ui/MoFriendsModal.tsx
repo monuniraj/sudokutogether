@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import {
+  ArrowLeft,
   Check,
   Ghost,
   Plus,
@@ -19,6 +20,30 @@ import {
   isEditableEventTarget,
   useTopmostModalKeyboardLayer,
 } from "../../utils/keyboardControls";
+import { isGenericDisplayName } from "../../utils/storageEngine";
+
+export function formatDeterministicGuestName(playerId?: string | null): string {
+  const raw = String(playerId || "").trim();
+  const guestMatch = raw.match(/GUEST_(\d{4})/i);
+  if (guestMatch) return `Guest_${guestMatch[1]}`;
+  let hash = 0;
+  for (let i = 0; i < raw.length; i++) {
+    hash = (hash * 31 + raw.charCodeAt(i)) % 9000;
+  }
+  const suffix = String(1000 + Math.abs(hash)).slice(-4);
+  return `Guest_${suffix}`;
+}
+
+export function resolveSafePlayerDisplayName(
+  rawName?: string | null,
+  playerId?: string | null
+): string {
+  const trimmed = (rawName || "").trim();
+  if (trimmed && !isGenericDisplayName(trimmed)) {
+    return trimmed;
+  }
+  return formatDeterministicGuestName(playerId);
+}
 
 export interface MoFriendRecord {
   id: string;
@@ -103,14 +128,19 @@ export const MoFriendsModal: React.FC<MoFriendsModalProps> = ({
   const wordmark = GAME_WORDMARK_LABELS[gameId] ?? GAME_WORDMARK_LABELS.sudoku;
 
   const sanitizedPlayers = useMemo(() => {
-    return (players || []).filter((p) => {
-      if (!p || !p.id) return false;
-      if (currentUserId && (p.id === currentUserId || p.authUid === currentUserId)) {
-        return false;
-      }
-      if (p.id === "GUEST_ANON" || p.id === "me") return false;
-      return true;
-    });
+    return (players || [])
+      .filter((p) => {
+        if (!p || !p.id) return false;
+        if (currentUserId && (p.id === currentUserId || p.authUid === currentUserId)) {
+          return false;
+        }
+        if (p.id === "GUEST_ANON" || p.id === "me") return false;
+        return true;
+      })
+      .map((p) => ({
+        ...p,
+        name: resolveSafePlayerDisplayName(p.name, p.authUid || p.id),
+      }));
   }, [players, currentUserId]);
 
   const playerIds = useMemo(
@@ -267,9 +297,21 @@ export const MoFriendsModal: React.FC<MoFriendsModalProps> = ({
         className={`relative z-10 w-full max-w-[420px] max-h-[calc(100dvh-108px-env(safe-area-inset-top,0px)-env(safe-area-inset-bottom,0px))] rounded-3xl p-5 flex flex-col gap-4 select-none overflow-hidden ${modeTheme.modalSurface}`}
         style={{ boxShadow: modeTheme.modalShadow }}
       >
-        {/* Header */}
-        <div className="flex items-start justify-between gap-3 shrink-0">
-          <div className="min-w-0 flex flex-col text-left">
+        {/* Symmetric Header */}
+        <div className="grid grid-cols-[36px_1fr_auto] items-center gap-2 shrink-0">
+          <button
+            type="button"
+            aria-label={t("backAction")}
+            onClick={() => {
+              playClickSound?.();
+              onCloseRef.current();
+            }}
+            className={`${modeTheme.closeButton} w-9 h-9 flex items-center justify-center shrink-0 ${focusRingCls}`}
+          >
+            <ArrowLeft className="w-4 h-4" />
+          </button>
+
+          <div className="min-w-0 flex flex-col items-center text-center">
             <span
               className={`text-[10px] font-sans font-black tracking-[0.18em] uppercase ${modeTheme.eyebrowText}`}
             >
@@ -283,17 +325,17 @@ export const MoFriendsModal: React.FC<MoFriendsModalProps> = ({
               </span>
             </span>
             <h2
-              className={`text-xl font-sans font-black tracking-tight leading-tight mt-0.5 flex items-center gap-2 ${modeTheme.titleText}`}
+              className={`text-lg font-sans font-black tracking-tight leading-tight mt-0.5 flex items-center justify-center gap-1.5 max-w-full ${modeTheme.titleText}`}
             >
-              <Users className="w-5 h-5 shrink-0" />
+              <Users className="w-4 h-4 shrink-0" />
               <span className="truncate">{t("friendsTabTitle")}</span>
             </h2>
           </div>
 
-          <div className="flex items-center gap-2 shrink-0">
+          <div className="flex items-center justify-end gap-1.5 shrink-0">
             {effectiveGhostMode && (
               <span
-                className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[10px] font-bold uppercase tracking-wider ${
+                className={`inline-flex items-center gap-1 px-2 py-1 rounded-full text-[10px] font-bold uppercase tracking-wider ${
                   darkMode
                     ? "bg-purple-950/60 text-purple-200"
                     : "bg-purple-100 text-purple-800"
@@ -301,7 +343,7 @@ export const MoFriendsModal: React.FC<MoFriendsModalProps> = ({
                 title={t("incognitoMode")}
               >
                 <Ghost className="w-3 h-3 shrink-0" />
-                <span>Ghost</span>
+                <span>{t("mo_ghost_pill")}</span>
               </span>
             )}
             <button
@@ -311,7 +353,7 @@ export const MoFriendsModal: React.FC<MoFriendsModalProps> = ({
                 playClickSound?.();
                 onCloseRef.current();
               }}
-              className={`${modeTheme.closeButton} ${focusRingCls}`}
+              className={`${modeTheme.closeButton} w-9 h-9 flex items-center justify-center shrink-0 ${focusRingCls}`}
             >
               <X className="w-4 h-4" />
             </button>
@@ -385,7 +427,7 @@ export const MoFriendsModal: React.FC<MoFriendsModalProps> = ({
               );
               const isOnlinePlayer = effectiveStatus === "online";
               const statusLabel = isOnlinePlayer
-                ? "Active Now"
+                ? t("mo_active_now")
                 : formatActiveStatus(
                     effectiveStatus,
                     getFriendLastActive(

@@ -25,6 +25,10 @@ const PUSH_TRANSLATIONS = {
     blocksInviteBody: (from, mode) => `${from} challenged you to Block Sync (${mode})!`,
     blocksCompleteTitle: "Block Sync Finished",
     blocksCompleteBody: (name) => `${name} finished the Block Sync match! Tap to see standings.`,
+    memoryInviteTitle: "Memory Sync Challenge!",
+    memoryInviteBody: (from, mode) => `${from} challenged you to Memory Sync (${mode})!`,
+    memoryCompleteTitle: "Memory Sync Finished",
+    memoryCompleteBody: (name) => `${name} finished the Memory Sync match! Tap to see standings.`,
     defaultPlayer: "A player",
     genericInviteBody: "You have a new game invitation!"
   },
@@ -37,6 +41,10 @@ const PUSH_TRANSLATIONS = {
     blocksInviteBody: (from, mode) => `${from} ने आपको Block Sync (${mode}) के लिए चैलेंज किया है!`,
     blocksCompleteTitle: "Block Sync पूरा हुआ",
     blocksCompleteBody: (name) => `${name} ने Block Sync मैच पूरा कर लिया! रैंकिंग देखें।`,
+    memoryInviteTitle: "Memory Sync चैलेंज!",
+    memoryInviteBody: (from, mode) => `${from} ने आपको Memory Sync (${mode}) के लिए चैलेंज किया है!`,
+    memoryCompleteTitle: "Memory Sync पूरा हुआ",
+    memoryCompleteBody: (name) => `${name} ने Memory Sync मैच पूरा कर लिया! रैंकिंग देखें।`,
     defaultPlayer: "एक खिलाड़ी",
     genericInviteBody: "आपके पास एक नया खेल निमंत्रण है!"
   },
@@ -49,6 +57,10 @@ const PUSH_TRANSLATIONS = {
     blocksInviteBody: (from, mode) => `${from} fordert dich zu Block Sync (${mode}) heraus!`,
     blocksCompleteTitle: "Block Sync Beendet",
     blocksCompleteBody: (name) => `${name} hat das Block-Sync-Match beendet! Tippe für die Rangliste.`,
+    memoryInviteTitle: "Memory Sync Herausforderung!",
+    memoryInviteBody: (from, mode) => `${from} fordert dich zu Memory Sync (${mode}) heraus!`,
+    memoryCompleteTitle: "Memory Sync Beendet",
+    memoryCompleteBody: (name) => `${name} hat das Memory-Sync-Match beendet! Tippe für die Rangliste.`,
     defaultPlayer: "Ein Spieler",
     genericInviteBody: "Du hast eine neue Spieleinladung!"
   },
@@ -61,6 +73,10 @@ const PUSH_TRANSLATIONS = {
     blocksInviteBody: (from, mode) => `${from}さんから Block Sync（${mode}）の招待が届きました！`,
     blocksCompleteTitle: "Block Sync 終了",
     blocksCompleteBody: (name) => `${name}さんが Block Sync を完了しました！順位を確認しましょう。`,
+    memoryInviteTitle: "Memory Sync 対戦リクエスト！",
+    memoryInviteBody: (from, mode) => `${from}さんから Memory Sync（${mode}）の招待が届きました！`,
+    memoryCompleteTitle: "Memory Sync 終了",
+    memoryCompleteBody: (name) => `${name}さんが Memory Sync を完了しました！順位を確認しましょう。`,
     defaultPlayer: "プレイヤー",
     genericInviteBody: "新しい対戦リクエストが届きました！"
   },
@@ -73,6 +89,10 @@ const PUSH_TRANSLATIONS = {
     blocksInviteBody: (from, mode) => `${from}님이 Block Sync (${mode}) 대결에 초대했습니다!`,
     blocksCompleteTitle: "Block Sync 종료",
     blocksCompleteBody: (name) => `${name}님이 Block Sync 경기를 마쳤습니다! 순위를 확인하세요.`,
+    memoryInviteTitle: "Memory Sync 대결 신청!",
+    memoryInviteBody: (from, mode) => `${from}님이 Memory Sync (${mode}) 대결에 초대했습니다!`,
+    memoryCompleteTitle: "Memory Sync 종료",
+    memoryCompleteBody: (name) => `${name}님이 Memory Sync 경기를 마쳤습니다! 순위를 확인하세요.`,
     defaultPlayer: "플레이어",
     genericInviteBody: "새로운 게임 초대가 도착했습니다!"
   },
@@ -85,6 +105,10 @@ const PUSH_TRANSLATIONS = {
     blocksInviteBody: (from, mode) => `¡${from} te desafió a Block Sync (${mode})!`,
     blocksCompleteTitle: "Block Sync Finalizado",
     blocksCompleteBody: (name) => `¡${name} terminó la partida de Block Sync! Toca para ver la tabla.`,
+    memoryInviteTitle: "¡Desafío Memory Sync!",
+    memoryInviteBody: (from, mode) => `¡${from} te desafió a Memory Sync (${mode})!`,
+    memoryCompleteTitle: "Memory Sync Finalizado",
+    memoryCompleteBody: (name) => `¡${name} terminó la partida de Memory Sync! Toca para ver la tabla.`,
     defaultPlayer: "Un jugador",
     genericInviteBody: "¡Tienes una nueva invitación de juego!"
   },
@@ -97,6 +121,10 @@ const PUSH_TRANSLATIONS = {
     blocksInviteBody: (from, mode) => `${from} vous défie sur Block Sync (${mode}) !`,
     blocksCompleteTitle: "Block Sync Terminé",
     blocksCompleteBody: (name) => `${name} a terminé la partie Block Sync ! Touchez pour voir le classement.`,
+    memoryInviteTitle: "Défi Memory Sync !",
+    memoryInviteBody: (from, mode) => `${from} vous défie sur Memory Sync (${mode}) !`,
+    memoryCompleteTitle: "Memory Sync Terminé",
+    memoryCompleteBody: (name) => `${name} a terminé la partie Memory Sync ! Touchez pour voir le classement.`,
     defaultPlayer: "Un joueur",
     genericInviteBody: "Vous avez une nouvelle invitation à jouer !"
   },
@@ -109,6 +137,10 @@ const PUSH_TRANSLATIONS = {
     blocksInviteBody: (from, mode) => `${from} ti ha sfidato a Block Sync (${mode})!`,
     blocksCompleteTitle: "Block Sync Terminato",
     blocksCompleteBody: (name) => `${name} ha completato la partita di Block Sync! Tocca per la classifica.`,
+    memoryInviteTitle: "Sfida Memory Sync!",
+    memoryInviteBody: (from, mode) => `${from} ti ha sfidato a Memory Sync (${mode})!`,
+    memoryCompleteTitle: "Memory Sync Terminato",
+    memoryCompleteBody: (name) => `${name} ha completato la partita di Memory Sync! Tocca per la classifica.`,
     defaultPlayer: "Un giocatore",
     genericInviteBody: "Hai un nuovo invito di gioco!"
   },
@@ -121,10 +153,20 @@ const PUSH_TRANSLATIONS = {
     blocksInviteBody: (from, mode) => `${from} desafiou você no Block Sync (${mode})!`,
     blocksCompleteTitle: "Block Sync Finalizado",
     blocksCompleteBody: (name) => `${name} concluiu a partida de Block Sync! Toque para ver o placar.`,
+    memoryInviteTitle: "Desafio Memory Sync!",
+    memoryInviteBody: (from, mode) => `${from} desafiou você no Memory Sync (${mode})!`,
+    memoryCompleteTitle: "Memory Sync Finalizado",
+    memoryCompleteBody: (name) => `${name} concluiu a partida de Memory Sync! Toque para ver o placar.`,
     defaultPlayer: "Um jogador",
     genericInviteBody: "Você tem um novo convite de jogo!"
   }
 };
+
+function formatMemoryModeLabel(mode) {
+  if (mode === 'smart') return 'Smart Pairs';
+  if (mode === 'flash') return 'Flash Match';
+  return 'Classic';
+}
 
 function resolveLanguage(lang) {
   if (!lang || typeof lang !== "string") {
@@ -174,25 +216,45 @@ messaging.onBackgroundMessage(async (payload) => {
 
   const lang = resolveLanguage(data.lang);
   const t = PUSH_TRANSLATIONS[lang] || PUSH_TRANSLATIONS.en;
-  const isBlocks = Boolean(data && data.gameType === 'blocks');
+  const isMemory = Boolean(data && data.gameType === 'memory');
+  const isBlocks = !isMemory && Boolean(data && data.gameType === 'blocks');
   const blocksModeLabel = data && data.blocksMode === 'rush' ? 'Time Rush' : 'Classic';
+  const memoryModeLabel = formatMemoryModeLabel(data && data.memoryMode);
 
   let notificationTitle = payload.notification?.title || data.title;
   let notificationBody = payload.notification?.body || data.body;
 
-  // 3. Game-aware taxonomy: Block Sync vs Sudoku ("Puzzle Race Finished")
+  // 3. Game-aware taxonomy: Memory Sync vs Block Sync vs Sudoku ("Puzzle Race Finished")
   if (data.type === 'challenge_completed') {
-    notificationTitle = isBlocks ? (t.blocksCompleteTitle || "Block Sync Finished") : "Puzzle Race Finished";
+    notificationTitle = isMemory
+      ? (t.memoryCompleteTitle || "Memory Sync Finished")
+      : isBlocks
+        ? (t.blocksCompleteTitle || "Block Sync Finished")
+        : "Puzzle Race Finished";
     const finisher = data.finisherName || t.defaultPlayer;
     if (!notificationBody) {
-      notificationBody = isBlocks ? t.blocksCompleteBody(finisher) : t.duelCompleteBody(finisher);
+      notificationBody = isMemory
+        ? t.memoryCompleteBody(finisher)
+        : isBlocks
+          ? t.blocksCompleteBody(finisher)
+          : t.duelCompleteBody(finisher);
     }
   } else if (!notificationTitle || !notificationBody) {
     const fromName = data.fromName || data.senderName;
-    if (!notificationTitle) notificationTitle = isBlocks ? t.blocksInviteTitle : t.duelInviteTitle;
+    if (!notificationTitle) {
+      notificationTitle = isMemory
+        ? t.memoryInviteTitle
+        : isBlocks
+          ? t.blocksInviteTitle
+          : t.duelInviteTitle;
+    }
     if (!notificationBody) {
       notificationBody = fromName
-        ? (isBlocks ? t.blocksInviteBody(fromName, blocksModeLabel) : t.duelInviteBody(fromName))
+        ? (isMemory
+          ? t.memoryInviteBody(fromName, memoryModeLabel)
+          : isBlocks
+            ? t.blocksInviteBody(fromName, blocksModeLabel)
+            : t.duelInviteBody(fromName))
         : t.genericInviteBody;
     }
   }
@@ -205,8 +267,8 @@ messaging.onBackgroundMessage(async (payload) => {
     renotify: true,
     tag: data.tag || (
       data.type === 'challenge_completed'
-        ? ((isBlocks ? 'blocks-result-' : 'sudoku-result-') + (data.roomCode || 'race'))
-        : (isBlocks ? 'blocks-invite' : 'sudoku-invite')
+        ? ((isMemory ? 'memory-result-' : isBlocks ? 'blocks-result-' : 'sudoku-result-') + (data.roomCode || 'race'))
+        : (isMemory ? 'memory-invite' : isBlocks ? 'blocks-invite' : 'sudoku-invite')
     ),
     requireInteraction: typeof data.requireInteraction === 'boolean' ? data.requireInteraction : false,
     silent: false,
@@ -262,9 +324,20 @@ self.addEventListener('notificationclick', (event) => {
               completedByUid: data.completedByUid || data.finisherUid,
               ...(data.gameType ? { gameType: data.gameType } : {}),
               ...(data.blocksMode ? { blocksMode: data.blocksMode } : {}),
+              ...(data.memoryMode ? { memoryMode: data.memoryMode } : {}),
+              ...(data.memoryGridSize ? { memoryGridSize: data.memoryGridSize } : {}),
             });
           } else {
-            client.postMessage({ type: 'navigate_invite', gameId, password, senderName });
+            client.postMessage({
+              type: 'navigate_invite',
+              gameId,
+              password,
+              senderName,
+              ...(data.gameType ? { gameType: data.gameType } : {}),
+              ...(data.blocksMode ? { blocksMode: data.blocksMode } : {}),
+              ...(data.memoryMode ? { memoryMode: data.memoryMode } : {}),
+              ...(data.memoryGridSize ? { memoryGridSize: data.memoryGridSize } : {}),
+            });
           }
           return client.focus();
         }

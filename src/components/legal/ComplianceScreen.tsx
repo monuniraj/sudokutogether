@@ -205,10 +205,10 @@ export const ComplianceDocumentBody: React.FC<ComplianceDocumentBodyProps> = ({
               <span>{legal.about.publisherHeader}</span>
             </h3>
             <p className={`${textSize} leading-relaxed`}>
-              <strong>SudokuSync</strong> — {t("aboutUsDesc")}
+              <strong>Mo Logic</strong> — {t("mo_about_studio_intro")}
             </p>
             <p className="text-xs leading-relaxed opacity-90">{legal.about.publisherText}</p>
-            <p className="text-xs leading-relaxed opacity-90">{t("aboutMission")}</p>
+            <p className="text-xs leading-relaxed opacity-90">{t("mo_about_mission")}</p>
           </div>
 
           <div className={`p-3.5 sm:p-4 rounded-2xl border-0 space-y-3 ${emeraldPastelCls}`}>
@@ -912,7 +912,7 @@ export const ComplianceScreen: React.FC<ComplianceScreenProps> = ({
               <span>{HOME_NAV_LABELS[language] || HOME_NAV_LABELS.en}</span>
             </button>
             <span className="text-[11px] font-mono text-stone-400 dark:text-stone-500">
-              SudokuSync • v1.0.3
+              Mo Logic • v1.0.3
             </span>
           </div>
         </div>

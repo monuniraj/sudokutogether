@@ -15,6 +15,10 @@ const PUSH_TRANSLATIONS = {
     blocksInviteBody: (from, mode) => `${from} challenged you to Block Sync (${mode})!`,
     blocksCompleteTitle: "Block Sync Finished",
     blocksCompleteBody: (name) => `${name} finished the Block Sync match! Tap to see standings.`,
+    memoryInviteTitle: "Memory Sync Challenge!",
+    memoryInviteBody: (from, mode) => `${from} challenged you to Memory Sync (${mode})!`,
+    memoryCompleteTitle: "Memory Sync Finished",
+    memoryCompleteBody: (name) => `${name} finished the Memory Sync match! Tap to see standings.`,
     defaultPlayer: "A player"
   },
   hi: {
@@ -26,6 +30,10 @@ const PUSH_TRANSLATIONS = {
     blocksInviteBody: (from, mode) => `${from} ने आपको Block Sync (${mode}) के लिए चैलेंज किया है!`,
     blocksCompleteTitle: "Block Sync पूरा हुआ",
     blocksCompleteBody: (name) => `${name} ने Block Sync मैच पूरा कर लिया! रैंकिंग देखें।`,
+    memoryInviteTitle: "Memory Sync चैलेंज!",
+    memoryInviteBody: (from, mode) => `${from} ने आपको Memory Sync (${mode}) के लिए चैलेंज किया है!`,
+    memoryCompleteTitle: "Memory Sync पूरा हुआ",
+    memoryCompleteBody: (name) => `${name} ने Memory Sync मैच पूरा कर लिया! रैंकिंग देखें।`,
     defaultPlayer: "एक खिलाड़ी"
   },
   de: {
@@ -37,6 +45,10 @@ const PUSH_TRANSLATIONS = {
     blocksInviteBody: (from, mode) => `${from} fordert dich zu Block Sync (${mode}) heraus!`,
     blocksCompleteTitle: "Block Sync Beendet",
     blocksCompleteBody: (name) => `${name} hat das Block-Sync-Match beendet! Tippe für die Rangliste.`,
+    memoryInviteTitle: "Memory Sync Herausforderung!",
+    memoryInviteBody: (from, mode) => `${from} fordert dich zu Memory Sync (${mode}) heraus!`,
+    memoryCompleteTitle: "Memory Sync Beendet",
+    memoryCompleteBody: (name) => `${name} hat das Memory-Sync-Match beendet! Tippe für die Rangliste.`,
     defaultPlayer: "Ein Spieler"
   },
   ja: {
@@ -48,6 +60,10 @@ const PUSH_TRANSLATIONS = {
     blocksInviteBody: (from, mode) => `${from}さんから Block Sync（${mode}）の招待が届きました！`,
     blocksCompleteTitle: "Block Sync 終了",
     blocksCompleteBody: (name) => `${name}さんが Block Sync を完了しました！順位を確認しましょう。`,
+    memoryInviteTitle: "Memory Sync 対戦リクエスト！",
+    memoryInviteBody: (from, mode) => `${from}さんから Memory Sync（${mode}）の招待が届きました！`,
+    memoryCompleteTitle: "Memory Sync 終了",
+    memoryCompleteBody: (name) => `${name}さんが Memory Sync を完了しました！順位を確認しましょう。`,
     defaultPlayer: "プレイヤー"
   },
   ko: {
@@ -59,6 +75,10 @@ const PUSH_TRANSLATIONS = {
     blocksInviteBody: (from, mode) => `${from}님이 Block Sync (${mode}) 대결에 초대했습니다!`,
     blocksCompleteTitle: "Block Sync 종료",
     blocksCompleteBody: (name) => `${name}님이 Block Sync 경기를 마쳤습니다! 순위를 확인하세요.`,
+    memoryInviteTitle: "Memory Sync 대결 신청!",
+    memoryInviteBody: (from, mode) => `${from}님이 Memory Sync (${mode}) 대결에 초대했습니다!`,
+    memoryCompleteTitle: "Memory Sync 종료",
+    memoryCompleteBody: (name) => `${name}님이 Memory Sync 경기를 마쳤습니다! 순위를 확인하세요.`,
     defaultPlayer: "플레이어"
   },
   es: {
@@ -70,6 +90,10 @@ const PUSH_TRANSLATIONS = {
     blocksInviteBody: (from, mode) => `¡${from} te desafió a Block Sync (${mode})!`,
     blocksCompleteTitle: "Block Sync Finalizado",
     blocksCompleteBody: (name) => `¡${name} terminó la partida de Block Sync! Toca para ver la tabla.`,
+    memoryInviteTitle: "¡Desafío Memory Sync!",
+    memoryInviteBody: (from, mode) => `¡${from} te desafió a Memory Sync (${mode})!`,
+    memoryCompleteTitle: "Memory Sync Finalizado",
+    memoryCompleteBody: (name) => `¡${name} terminó la partida de Memory Sync! Toca para ver la tabla.`,
     defaultPlayer: "Un jugador"
   },
   fr: {
@@ -81,6 +105,10 @@ const PUSH_TRANSLATIONS = {
     blocksInviteBody: (from, mode) => `${from} vous défie sur Block Sync (${mode}) !`,
     blocksCompleteTitle: "Block Sync Terminé",
     blocksCompleteBody: (name) => `${name} a terminé la partie Block Sync ! Touchez pour voir le classement.`,
+    memoryInviteTitle: "Défi Memory Sync !",
+    memoryInviteBody: (from, mode) => `${from} vous défie sur Memory Sync (${mode}) !`,
+    memoryCompleteTitle: "Memory Sync Terminé",
+    memoryCompleteBody: (name) => `${name} a terminé la partie Memory Sync ! Touchez pour voir le classement.`,
     defaultPlayer: "Un joueur"
   },
   it: {
@@ -92,6 +120,10 @@ const PUSH_TRANSLATIONS = {
     blocksInviteBody: (from, mode) => `${from} ti ha sfidato a Block Sync (${mode})!`,
     blocksCompleteTitle: "Block Sync Terminato",
     blocksCompleteBody: (name) => `${name} ha completato la partita di Block Sync! Tocca per la classifica.`,
+    memoryInviteTitle: "Sfida Memory Sync!",
+    memoryInviteBody: (from, mode) => `${from} ti ha sfidato a Memory Sync (${mode})!`,
+    memoryCompleteTitle: "Memory Sync Terminato",
+    memoryCompleteBody: (name) => `${name} ha completato la partita di Memory Sync! Tocca per la classifica.`,
     defaultPlayer: "Un giocatore"
   },
   "pt-BR": {
@@ -103,9 +135,19 @@ const PUSH_TRANSLATIONS = {
     blocksInviteBody: (from, mode) => `${from} desafiou você no Block Sync (${mode})!`,
     blocksCompleteTitle: "Block Sync Finalizado",
     blocksCompleteBody: (name) => `${name} concluiu a partida de Block Sync! Toque para ver o placar.`,
+    memoryInviteTitle: "Desafio Memory Sync!",
+    memoryInviteBody: (from, mode) => `${from} desafiou você no Memory Sync (${mode})!`,
+    memoryCompleteTitle: "Memory Sync Finalizado",
+    memoryCompleteBody: (name) => `${name} concluiu a partida de Memory Sync! Toque para ver o placar.`,
     defaultPlayer: "Um jogador"
   }
 };
+
+function formatMemoryModeLabel(mode) {
+  if (mode === "smart") return "Smart Pairs";
+  if (mode === "flash") return "Flash Match";
+  return "Classic";
+}
 
 /**
  * Resolve language code with graceful fallbacks
@@ -211,7 +253,13 @@ exports.onInviteCreated = onDocumentCreated("invites/{inviteId}", async (event) 
       return null;
     }
 
-    const tokens = extractTokens(userDoc.data());
+    const userData = userDoc.data() || {};
+    if (userData.notificationsEnabled === false) {
+      console.log(`[onInviteCreated] User ${toUserId} has disabled push notifications; skipping.`);
+      return null;
+    }
+
+    const tokens = extractTokens(userData);
     if (tokens.length === 0) {
       console.log(`[onInviteCreated] User ${toUserId} has no registered FCM tokens`);
       return null;
@@ -221,18 +269,41 @@ exports.onInviteCreated = onDocumentCreated("invites/{inviteId}", async (event) 
     const inviteId = String(event.params.inviteId);
 
     // Resolve recipient language preference
-    const userData = userDoc.data() || {};
     const targetLang = resolveLanguage(userData.language || userData.lang || userData.locale || invite.language || invite.lang);
     const t = PUSH_TRANSLATIONS[targetLang] || PUSH_TRANSLATIONS.en;
     const fromName = String(invite.fromName || t.defaultPlayer);
-    const isBlocks = invite.gameType === "blocks";
+    const isMemory = invite.gameType === "memory";
+    const isBlocks = !isMemory && invite.gameType === "blocks";
+    const sudokuVariant =
+      !isMemory && !isBlocks
+        ? invite.sudokuVariant === "color"
+          ? "color"
+          : invite.sudokuVariant === "abc"
+            ? "abc"
+            : "classic"
+        : "classic";
+    const sudokuVariantTag =
+      sudokuVariant === "color" ? "Shapes" : sudokuVariant === "abc" ? "ABC" : "";
     const blocksMode = invite.blocksMode === "rush" ? "rush" : "classic";
     const blocksModeLabel = blocksMode === "rush" ? "Time Rush" : "Classic";
+    const memoryMode = invite.memoryMode || invite.mode || "classic";
+    const memoryGridSize = String(invite.memoryGridSize || invite.gridSize || (memoryMode === "flash" ? "6" : "4x4"));
+    const memoryModeLabel = formatMemoryModeLabel(memoryMode);
 
-    const notifTitle = isBlocks ? t.blocksInviteTitle : t.duelInviteTitle;
-    const notifBody = isBlocks
-      ? t.blocksInviteBody(fromName, blocksModeLabel)
-      : t.duelInviteBody(fromName);
+    const notifTitle = isMemory
+      ? t.memoryInviteTitle
+      : isBlocks
+        ? t.blocksInviteTitle
+        : sudokuVariantTag
+          ? `Sudoku Sync · ${sudokuVariantTag}`
+          : t.duelInviteTitle;
+    const notifBody = isMemory
+      ? t.memoryInviteBody(fromName, memoryModeLabel)
+      : isBlocks
+        ? t.blocksInviteBody(fromName, blocksModeLabel)
+        : sudokuVariantTag
+          ? `${t.duelInviteBody(fromName)} (Sudoku Sync · ${sudokuVariantTag})`
+          : t.duelInviteBody(fromName);
 
     const message = {
       tokens: tokens,
@@ -251,14 +322,23 @@ exports.onInviteCreated = onDocumentCreated("invites/{inviteId}", async (event) 
         maxMistakes: String(invite.maxMistakes !== undefined ? invite.maxMistakes : 3),
         hintLimit: String(invite.hintLimit !== undefined ? invite.hintLimit : 3),
         timerEnabled: String(invite.timerEnabled !== undefined ? invite.timerEnabled : true),
-        ...(isBlocks
+        ...(isMemory
           ? {
-              gameType: "blocks",
-              blocksMode: String(invite.blocksMode || "classic"),
-              blocksUndoAllowed: String(invite.blocksUndoAllowed === true),
-              blocksTimeLimitSec: String(invite.blocksTimeLimitSec || 180)
+              gameType: "memory",
+              memoryMode: String(memoryMode),
+              memoryGridSize: memoryGridSize,
+              ...(invite.memoryTileCount !== undefined
+                ? { memoryTileCount: String(invite.memoryTileCount) }
+                : {})
             }
-          : {}),
+          : isBlocks
+            ? {
+                gameType: "blocks",
+                blocksMode: String(invite.blocksMode || "classic"),
+                blocksUndoAllowed: String(invite.blocksUndoAllowed === true),
+                blocksTimeLimitSec: String(invite.blocksTimeLimitSec || 180)
+              }
+            : (sudokuVariant !== "classic" ? { sudokuVariant } : {})),
         title: notifTitle,
         body: notifBody,
         lang: targetLang
@@ -285,7 +365,7 @@ exports.onInviteCreated = onDocumentCreated("invites/{inviteId}", async (event) 
           vibrate: [200, 100, 200],
           renotify: true,
           requireInteraction: false,
-          tag: isBlocks ? "blocks-invite" : "sudoku-invite"
+          tag: isMemory ? "memory-invite" : isBlocks ? "blocks-invite" : "sudoku-invite"
         },
         fcmOptions: {
           link: `/?room=${encodeURIComponent(roomCode)}&toUserId=${encodeURIComponent(toUserId)}&inviteId=${encodeURIComponent(inviteId)}`
@@ -312,15 +392,25 @@ async function processChallengeCompleted(roomCode, finisherUid, finisherName) {
     const recipientUids = new Set();
 
     // 1. Check room document
+    let isMemory = false;
     let isBlocks = false;
     let blocksMode = "classic";
+    let memoryMode = "classic";
+    let memoryGridSize = "4x4";
+    let sudokuVariant = "";
     const roomDoc = await db.collection("rooms").doc(roomCode).get();
     if (roomDoc.exists) {
       const roomData = roomDoc.data() || {};
       const hostId = roomData.hostId || roomData.creatorId || roomData.createdBy || roomData.userId;
       if (hostId && hostId !== finisherUid) recipientUids.add(hostId);
-      isBlocks = roomData.gameType === "blocks";
+      isMemory = roomData.gameType === "memory";
+      isBlocks = !isMemory && roomData.gameType === "blocks";
       blocksMode = roomData.blocksMode === "rush" ? "rush" : "classic";
+      memoryMode = String(roomData.memoryMode || roomData.mode || "classic");
+      memoryGridSize = String(roomData.memoryGridSize || roomData.gridSize || (memoryMode === "flash" ? "6" : "4x4"));
+      if (roomData.sudokuVariant === "color" || roomData.sudokuVariant === "abc") {
+        sudokuVariant = roomData.sudokuVariant;
+      }
     }
 
     // 2. Check players in /rooms/{roomCode}/players
@@ -355,6 +445,11 @@ async function processChallengeCompleted(roomCode, finisherUid, finisherName) {
       if (!userDoc.exists) continue;
 
       const userData = userDoc.data() || {};
+      if (userData.notificationsEnabled === false) {
+        console.log(`[onChallengeCompleted] User ${recipientId} has disabled push notifications; skipping.`);
+        continue;
+      }
+
       const tokens = extractTokens(userData);
       if (tokens.length === 0) continue;
 
@@ -363,10 +458,16 @@ async function processChallengeCompleted(roomCode, finisherUid, finisherName) {
       const t = PUSH_TRANSLATIONS[targetLang] || PUSH_TRANSLATIONS.en;
       const cleanFinisher = String(finisherName || t.defaultPlayer);
 
-      const notifTitle = isBlocks ? t.blocksCompleteTitle : t.duelCompleteTitle;
-      const notifBody = isBlocks
-        ? t.blocksCompleteBody(cleanFinisher)
-        : t.duelCompleteBody(cleanFinisher);
+      const notifTitle = isMemory
+        ? t.memoryCompleteTitle
+        : isBlocks
+          ? t.blocksCompleteTitle
+          : t.duelCompleteTitle;
+      const notifBody = isMemory
+        ? t.memoryCompleteBody(cleanFinisher)
+        : isBlocks
+          ? t.blocksCompleteBody(cleanFinisher)
+          : t.duelCompleteBody(cleanFinisher);
 
       const message = {
         tokens: tokens,
@@ -381,12 +482,20 @@ async function processChallengeCompleted(roomCode, finisherUid, finisherName) {
           completedByUid: String(finisherUid),
           finisherUid: String(finisherUid),
           recipientUid: String(recipientId),
-          ...(isBlocks
+          ...(isMemory
             ? {
-                gameType: "blocks",
-                blocksMode: String(blocksMode)
+                gameType: "memory",
+                memoryMode: memoryMode,
+                memoryGridSize: memoryGridSize
               }
-            : {}),
+            : isBlocks
+              ? {
+                  gameType: "blocks",
+                  blocksMode: String(blocksMode)
+                }
+              : {
+                  ...(sudokuVariant ? { sudokuVariant } : {})
+                }),
           title: notifTitle,
           body: notifBody,
           lang: targetLang
@@ -401,7 +510,7 @@ async function processChallengeCompleted(roomCode, finisherUid, finisherName) {
             defaultVibrateTimings: true,
             priority: "max",
             visibility: "public",
-            tag: (isBlocks ? "blocks_result_" : "sudoku_result_") + roomCode
+            tag: (isMemory ? "memory_result_" : isBlocks ? "blocks_result_" : "sudoku_result_") + roomCode
           }
         },
         webpush: {
@@ -414,7 +523,7 @@ async function processChallengeCompleted(roomCode, finisherUid, finisherName) {
             vibrate: [200, 100, 200],
             renotify: true,
             requireInteraction: false,
-            tag: (isBlocks ? "blocks-result-" : "sudoku-result-") + roomCode
+            tag: (isMemory ? "memory-result-" : isBlocks ? "blocks-result-" : "sudoku-result-") + roomCode
           },
           fcmOptions: {
             link: `/?room=${encodeURIComponent(roomCode)}&view=results`
@@ -439,8 +548,8 @@ exports.onChallengeCompleted = onDocumentWritten("rooms/{roomCode}/players/{uid}
   const after = event.data?.after?.data() || {};
 
   const isTerminalStatus = (st) => st === "completed" || st === "won" || st === "victory" || st === "mistake_game_over" || st === "failed";
-  const wasFinished = isTerminalStatus(before.status) || before.isWon === true || (before.timeTaken !== undefined && before.timeTaken > 0) || (before.timeSec !== undefined && before.timeSec > 0);
-  const isFinished = isTerminalStatus(after.status) || after.isWon === true || (after.timeTaken !== undefined && after.timeTaken > 0) || (after.timeSec !== undefined && after.timeSec > 0);
+  const wasFinished = isTerminalStatus(before.status) || before.completed === true || before.isWon === true || (before.timeTaken !== undefined && before.timeTaken > 0) || (before.timeSec !== undefined && before.timeSec > 0);
+  const isFinished = isTerminalStatus(after.status) || after.completed === true || after.isWon === true || (after.timeTaken !== undefined && after.timeTaken > 0) || (after.timeSec !== undefined && after.timeSec > 0);
 
   if (!isFinished || wasFinished) return null;
 

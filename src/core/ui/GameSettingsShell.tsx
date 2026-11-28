@@ -1,5 +1,5 @@
-import React, { useMemo, useRef, useState } from "react";
-import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { playMoAirDewClick } from "../../utils/soundEffects";
 import {
   ArrowLeft,
   BarChart3,
@@ -41,6 +41,7 @@ import {
 import { isGenericDisplayName } from "../../utils/storageEngine";
 import { MoAccountAndLegalSheet, type MoLegalDocPage } from "./MoAccountAndLegalSheet";
 import { MoFriendsModal, type MoFriendRecord } from "./MoFriendsModal";
+import { MoModal } from "./MoModal";
 
 export interface GameSettingsHistoryItem {
   id: string;
@@ -49,6 +50,7 @@ export interface GameSettingsHistoryItem {
   badgeText?: string;
   timestamp?: number;
   isWin?: boolean;
+  onClick?: () => void;
 }
 
 export interface GameSettingsStatCard {
@@ -105,6 +107,8 @@ export interface GameSettingsShellProps {
   onReplayGame?: () => void;
   onGoHome?: () => void;
   suspendKeyboardLayer?: boolean;
+  backHandlerRef?: React.MutableRefObject<(() => boolean) | null>;
+  onSubViewDepthChange?: (depth: number) => void;
   appVersion?: string;
   onClose: () => void;
   playClickSound?: () => void;
@@ -235,12 +239,13 @@ export const GameSettingsShell: React.FC<GameSettingsShellProps> = ({
   onReplayGame,
   onGoHome,
   suspendKeyboardLayer = false,
+  backHandlerRef,
+  onSubViewDepthChange,
   appVersion = "1.0.1",
   onClose,
   playClickSound,
 }) => {
   const { t } = useTranslation();
-  const prefersReducedMotion = useReducedMotion();
   const [activeView, setActiveView] = useState<SettingsSubView>("main");
   const [showFriendsModal, setShowFriendsModal] = useState<boolean>(false);
   const [confirmingReplay, setConfirmingReplay] = useState<boolean>(false);
@@ -248,6 +253,28 @@ export const GameSettingsShell: React.FC<GameSettingsShellProps> = ({
   const panelRef = useRef<HTMLDivElement | null>(null);
   const onCloseRef = useRef(onClose);
   onCloseRef.current = onClose;
+  const lastZone1PointerAtRef = useRef<number>(0);
+
+  const triggerZone1Audio = useCallback(() => {
+    if (!soundEffects) return;
+    if (playClickSound) {
+      playClickSound();
+    } else {
+      playMoAirDewClick(soundEffects);
+    }
+  }, [playClickSound, soundEffects]);
+
+  const handleZone1PointerDown = useCallback(() => {
+    lastZone1PointerAtRef.current =
+      typeof performance !== "undefined" ? performance.now() : Date.now();
+    triggerZone1Audio();
+  }, [triggerZone1Audio]);
+
+  const handleZone1ClickAudio = useCallback(() => {
+    const now = typeof performance !== "undefined" ? performance.now() : Date.now();
+    if (now - lastZone1PointerAtRef.current < 320) return;
+    triggerZone1Audio();
+  }, [triggerZone1Audio]);
 
   const trackedPlayerIds = useMemo(
     () =>
@@ -289,6 +316,46 @@ export const GameSettingsShell: React.FC<GameSettingsShellProps> = ({
   const isMainOrInternalSubViewOpen =
     isOpen && !showFriendsModal && activeView !== "account-legal";
 
+  useEffect(() => {
+    if (!backHandlerRef) return;
+    if (!isOpen) {
+      backHandlerRef.current = null;
+      return;
+    }
+    backHandlerRef.current = () => {
+      if (showFriendsModal) {
+        setShowFriendsModal(false);
+        return true;
+      }
+      if (confirmingReplay) {
+        setConfirmingReplay(false);
+        return true;
+      }
+      if (activeView !== "main") {
+        setActiveView("main");
+        return true;
+      }
+      onCloseRef.current();
+      return true;
+    };
+    return () => {
+      backHandlerRef.current = null;
+    };
+  }, [backHandlerRef, isOpen, showFriendsModal, confirmingReplay, activeView]);
+
+  useEffect(() => {
+    if (!onSubViewDepthChange) return;
+    if (!isOpen) {
+      onSubViewDepthChange(0);
+      return;
+    }
+    const depth = (showFriendsModal ? 1 : 0) + (activeView !== "main" ? 1 : 0);
+    onSubViewDepthChange(depth);
+    return () => {
+      onSubViewDepthChange(0);
+    };
+  }, [onSubViewDepthChange, isOpen, showFriendsModal, activeView]);
+
   useTopmostModalKeyboardLayer(
     isMainOrInternalSubViewOpen && !suspendKeyboardLayer,
     {
@@ -298,7 +365,7 @@ export const GameSettingsShell: React.FC<GameSettingsShellProps> = ({
       autoFocus: false,
       restoreFocus: true,
       onEscape: () => {
-        playClickSound?.();
+        triggerZone1Audio();
         if (confirmingReplay) {
           setConfirmingReplay(false);
           return;
@@ -411,9 +478,13 @@ export const GameSettingsShell: React.FC<GameSettingsShellProps> = ({
       disabled={opts.disabled}
       role="switch"
       aria-checked={opts.checked}
+      onPointerDown={() => {
+        if (opts.disabled || !opts.onClick) return;
+        handleZone1PointerDown();
+      }}
       onClick={() => {
         if (opts.disabled || !opts.onClick) return;
-        playClickSound?.();
+        handleZone1ClickAudio();
         opts.onClick();
       }}
       className={`w-full flex items-center justify-between gap-3 px-3.5 py-3 text-left transition-colors ${focusRingCls} ${
@@ -480,8 +551,9 @@ export const GameSettingsShell: React.FC<GameSettingsShellProps> = ({
     <button
       key={opts.id}
       type="button"
+      onPointerDown={handleZone1PointerDown}
       onClick={() => {
-        playClickSound?.();
+        handleZone1ClickAudio();
         opts.onClick();
       }}
       className={`w-full flex items-center justify-between gap-3 px-3.5 py-3 text-left transition-colors cursor-pointer ${focusRingCls} ${
@@ -514,19 +586,24 @@ export const GameSettingsShell: React.FC<GameSettingsShellProps> = ({
     </button>
   );
 
-  const overlayTransition = {
-    enter: { duration: prefersReducedMotion ? 0 : 0.23, ease: [0.22, 1, 0.36, 1] as const },
-    exit: { duration: prefersReducedMotion ? 0 : 0.17, ease: [0.4, 0, 1, 1] as const },
-  };
-
-  const subViewTransition = {
-    enter: { duration: prefersReducedMotion ? 0 : 0.22, ease: [0.22, 1, 0.36, 1] as const },
-    exit: { duration: prefersReducedMotion ? 0 : 0.16, ease: [0.4, 0, 1, 1] as const },
-  };
-
   return (
     <>
-      <AnimatePresence
+      <MoModal
+        key="game-settings-shell-modal"
+        isOpen={isOpen && !showFriendsModal}
+        onClose={() => {
+          triggerZone1Audio();
+          onClose();
+        }}
+        variant="bottom-sheet"
+        dialogRef={panelRef}
+        id="game-settings-shell"
+        ariaLabel={t("settings")}
+        maxWidthClass="max-w-[440px]"
+        backdropClassName="bg-black/55 backdrop-blur-xs"
+        surfaceClassName={modeTheme.modalSurface}
+        panelClassName="p-4 sm:p-5 gap-3 text-left"
+        boxShadow={modeTheme.modalShadow}
         onExitComplete={() => {
           if (!isOpen) {
             setActiveView("main");
@@ -535,159 +612,97 @@ export const GameSettingsShell: React.FC<GameSettingsShellProps> = ({
           }
         }}
       >
-        {isOpen && !showFriendsModal && (
-          <motion.div
-            key="game-settings-shell-backdrop"
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1, transition: overlayTransition.enter }}
-            exit={{ opacity: 0, transition: overlayTransition.exit }}
-            className="fixed inset-0 z-[10000] flex items-center justify-center bg-black/55 backdrop-blur-xs px-3 sm:px-4 pt-[max(72px,env(safe-area-inset-top,0px))] pb-[max(14px,env(safe-area-inset-bottom,0px))] select-none"
-          >
-            <div
-              className="absolute inset-0 cursor-pointer"
+        {/* Header Bar */}
+        <div className="grid grid-cols-[36px_1fr_36px] items-center gap-2 shrink-0">
+          {activeView !== "main" ? (
+            <button
+              type="button"
+              aria-label={t("backAction")}
+              onPointerDown={handleZone1PointerDown}
               onClick={() => {
-                playClickSound?.();
-                onClose();
+                handleZone1ClickAudio();
+                setActiveView("main");
               }}
-            />
+              className={`${modeTheme.closeButton} flex items-center justify-center ${focusRingCls}`}
+            >
+              <ArrowLeft className="w-4 h-4" />
+            </button>
+          ) : (
+            <span />
+          )}
 
-            {activeView === "account-legal" ? (
-              <motion.div
-                key="game-settings-shell-account-legal"
-                initial={prefersReducedMotion ? { opacity: 0 } : { opacity: 0, y: 14, scale: 0.975 }}
-                animate={
-                  prefersReducedMotion
-                    ? { opacity: 1, transition: { duration: 0.08 } }
-                    : { opacity: 1, y: 0, scale: 1, transition: overlayTransition.enter }
-                }
-                exit={
-                  prefersReducedMotion
-                    ? { opacity: 0, transition: { duration: 0.06 } }
-                    : { opacity: 0, y: 10, scale: 0.975, transition: overlayTransition.exit }
-                }
-                style={{ boxShadow: modeTheme.modalShadow }}
-                className="relative z-10 w-full max-w-[440px] max-h-[88dvh] flex flex-col overflow-hidden rounded-3xl"
-              >
-                <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain">
-                  <MoAccountAndLegalSheet
-                    isOpen={isOpen && !showFriendsModal}
-                    gameId={gameId}
-                    gameDisplayName={resolvedGameName}
-                    darkMode={darkMode}
-                    isOnline={isOnline}
-                    userProfile={userProfile}
-                    isConnectingGoogle={isConnectingGoogle}
-                    isGhostMode={isIncognito}
-                    appVersion={appVersion}
-                    onToggleGhostMode={toggleIncognito}
-                    onConnectGoogle={onConnectGoogle}
-                    onCancelConnectGoogle={onCancelConnectGoogle}
-                    onLogout={onLogout}
-                    onResetGameProgress={() => {
-                      onResetGameProgress();
-                      setActiveView("main");
-                      onClose();
-                    }}
-                    onDeleteMoLogicAccount={onDeleteMoLogicAccount}
-                    isDeletingAccount={isDeletingAccount}
-                    onOpenLegalPage={onOpenLegalPage}
-                    onBack={() => setActiveView("main")}
-                    onClose={onClose}
-                    playClickSound={playClickSound}
-                  />
-                </div>
-              </motion.div>
-            ) : (
-              <motion.div
-                key="game-settings-shell-panel"
-                ref={panelRef}
-                id="game-settings-shell"
-                role="dialog"
-                aria-modal="true"
-                aria-label={t("settings")}
-                initial={prefersReducedMotion ? { opacity: 0 } : { opacity: 0, y: 14, scale: 0.975 }}
-                animate={
-                  prefersReducedMotion
-                    ? { opacity: 1, transition: { duration: 0.08 } }
-                    : { opacity: 1, y: 0, scale: 1, transition: overlayTransition.enter }
-                }
-                exit={
-                  prefersReducedMotion
-                    ? { opacity: 0, transition: { duration: 0.06 } }
-                    : { opacity: 0, y: 10, scale: 0.975, transition: overlayTransition.exit }
-                }
-                style={{ boxShadow: modeTheme.modalShadow }}
-                className={`relative z-10 w-full max-w-[440px] max-h-[88dvh] flex flex-col overflow-hidden rounded-3xl p-4 sm:p-5 gap-3 text-left ${modeTheme.modalSurface}`}
-              >
-                {/* Header Bar */}
-                <div className="grid grid-cols-[36px_1fr_36px] items-center gap-2 shrink-0">
-                  {activeView !== "main" ? (
-                    <button
-                      type="button"
-                      aria-label={t("backAction")}
-                      onClick={() => {
-                        playClickSound?.();
-                        setActiveView("main");
-                      }}
-                      className={`${modeTheme.closeButton} flex items-center justify-center ${focusRingCls}`}
-                    >
-                      <ArrowLeft className="w-4 h-4" />
-                    </button>
-                  ) : (
-                    <span />
-                  )}
+          <div className="min-w-0 text-center">
+            <div className="flex items-center justify-center gap-1.5 text-[10px] font-sans font-black uppercase tracking-[0.2em]">
+              <span className={modeTheme.mutedText}>MO LOGIC</span>
+              <span className={modeTheme.mutedText}>·</span>
+              <span>
+                <span className={modeTheme.titleText}>{wordmark.primary}</span>{" "}
+                <span className={darkMode ? wordmark.accentDark : wordmark.accentLight}>
+                  {wordmark.accent}
+                </span>
+              </span>
+            </div>
+            <h2 className={`text-base sm:text-lg font-sans font-black tracking-tight truncate ${modeTheme.titleText}`}>
+              {activeView === "history"
+                ? `${resolvedGameName} ${t("historyTabTitle")}`
+                : activeView === "stats"
+                  ? t("mo_statistics_title", { game: resolvedGameName })
+                  : activeView === "language"
+                    ? t("selectLanguage")
+                    : activeView === "more-games"
+                      ? t("mo_more_games")
+                      : activeView === "account-legal"
+                        ? t("mo_account_legal")
+                        : t("settings")}
+            </h2>
+          </div>
 
-                  <div className="min-w-0 text-center">
-                    <div className="flex items-center justify-center gap-1.5 text-[10px] font-sans font-black uppercase tracking-[0.2em]">
-                      <span className={modeTheme.mutedText}>MO LOGIC</span>
-                      <span className={modeTheme.mutedText}>·</span>
-                      <span>
-                        <span className={modeTheme.titleText}>{wordmark.primary}</span>{" "}
-                        <span className={darkMode ? wordmark.accentDark : wordmark.accentLight}>
-                          {wordmark.accent}
-                        </span>
-                      </span>
-                    </div>
-                    <h2 className={`text-base sm:text-lg font-sans font-black tracking-tight truncate ${modeTheme.titleText}`}>
-                      {activeView === "history"
-                        ? `${resolvedGameName} ${t("historyTabTitle")}`
-                        : activeView === "stats"
-                          ? `${resolvedGameName} Statistics`
-                          : activeView === "language"
-                            ? t("selectLanguage")
-                            : activeView === "more-games"
-                              ? "More Games"
-                              : t("settings")}
-                    </h2>
-                  </div>
+          <button
+            type="button"
+            aria-label={t("closeTooltip")}
+            onPointerDown={handleZone1PointerDown}
+            onClick={() => {
+              handleZone1ClickAudio();
+              onClose();
+            }}
+            className={`${modeTheme.closeButton} flex items-center justify-center ${focusRingCls}`}
+          >
+            <X className="w-4 h-4" />
+          </button>
+        </div>
 
-                  <button
-                    type="button"
-                    aria-label={t("closeTooltip")}
-                    onClick={() => {
-                      playClickSound?.();
-                      onClose();
-                    }}
-                    className={`${modeTheme.closeButton} flex items-center justify-center ${focusRingCls}`}
-                  >
-                    <X className="w-4 h-4" />
-                  </button>
-                </div>
-
-                {/* Scrollable Body with Focus-Ring & Bottom Breathing Room */}
-                <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain px-2 -mx-2 pt-1.5 pb-4">
-                  <AnimatePresence mode="wait" initial={false}>
-                    <motion.div
-                      key={activeView}
-                      initial={prefersReducedMotion ? { opacity: 0 } : { opacity: 0, y: 8 }}
-                      animate={{ opacity: 1, y: 0, transition: subViewTransition.enter }}
-                      exit={
-                        prefersReducedMotion
-                          ? { opacity: 0, transition: { duration: 0.06 } }
-                          : { opacity: 0, y: -6, transition: subViewTransition.exit }
-                      }
-                      className="flex flex-col gap-3"
-                    >
+        {/* Scrollable Body with Focus-Ring & Bottom Breathing Room (zero inner fade-flash wrappers) */}
+        <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain px-2 -mx-2 pt-1.5 pb-[max(1rem,env(safe-area-inset-bottom,0px))]">
+          <div className="flex flex-col gap-3">
+            {activeView === "account-legal" && (
+              <MoAccountAndLegalSheet
+                embedded
+                isOpen={isOpen && !showFriendsModal}
+                gameId={gameId}
+                gameDisplayName={resolvedGameName}
+                darkMode={darkMode}
+                isOnline={isOnline}
+                userProfile={userProfile}
+                isConnectingGoogle={isConnectingGoogle}
+                isGhostMode={isIncognito}
+                appVersion={appVersion}
+                onToggleGhostMode={toggleIncognito}
+                onConnectGoogle={onConnectGoogle}
+                onCancelConnectGoogle={onCancelConnectGoogle}
+                onLogout={onLogout}
+                onResetGameProgress={() => {
+                  onResetGameProgress();
+                  setActiveView("main");
+                  onClose();
+                }}
+                onDeleteMoLogicAccount={onDeleteMoLogicAccount}
+                isDeletingAccount={isDeletingAccount}
+                onOpenLegalPage={onOpenLegalPage}
+                onBack={() => setActiveView("main")}
+                onClose={onClose}
+                playClickSound={triggerZone1Audio}
+              />
+            )}
                 {activeView === "main" && (
                   <>
                     {/* Top Profile Card (Sudoku-DNA) */}
@@ -717,7 +732,7 @@ export const GameSettingsShell: React.FC<GameSettingsShellProps> = ({
                               </span>
                               <button
                                 type="button"
-                                aria-label="Edit display name"
+                                aria-label={t("mo_edit_display_name")}
                                 onClick={() => {
                                   playClickSound?.();
                                   onEditDisplayName();
@@ -747,7 +762,7 @@ export const GameSettingsShell: React.FC<GameSettingsShellProps> = ({
                                 : "bg-emerald-100 text-emerald-800"
                             }`}
                           >
-                            Synced
+                            {t("mo_synced_badge")}
                           </span>
                         )}
                       </div>
@@ -770,7 +785,7 @@ export const GameSettingsShell: React.FC<GameSettingsShellProps> = ({
                               {t("incognitoMode")}
                             </span>
                             <span className={`text-[10px] truncate ${modeTheme.mutedText}`}>
-                              Hide your online visibility
+                              {t("mo_hide_online_visibility")}
                             </span>
                           </div>
                         </div>
@@ -867,8 +882,8 @@ export const GameSettingsShell: React.FC<GameSettingsShellProps> = ({
                       {renderToggleRow({
                         id: "music",
                         icon: <Music className={`w-4 h-4 ${modeTheme.mutedText}`} />,
-                        title: "Music",
-                        badgeText: "Soon",
+                        title: t("mo_music"),
+                        badgeText: t("mo_soon"),
                         checked: false,
                         disabled: true,
                         borderTop: true,
@@ -904,15 +919,15 @@ export const GameSettingsShell: React.FC<GameSettingsShellProps> = ({
                         title: t("historyTabTitle"),
                         subtitle:
                           historyItems.length > 0
-                            ? `${historyItems.length} recent`
+                            ? t("mo_recent_count", { count: historyItems.length })
                             : resolvedGameName,
                         onClick: () => setActiveView("history"),
                       })}
                       {renderNavRow({
                         id: "stats",
                         icon: <BarChart3 className="w-4 h-4" />,
-                        title: "Statistics",
-                        subtitle: `${resolvedGameName} records`,
+                        title: t("mo_statistics"),
+                        subtitle: t("mo_game_records", { game: resolvedGameName }),
                         onClick: () => setActiveView("stats"),
                         borderTop: true,
                       })}
@@ -922,8 +937,8 @@ export const GameSettingsShell: React.FC<GameSettingsShellProps> = ({
                         title: t("friendsTabTitle"),
                         subtitle:
                           acceptedFriends.length > 0
-                            ? `${acceptedFriends.length} added`
-                            : "Manage friends & recent",
+                            ? t("mo_added_count", { count: acceptedFriends.length })
+                            : t("mo_manage_friends_recent"),
                         rightMeta:
                           activeFriendsCount > 0 ? (
                             <span
@@ -934,7 +949,7 @@ export const GameSettingsShell: React.FC<GameSettingsShellProps> = ({
                               }`}
                             >
                               <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
-                              Active Now
+                              {t("mo_active_now")}
                             </span>
                           ) : undefined,
                         onClick: () => setShowFriendsModal(true),
@@ -951,16 +966,16 @@ export const GameSettingsShell: React.FC<GameSettingsShellProps> = ({
                       {renderNavRow({
                         id: "more-games",
                         icon: <Gamepad2 className="w-4 h-4" />,
-                        title: "More Games",
-                        subtitle: `${siblingCount} Mo Logic games`,
+                        title: t("mo_more_games"),
+                        subtitle: t("mo_games_count", { count: siblingCount }),
                         onClick: () => setActiveView("more-games"),
                         borderTop: true,
                       })}
                       {renderNavRow({
                         id: "account-legal",
                         icon: <ShieldCheck className="w-4 h-4" />,
-                        title: "Account & Legal",
-                        subtitle: "Log out • Reset • Privacy",
+                        title: t("mo_account_legal"),
+                        subtitle: t("mo_account_legal_subtitle"),
                         onClick: () => setActiveView("account-legal"),
                         borderTop: true,
                       })}
@@ -974,41 +989,68 @@ export const GameSettingsShell: React.FC<GameSettingsShellProps> = ({
                       <div className={`p-6 rounded-2xl text-center flex flex-col items-center gap-2 ${cardSurfaceCls}`}>
                         <Clock className={`w-7 h-7 ${modeTheme.mutedText}`} />
                         <p className={`text-xs font-sans font-bold ${modeTheme.titleText}`}>
-                          No matches recorded yet
+                          {t("mo_no_matches_title")}
                         </p>
                         <p className={`text-[11px] ${modeTheme.mutedText}`}>
-                          Completed {resolvedGameName} games will appear here.
+                          {t("mo_no_matches_subtitle", { game: resolvedGameName })}
                         </p>
                       </div>
                     ) : (
-                      historyItems.map((item) => (
-                        <div
-                          key={item.id}
-                          className={`p-3.5 rounded-2xl flex items-center justify-between gap-3 ${cardSurfaceCls}`}
-                        >
-                          <div className="min-w-0 flex flex-col">
-                            <span className={`font-sans font-bold text-xs sm:text-[13px] truncate ${modeTheme.titleText}`}>
-                              {item.title}
-                            </span>
-                            <span className={`text-[11px] truncate ${modeTheme.mutedText}`}>
-                              {item.subtitle}
-                            </span>
-                          </div>
-                          {item.badgeText && (
-                            <span
-                              className={`px-2 py-1 rounded-xl text-[11px] font-sans font-extrabold shrink-0 ${
-                                item.isWin
-                                  ? darkMode
-                                    ? "bg-emerald-500/20 text-emerald-300"
-                                    : "bg-emerald-100 text-emerald-800"
-                                  : pillSurfaceCls
-                              }`}
+                      historyItems.map((item) => {
+                        const rowContent = (
+                          <>
+                            <div className="min-w-0 flex flex-col text-left">
+                              <span className={`font-sans font-bold text-xs sm:text-[13px] truncate ${modeTheme.titleText}`}>
+                                {item.title}
+                              </span>
+                              <span className={`text-[11px] truncate ${modeTheme.mutedText}`}>
+                                {item.subtitle}
+                              </span>
+                            </div>
+                            <div className="flex items-center gap-2 shrink-0">
+                              {item.badgeText && (
+                                <span
+                                  className={`px-2 py-1 rounded-xl text-[11px] font-sans font-extrabold shrink-0 ${
+                                    item.isWin
+                                      ? darkMode
+                                        ? "bg-emerald-500/20 text-emerald-300"
+                                        : "bg-emerald-100 text-emerald-800"
+                                      : pillSurfaceCls
+                                  }`}
+                                >
+                                  {item.badgeText}
+                                </span>
+                              )}
+                              {item.onClick && (
+                                <ChevronRight className={`w-4 h-4 shrink-0 ${modeTheme.mutedText}`} />
+                              )}
+                            </div>
+                          </>
+                        );
+                        if (item.onClick) {
+                          return (
+                            <button
+                              key={item.id}
+                              type="button"
+                              onClick={() => {
+                                playClickSound?.();
+                                item.onClick?.();
+                              }}
+                              className={`w-full p-3.5 rounded-2xl border-none flex items-center justify-between gap-3 cursor-pointer transition-all active:scale-[0.99] text-left ${cardSurfaceCls} ${focusRingCls}`}
                             >
-                              {item.badgeText}
-                            </span>
-                          )}
-                        </div>
-                      ))
+                              {rowContent}
+                            </button>
+                          );
+                        }
+                        return (
+                          <div
+                            key={item.id}
+                            className={`p-3.5 rounded-2xl flex items-center justify-between gap-3 ${cardSurfaceCls}`}
+                          >
+                            {rowContent}
+                          </div>
+                        );
+                      })
                     )}
                   </div>
                 )}
@@ -1140,7 +1182,7 @@ export const GameSettingsShell: React.FC<GameSettingsShellProps> = ({
 
                           {isCurrent ? (
                             <span className={`px-2.5 py-1 rounded-full text-[10px] font-sans font-black uppercase shrink-0 ${pillSurfaceCls}`}>
-                              Playing
+                              {t("mo_playing_badge")}
                             </span>
                           ) : (
                             <ChevronRight className={`w-4 h-4 shrink-0 ${modeTheme.mutedText}`} />
@@ -1150,64 +1192,61 @@ export const GameSettingsShell: React.FC<GameSettingsShellProps> = ({
                     })}
                   </div>
                 )}
-                    </motion.div>
-                  </AnimatePresence>
                 </div>
+              </div>
 
-                {/* Optional Footer Actions (Main Tier-1 View) */}
-                {activeView === "main" && (onReplayGame || onGoHome) && (
-                  <div className="grid grid-cols-2 gap-2.5 pt-1 shrink-0">
-                    {onReplayGame ? (
-                      <button
-                        type="button"
-                        onClick={() => {
-                          playClickSound?.();
-                          if (!confirmingReplay) {
-                            setConfirmingReplay(true);
-                            return;
-                          }
-                          setConfirmingReplay(false);
-                          onClose();
-                          onReplayGame();
-                        }}
-                        className={`py-2.5 px-3 rounded-xl font-sans font-bold text-xs flex items-center justify-center gap-1.5 border-none cursor-pointer transition-all ${
-                          confirmingReplay
-                            ? darkMode
-                              ? "bg-amber-500/25 text-amber-200"
-                              : "bg-amber-100 text-amber-900"
-                            : pillSurfaceCls
-                        } ${focusRingCls}`}
-                      >
-                        <RotateCcw className="w-3.5 h-3.5 shrink-0" />
-                        <span className="truncate">
-                          {confirmingReplay ? "Tap again to replay" : "Replay"}
-                        </span>
-                      </button>
-                    ) : (
-                      <span />
-                    )}
+              {/* Optional Footer Actions (Main Tier-1 View) */}
+              {activeView === "main" && (onReplayGame || onGoHome) && (
+                <div className="grid grid-cols-2 gap-2.5 pt-1 shrink-0">
+                  {onReplayGame ? (
+                    <button
+                      type="button"
+                      onPointerDown={handleZone1PointerDown}
+                      onClick={() => {
+                        handleZone1ClickAudio();
+                        if (!confirmingReplay) {
+                          setConfirmingReplay(true);
+                          return;
+                        }
+                        setConfirmingReplay(false);
+                        onClose();
+                        onReplayGame();
+                      }}
+                      className={`py-2.5 px-3 rounded-xl font-sans font-bold text-xs flex items-center justify-center gap-1.5 border-none cursor-pointer transition-all ${
+                        confirmingReplay
+                          ? darkMode
+                            ? "bg-amber-500/25 text-amber-200"
+                            : "bg-amber-100 text-amber-900"
+                          : pillSurfaceCls
+                      } ${focusRingCls}`}
+                    >
+                      <RotateCcw className="w-3.5 h-3.5 shrink-0" />
+                      <span className="truncate">
+                        {confirmingReplay ? t("mo_tap_again_replay") : t("mo_replay")}
+                      </span>
+                    </button>
+                  ) : (
+                    <span />
+                  )}
 
-                    {onGoHome && (
-                      <button
-                        type="button"
-                        onClick={() => {
-                          playClickSound?.();
-                          onClose();
-                          onGoHome();
-                        }}
-                        className={`py-2.5 px-3 rounded-xl font-sans font-bold text-xs flex items-center justify-center gap-1.5 border-none cursor-pointer transition-all ${modeTheme.primaryButton} ${focusRingCls}`}
-                      >
-                        <Home className="w-3.5 h-3.5 shrink-0" />
-                        <span>Home</span>
-                      </button>
-                    )}
-                  </div>
-                )}
-              </motion.div>
-            )}
-          </motion.div>
-        )}
-      </AnimatePresence>
+                  {onGoHome && (
+                    <button
+                      type="button"
+                      onPointerDown={handleZone1PointerDown}
+                      onClick={() => {
+                        handleZone1ClickAudio();
+                        onClose();
+                        onGoHome();
+                      }}
+                      className={`py-2.5 px-3 rounded-xl font-sans font-bold text-xs flex items-center justify-center gap-1.5 border-none cursor-pointer transition-all ${modeTheme.primaryButton} ${focusRingCls}`}
+                    >
+                      <Home className="w-3.5 h-3.5 shrink-0" />
+                      <span>{t("mo_home")}</span>
+                    </button>
+                  )}
+                </div>
+              )}
+            </MoModal>
 
       {/* Decoupled Shared Friends Modal */}
       <MoFriendsModal
@@ -1224,7 +1263,7 @@ export const GameSettingsShell: React.FC<GameSettingsShellProps> = ({
         onInviteFriend={onInviteFriend}
         getInviteCooldownState={getInviteCooldownState}
         onClose={() => setShowFriendsModal(false)}
-        playClickSound={playClickSound}
+        playClickSound={triggerZone1Audio}
       />
     </>
   );

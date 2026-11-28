@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from "react";
-import { Pencil, Lock, Zap, Globe, Moon, Volume2, Vibrate, Bell, Ghost, ChevronDown, ChevronRight, WifiOff, Check, RefreshCw, Search, Shield, Info, Loader2 } from "lucide-react";
+import { Pencil, Lock, Zap, Globe, Moon, Palette, Volume2, Vibrate, Bell, Ghost, ChevronDown, ChevronRight, WifiOff, Check, RefreshCw, Search, Shield, Info, Loader2 } from "lucide-react";
+import type { SudokuBoardStyle } from "./SudokuThemeModal";
 import { openAdPrivacyOptions, AdPrivacyOptionsResult } from "../../services/adMobService";
 import { applyThemeToggle } from "../../utils/themeFeedback";
 import { setGlobalHapticsEnabled, triggerHapticTap } from "../../utils/haptics";
@@ -18,6 +19,8 @@ export interface SettingsModalProps {
   fromGameplaySettings: boolean;
   darkMode: boolean;
   setDarkMode: (val: boolean) => void;
+  boardStyle?: SudokuBoardStyle;
+  onOpenThemeModal?: () => void;
   soundEffects: boolean;
   setSoundEffects: (val: boolean) => void;
   vibrations: boolean;
@@ -80,6 +83,8 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   fromGameplaySettings,
   darkMode,
   setDarkMode,
+  boardStyle = "classic",
+  onOpenThemeModal,
   soundEffects,
   setSoundEffects,
   vibrations,
@@ -743,31 +748,37 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
               </p>
             </div>
 
-            {/* Dark Mode Theme */}
-            <div className="flex items-center justify-between">
-              <div className="flex items-center gap-2">
-                <Moon className="w-4 h-4 text-sky-600 dark:text-sky-400 shrink-0" />
-                <span className={`text-sm font-medium ${darkMode ? "text-sky-100" : "text-sky-950"}`}>
-                  {t("darkModeTheme")}
+            {/* Theme (Color Theme + Board Style) */}
+            <button
+              type="button"
+              id="settings-theme-picker-btn"
+              onClick={() => {
+                playClickSound();
+                triggerHapticTap(vibrations);
+                onOpenThemeModal?.();
+              }}
+              className="w-full flex items-center justify-between gap-2 bg-transparent border-0 p-0 text-left cursor-pointer group active:opacity-80 transition-opacity"
+            >
+              <div className="flex items-center gap-2 min-w-0">
+                <Palette className="w-4 h-4 text-sky-600 dark:text-sky-400 shrink-0" />
+                <span className={`text-sm font-medium truncate ${darkMode ? "text-sky-100" : "text-sky-950"}`}>
+                  {t("themeLabel")}
                 </span>
               </div>
-              <button
-                onClick={() => {
-                  applyThemeToggle(!darkMode, setDarkMode, soundEffects, vibrations);
-                }}
-                className={`w-11 h-6 flex items-center rounded-full p-0.5 transition-all duration-200 border-none cursor-pointer active:scale-95 ${
+              <span
+                className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-xl text-xs font-bold shrink-0 transition-colors ${
                   darkMode
-                    ? "bg-sky-500 active:bg-sky-600 shadow-none"
-                    : "bg-[#BAE6FD] active:bg-[#90cdf4] shadow-sm active:shadow-none"
+                    ? "bg-sky-950/80 text-sky-100 group-hover:bg-sky-900/80"
+                    : "bg-white text-sky-900 shadow-2xs group-hover:bg-sky-50"
                 }`}
               >
-                <div
-                  className={`w-[16px] h-[16px] bg-white rounded-full shadow-md transform transition-all duration-200 border-none ${
-                    darkMode ? "translate-x-5" : "translate-x-0"
-                  }`}
-                />
-              </button>
-            </div>
+                <span className="truncate max-w-[165px]">
+                  {darkMode ? t("themeDark") : t("themeLight")} ·{" "}
+                  {boardStyle === "molded" ? t("themeBoardMolded") : t("themeBoardClassic")}
+                </span>
+                <ChevronDown className="w-3.5 h-3.5 opacity-70 shrink-0" />
+              </span>
+            </button>
 
             {/* Sound Effects */}
             <div className="flex items-center justify-between">

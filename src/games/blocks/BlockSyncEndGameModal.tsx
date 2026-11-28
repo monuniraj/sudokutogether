@@ -8,6 +8,7 @@ import {
   Grid3X3,
   Home,
   Medal,
+  Play,
   RotateCcw,
   Star,
   TrendingUp,
@@ -61,6 +62,8 @@ export interface BlockSyncEndGameModalProps {
   onBackHome?: () => void;
   reviewMode?: boolean;
   playedAtLabel?: string;
+  reviewPlayLabel?: string;
+  onPlayReviewVariant?: () => void;
   onCloseReview?: () => void;
   onScoreTick?: (tickIndex: number) => void;
   onNewBestReveal?: () => void;
@@ -68,6 +71,12 @@ export interface BlockSyncEndGameModalProps {
   onModalSettledChange?: (settled: boolean) => void;
   onButtonTapCue?: (action: "playAgain" | "backHome") => void;
   registerPlayAgainTrigger?: (triggerFn: (() => void) | null) => void;
+  onPeekBoard?: () => void;
+  onExitToHome?: () => void;
+  skipCelebration?: boolean;
+  skipCountUp?: boolean;
+  cleanSpaceBackdrop?: boolean;
+  zIndexClass?: string;
 }
 
 const EXIT_DURATION_MS = 180;
@@ -129,6 +138,8 @@ export const BlockSyncEndGameModal: React.FC<BlockSyncEndGameModalProps> = ({
   onBackHome,
   reviewMode = false,
   playedAtLabel,
+  reviewPlayLabel,
+  onPlayReviewVariant,
   onCloseReview,
   onScoreTick,
   onNewBestReveal,
@@ -136,10 +147,17 @@ export const BlockSyncEndGameModal: React.FC<BlockSyncEndGameModalProps> = ({
   onModalSettledChange,
   onButtonTapCue,
   registerPlayAgainTrigger,
+  onPeekBoard,
+  onExitToHome,
+  skipCelebration = false,
+  skipCountUp = false,
+  cleanSpaceBackdrop = false,
+  zIndexClass,
 }) => {
   const { t } = useTranslation();
   const reducedMotion = useMemo(() => checkPrefersReducedMotion(), []);
   const instantReveal = reducedMotion || reviewMode;
+  const instantScoreReveal = instantReveal || skipCountUp;
 
   const hasMultiplayerStandings = roomMode && standings.length > 0;
   const selfStandingIdx = hasMultiplayerStandings
@@ -168,10 +186,10 @@ export const BlockSyncEndGameModal: React.FC<BlockSyncEndGameModalProps> = ({
   const [cardVisible, setCardVisible] = useState<boolean>(reducedMotion);
   const [snapshotVisible, setSnapshotVisible] = useState<boolean>(instantReveal);
   const [displayedScore, setDisplayedScore] = useState<number>(
-    instantReveal ? finalScore : 0
+    instantScoreReveal ? finalScore : 0
   );
   const [newBestPopped, setNewBestPopped] = useState<boolean>(
-    instantReveal && isNewBest
+    (instantReveal || skipCelebration) && isNewBest
   );
   const [confettiActive, setConfettiActive] = useState<boolean>(false);
   const [confettiBurstKey, setConfettiBurstKey] = useState<number>(0);
@@ -192,6 +210,9 @@ export const BlockSyncEndGameModal: React.FC<BlockSyncEndGameModalProps> = ({
   const onPlayAgainRef = useRef(onPlayAgain);
   const onBackHomeRef = useRef(onBackHome);
   const onCloseReviewRef = useRef(onCloseReview);
+  const onPlayReviewVariantRef = useRef(onPlayReviewVariant);
+  const onPeekBoardRef = useRef(onPeekBoard);
+  const onExitToHomeRef = useRef(onExitToHome);
 
   const celebrationStateRef = useRef({
     isNewBest,
@@ -214,6 +235,9 @@ export const BlockSyncEndGameModal: React.FC<BlockSyncEndGameModalProps> = ({
   onPlayAgainRef.current = onPlayAgain;
   onBackHomeRef.current = onBackHome;
   onCloseReviewRef.current = onCloseReview;
+  onPlayReviewVariantRef.current = onPlayReviewVariant;
+  onPeekBoardRef.current = onPeekBoard;
+  onExitToHomeRef.current = onExitToHome;
 
   const cancelChoreographyTimers = useCallback(() => {
     timersRef.current.forEach((timerId) => {
@@ -269,12 +293,14 @@ export const BlockSyncEndGameModal: React.FC<BlockSyncEndGameModalProps> = ({
       setDetailsVisible(true);
       onModalSettledChangeRef.current?.(true);
       const cState = celebrationStateRef.current;
-      if (cState.isNewBest) {
-        onNewBestRevealRef.current?.();
-      } else if (cState.isFirstPlaceFinish) {
-        onPodiumRevealRef.current?.(1);
-      } else if (cState.isPodiumTwoOrThreeFinish && cState.selfRank) {
-        onPodiumRevealRef.current?.(cState.selfRank);
+      if (!skipCelebration) {
+        if (cState.isNewBest) {
+          onNewBestRevealRef.current?.();
+        } else if (cState.isFirstPlaceFinish) {
+          onPodiumRevealRef.current?.(1);
+        } else if (cState.isPodiumTwoOrThreeFinish && cState.selfRank) {
+          onPodiumRevealRef.current?.(cState.selfRank);
+        }
       }
       return () => {
         onModalSettledChangeRef.current?.(false);
@@ -294,8 +320,8 @@ export const BlockSyncEndGameModal: React.FC<BlockSyncEndGameModalProps> = ({
     // 160ms: Mini board snapshot settles + Hero score 0 -> finalScore count-up (420ms ease-out)
     scheduleTimer(() => {
       setSnapshotVisible(true);
-      if (finalScore <= 0) {
-        setDisplayedScore(0);
+      if (skipCountUp || finalScore <= 0) {
+        setDisplayedScore(Math.max(0, finalScore));
         return;
       }
 
@@ -328,9 +354,9 @@ export const BlockSyncEndGameModal: React.FC<BlockSyncEndGameModalProps> = ({
       rafRef.current = window.requestAnimationFrame(stepCountUp);
     }, 160);
 
-    // 300ms: Celebratory full-viewport Confetti & Audio/Haptic trigger (New Best / #1 / #2-#3 Podium)
+    // 300ms: Celebratory full-viewport Confetti & Audio/Haptic trigger (skipped if Act 2 Spotlight or Reopen handled it)
     scheduleTimer(() => {
-      if (exitLockRef.current || celebrationFiredRef.current) return;
+      if (exitLockRef.current || celebrationFiredRef.current || skipCelebration) return;
       const cState = celebrationStateRef.current;
       if (!cState.isNewBest && !cState.isFirstPlaceFinish && !cState.isPodiumTwoOrThreeFinish) {
         return;
@@ -355,6 +381,9 @@ export const BlockSyncEndGameModal: React.FC<BlockSyncEndGameModalProps> = ({
     // 360ms: Percentile bar fill + staggered standings + footer settle
     scheduleTimer(() => {
       if (exitLockRef.current) return;
+      if (skipCelebration && isNewBest) {
+        setNewBestPopped(true);
+      }
       setDetailsVisible(true);
       onModalSettledChangeRef.current?.(true);
     }, 360);
@@ -372,23 +401,39 @@ export const BlockSyncEndGameModal: React.FC<BlockSyncEndGameModalProps> = ({
     reducedMotion,
     reviewMode,
     scheduleTimer,
+    skipCelebration,
+    skipCountUp,
   ]);
 
   const handleExitAction = useCallback(
-    (action: "playAgain" | "backHome" | "closeReview") => {
+    (
+      action:
+        | "playAgain"
+        | "backHome"
+        | "closeReview"
+        | "playReviewVariant"
+        | "peekBoard"
+        | "exitToHome"
+    ) => {
       if (exitLockRef.current) return;
       exitLockRef.current = true;
       onModalSettledChangeRef.current?.(false);
       setConfettiActive(false);
       cancelChoreographyTimers();
 
-      if (action !== "closeReview") {
-        onButtonTapCueRef.current?.(action);
+      if (action === "playAgain" || action === "backHome" || action === "exitToHome") {
+        onButtonTapCueRef.current?.(action === "playAgain" ? "playAgain" : "backHome");
       }
 
       const finish = () => {
         if (action === "closeReview") {
           onCloseReviewRef.current?.();
+        } else if (action === "playReviewVariant") {
+          onPlayReviewVariantRef.current?.();
+        } else if (action === "peekBoard") {
+          onPeekBoardRef.current?.();
+        } else if (action === "exitToHome") {
+          (onExitToHomeRef.current ?? onBackHomeRef.current)?.();
         } else if (action === "playAgain") {
           onPlayAgainRef.current?.();
         } else {
@@ -405,15 +450,20 @@ export const BlockSyncEndGameModal: React.FC<BlockSyncEndGameModalProps> = ({
       setBackdropVisible(false);
       scheduleTimer(
         finish,
-        action === "closeReview" ? REVIEW_EXIT_DURATION_MS : EXIT_DURATION_MS
+        action === "closeReview" ||
+          action === "playReviewVariant" ||
+          action === "peekBoard" ||
+          action === "exitToHome"
+          ? REVIEW_EXIT_DURATION_MS
+          : EXIT_DURATION_MS
       );
     },
     [cancelChoreographyTimers, reducedMotion, scheduleTimer]
   );
 
-  // Scoped Escape / Backspace key support strictly when inspecting history in reviewMode
+  // Scoped Escape / Backspace support for history reviewMode and live End-Game exit/peek
   useEffect(() => {
-    if (!reviewMode) return;
+    if (!reviewMode && !onExitToHome && !onPeekBoard) return;
     const handleReviewKeyDown = (e: KeyboardEvent) => {
       const activeEl = document.activeElement as HTMLElement | null;
       if (
@@ -425,17 +475,19 @@ export const BlockSyncEndGameModal: React.FC<BlockSyncEndGameModalProps> = ({
       ) {
         return;
       }
-      if (e.key === "Escape" || e.key === "Backspace") {
+      if (e.key === "Escape" || (reviewMode && e.key === "Backspace")) {
         e.preventDefault();
         e.stopPropagation();
-        handleExitAction("closeReview");
+        handleExitAction(
+          reviewMode ? "closeReview" : onExitToHome ? "exitToHome" : "peekBoard"
+        );
       }
     };
     window.addEventListener("keydown", handleReviewKeyDown, true);
     return () => {
       window.removeEventListener("keydown", handleReviewKeyDown, true);
     };
-  }, [handleExitAction, reviewMode]);
+  }, [handleExitAction, onExitToHome, onPeekBoard, reviewMode]);
 
   useEffect(() => {
     if (!registerPlayAgainTrigger || reviewMode) return;
@@ -475,15 +527,23 @@ export const BlockSyncEndGameModal: React.FC<BlockSyncEndGameModalProps> = ({
         }
       }}
       className={`fixed inset-0 ${
-        reviewMode ? "z-[60]" : "z-50"
-      } flex items-center justify-center p-3 backdrop-blur-sm transition-opacity ${
+        zIndexClass || (reviewMode ? "z-[60]" : "z-50")
+      } flex items-center justify-center p-3 transition-opacity ${
         isExiting
           ? reviewMode
             ? "duration-[160ms] ease-in"
             : "duration-[180ms] ease-in"
-          : "duration-[140ms] ease-out"
+          : cleanSpaceBackdrop
+            ? "duration-[400ms] ease-out"
+            : "duration-[140ms] ease-out backdrop-blur-sm"
       } ${backdropVisible ? "opacity-100" : "opacity-0"} ${
-        darkMode ? "bg-black/60" : "bg-[#2C3E50]/25"
+        cleanSpaceBackdrop
+          ? darkMode
+            ? "bg-[#141A21]/45 backdrop-blur-[2px]"
+            : "bg-[#F4F8FB]/45 backdrop-blur-[2px]"
+          : darkMode
+            ? "bg-black/60"
+            : "bg-[#2C3E50]/25"
       }`}
     >
       <style>{`
@@ -518,8 +578,12 @@ export const BlockSyncEndGameModal: React.FC<BlockSyncEndGameModalProps> = ({
             : cardVisible
               ? reviewMode
                 ? "duration-[180ms] ease-out scale-100 translate-y-0 opacity-100"
-                : "duration-[280ms] ease-[cubic-bezier(0.22,1,0.36,1)] scale-100 translate-y-0 opacity-100"
-              : "duration-[280ms] scale-[0.92] translate-y-4 opacity-0"
+                : cleanSpaceBackdrop
+                  ? "duration-[400ms] ease-out scale-100 translate-y-0 opacity-100"
+                  : "duration-[280ms] ease-[cubic-bezier(0.22,1,0.36,1)] scale-100 translate-y-0 opacity-100"
+              : cleanSpaceBackdrop
+                ? "duration-[400ms] scale-[0.96] translate-y-3 opacity-0"
+                : "duration-[280ms] scale-[0.92] translate-y-4 opacity-0"
         } ${
           darkMode
             ? "bg-[#141A21] text-slate-100 shadow-[0_24px_60px_rgba(0,0,0,0.62)]"
@@ -527,6 +591,72 @@ export const BlockSyncEndGameModal: React.FC<BlockSyncEndGameModalProps> = ({
         }`}
       >
         {/* Header & Typography Hierarchy */}
+        {reviewMode ? (
+          <header className="w-full shrink-0 grid grid-cols-[36px_1fr_36px] items-center gap-2">
+            <button
+              id="block-sync-review-back-button"
+              type="button"
+              aria-label={t("backAction")}
+              title={t("backAction")}
+              onClick={() => handleExitAction("closeReview")}
+              className={`w-9 h-9 rounded-full border-none flex items-center justify-center cursor-pointer transition-colors duration-150 active:scale-90 ${
+                darkMode
+                  ? "bg-[#1B242E] hover:bg-[#24303D] text-slate-300"
+                  : "bg-[#E6F1F8] hover:bg-[#D5E6F3] text-[#49637A]"
+              }`}
+            >
+              <ArrowLeft className="w-4 h-4" aria-hidden="true" />
+            </button>
+
+            <div className="min-w-0 flex flex-col items-center text-center gap-0.5">
+              <span className="text-[10px] leading-none font-semibold uppercase tracking-[0.14em] opacity-55 truncate max-w-full">
+                {playedAtLabel ? `${playedAtLabel}` : "BLOCK SYNC"}
+              </span>
+              <div className="flex items-center justify-center gap-1.5 min-w-0 max-w-full">
+                <h2
+                  id="block-sync-gameover-title"
+                  className={`text-base sm:text-lg leading-tight font-bold tracking-[-0.02em] truncate ${
+                    darkMode ? "text-slate-100" : "text-[#2C3E50]"
+                  }`}
+                >
+                  {isNewBest
+                    ? t("blocks_new_record")
+                    : roomMode
+                      ? t("blocks_multiplayer_match")
+                      : t("blocks_solo_match")}
+                </h2>
+                {isNewBest && (
+                  <span
+                    id="block-sync-new-best-badge"
+                    className={`shrink-0 inline-flex items-center gap-1 px-2 py-0.5 rounded-full border-none text-[10px] leading-none font-bold uppercase tracking-[0.06em] ${
+                      darkMode
+                        ? "bg-[#F9CF43]/22 text-[#F9CF43]"
+                        : "bg-amber-200/95 text-[#7A5208]"
+                    }`}
+                  >
+                    <Star className="w-2.5 h-2.5 fill-current shrink-0" aria-hidden="true" />
+                    <span>{t("blocks_new_best_badge")}</span>
+                  </span>
+                )}
+              </div>
+            </div>
+
+            <button
+              id="block-sync-review-close-button"
+              type="button"
+              aria-label={t("closeBtn")}
+              title={t("closeBtn")}
+              onClick={() => handleExitAction("closeReview")}
+              className={`w-9 h-9 rounded-full border-none flex items-center justify-center cursor-pointer transition-colors duration-150 active:scale-90 ${
+                darkMode
+                  ? "bg-[#1B242E] hover:bg-[#24303D] text-slate-300"
+                  : "bg-[#E6F1F8] hover:bg-[#D5E6F3] text-[#49637A]"
+              }`}
+            >
+              <X className="w-4 h-4" aria-hidden="true" />
+            </button>
+          </header>
+        ) : (
         <header className="w-full shrink-0 flex items-start justify-between gap-2 text-left">
           <div className="min-w-0 flex flex-col gap-1">
             <span className="text-[10.5px] leading-none font-semibold uppercase tracking-[0.12em] opacity-55 truncate">
@@ -634,13 +764,17 @@ export const BlockSyncEndGameModal: React.FC<BlockSyncEndGameModalProps> = ({
               </span>
             )}
 
-            {reviewMode && (
+            {(reviewMode || onExitToHome || onPeekBoard) && (
               <button
-                id="block-sync-review-close-button"
+                id={reviewMode ? "block-sync-review-close-button" : "block-sync-endgame-close-button"}
                 type="button"
                 aria-label={t("closeBtn")}
                 title={t("closeBtn")}
-                onClick={() => handleExitAction("closeReview")}
+                onClick={() =>
+                  handleExitAction(
+                    reviewMode ? "closeReview" : onExitToHome ? "exitToHome" : "peekBoard"
+                  )
+                }
                 className={`w-8 h-8 rounded-full border-none flex items-center justify-center cursor-pointer transition-colors duration-150 active:scale-90 ${
                   darkMode
                     ? "bg-[#1B242E] hover:bg-[#24303D] text-slate-300"
@@ -652,6 +786,7 @@ export const BlockSyncEndGameModal: React.FC<BlockSyncEndGameModalProps> = ({
             )}
           </div>
         </header>
+        )}
 
         {/* Hero Score + Compact 9x9 Mini Board Snapshot Row */}
         <section
@@ -1132,19 +1267,35 @@ export const BlockSyncEndGameModal: React.FC<BlockSyncEndGameModalProps> = ({
           }`}
         >
           {reviewMode ? (
-            <button
-              id="block-sync-back-to-history-button"
-              type="button"
-              onClick={() => handleExitAction("closeReview")}
-              className={`w-full h-[48px] px-5 rounded-2xl border-none text-[15px] font-semibold flex items-center justify-center gap-2 cursor-pointer transition-transform duration-150 active:scale-[0.98] hover:scale-[1.01] ${
-                darkMode
-                  ? "bg-[#7BB0D6] text-slate-950 shadow-[0_8px_22px_rgba(0,0,0,0.42)]"
-                  : "bg-[#5B92BF] text-white shadow-[0_8px_22px_rgba(91,146,191,0.28)]"
-              }`}
-            >
-              <ArrowLeft className="w-4 h-4 shrink-0" aria-hidden="true" />
-              <span>{t("blocks_back_to_history")}</span>
-            </button>
+            onPlayReviewVariant && reviewPlayLabel ? (
+              <button
+                id="block-sync-play-review-variant-button"
+                type="button"
+                onClick={() => handleExitAction("playReviewVariant")}
+                className={`w-full h-[48px] px-5 rounded-2xl border-none text-[15px] font-semibold flex items-center justify-center gap-2 cursor-pointer transition-transform duration-150 active:scale-[0.98] hover:scale-[1.01] ${
+                  darkMode
+                    ? "bg-[#7BB0D6] text-slate-950 shadow-[0_8px_22px_rgba(0,0,0,0.42)]"
+                    : "bg-[#5B92BF] text-white shadow-[0_8px_22px_rgba(91,146,191,0.28)]"
+                }`}
+              >
+                <Play className="w-4 h-4 fill-current shrink-0" aria-hidden="true" />
+                <span>{reviewPlayLabel}</span>
+              </button>
+            ) : (
+              <button
+                id="block-sync-back-to-history-button"
+                type="button"
+                onClick={() => handleExitAction("closeReview")}
+                className={`w-full h-[48px] px-5 rounded-2xl border-none text-[15px] font-semibold flex items-center justify-center gap-2 cursor-pointer transition-transform duration-150 active:scale-[0.98] hover:scale-[1.01] ${
+                  darkMode
+                    ? "bg-[#7BB0D6] text-slate-950 shadow-[0_8px_22px_rgba(0,0,0,0.42)]"
+                    : "bg-[#5B92BF] text-white shadow-[0_8px_22px_rgba(91,146,191,0.28)]"
+                }`}
+              >
+                <ArrowLeft className="w-4 h-4 shrink-0" aria-hidden="true" />
+                <span>{t("blocks_back_to_history")}</span>
+              </button>
+            )
           ) : (
             <>
               <button

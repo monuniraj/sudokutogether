@@ -5,7 +5,6 @@ import {
   playFlashWave,
   playMismatch,
   playPairMatch,
-  playVictorySwell,
   triggerMemoryHaptic,
 } from "./memoryAudio";
 import {
@@ -59,13 +58,13 @@ function getWavePeekDurationMs(
   size: ClassicGridSize | FlashTileCount
 ): number {
   if (mode === "flash") {
-    if (size === 10) return 2500;
-    if (size === 8) return 2000;
-    return 1500;
+    if (size === 10) return 2800;
+    if (size === 8) return 2400;
+    return 2000;
   }
-  if (size === "6x6") return 2500;
-  if (size === "4x5") return 2000;
-  return 1500;
+  if (size === "6x6") return 2800;
+  if (size === "4x5") return 2400;
+  return 2000;
 }
 
 function getTimeRushInitialSeconds(
@@ -77,7 +76,7 @@ function getTimeRushInitialSeconds(
     if (size === 8) return 52;
     return 40;
   }
-  if (size === "6x6") return 90;
+  if (size === "6x6") return 72;
   if (size === "4x5") return 62;
   return 45;
 }
@@ -121,10 +120,40 @@ export function useMemoryEngine(options: UseMemoryEngineOptions) {
       ? wavePeekEnabled
       : !isCompetitive;
 
-  const initialDeck = useMemo(
-    () => createSeededMemoryDeck(seed, mode, gridSize, categories),
-    [seed, mode, gridSize, categories]
-  );
+  const legacyHardTileCount =
+    enableTimer && !isDaily && mode !== "flash" && gridSize === "6x6"
+      ? multiplayerRoom
+        ? pendingRoomSession?.tiles?.length ?? 0
+        : !isRankedCompetitiveMode
+          ? resumeSession?.tiles?.length ?? 0
+          : 0
+      : 0;
+  const isLegacySixBySixResume = legacyHardTileCount === 36;
+  const isLegacyFourBySevenResume = legacyHardTileCount === 28;
+
+  const initialDeck = useMemo(() => {
+    const baseDeck = createSeededMemoryDeck(seed, mode, gridSize, categories);
+    if (mode !== "flash" && gridSize === "6x6" && !isLegacySixBySixResume) {
+      // Portrait 4×6 Hard Grid (12 pairs / 24 wide cards) while preserving legacy 4×7 (28) & 6×6 (36) resumes
+      const targetPairCount = isLegacyFourBySevenResume ? 14 : 12;
+      const keptPairIds = new Set<string>();
+      for (const tile of baseDeck.tiles) {
+        if (keptPairIds.size < targetPairCount) {
+          keptPairIds.add(tile.pairId);
+        }
+        if (keptPairIds.size >= targetPairCount) break;
+      }
+      const compactTiles = baseDeck.tiles
+        .filter((tile) => keptPairIds.has(tile.pairId))
+        .map((tile, idx) => ({ ...tile, tileIndex: idx }));
+      return {
+        ...baseDeck,
+        pairCount: targetPairCount,
+        tiles: compactTiles,
+      };
+    }
+    return baseDeck;
+  }, [seed, mode, gridSize, categories, isLegacySixBySixResume, isLegacyFourBySevenResume]);
 
   const [tiles, setTiles] = useState<MemoryTileState[]>(() => initialDeck.tiles);
   const [chips, setChips] = useState<MemoryFlashChipState[]>(() => initialDeck.chips);
@@ -195,6 +224,10 @@ export function useMemoryEngine(options: UseMemoryEngineOptions) {
   wavePeekUsedRef.current = wavePeekUsed;
   const quickPeekUsedRef = useRef(quickPeekUsed);
   quickPeekUsedRef.current = quickPeekUsed;
+  const isWavePeekingRef = useRef(isWavePeeking);
+  isWavePeekingRef.current = isWavePeeking;
+  const isQuickPeekingRef = useRef(isQuickPeeking);
+  isQuickPeekingRef.current = isQuickPeeking;
   const isCompleteRef = useRef(isComplete);
   isCompleteRef.current = isComplete;
   const isTimeUpRef = useRef(isTimeUp);
@@ -228,9 +261,11 @@ export function useMemoryEngine(options: UseMemoryEngineOptions) {
         peekTimerRef.current = null;
       }
       if (!shouldPeek || typeof window === "undefined") {
+        isWavePeekingRef.current = false;
         setIsWavePeeking(false);
         return;
       }
+      isWavePeekingRef.current = true;
       setIsWavePeeking(true);
       setWavePeekUsed(true);
       wavePeekUsedRef.current = true;
@@ -240,6 +275,7 @@ export function useMemoryEngine(options: UseMemoryEngineOptions) {
       const durationMs = getWavePeekDurationMs(mode, gridSize);
       peekTimerRef.current = window.setTimeout(() => {
         peekTimerRef.current = null;
+        isWavePeekingRef.current = false;
         setIsWavePeeking(false);
       }, durationMs);
     },
@@ -314,6 +350,7 @@ export function useMemoryEngine(options: UseMemoryEngineOptions) {
       elapsedSecondsRef.current = hydrateSource.elapsedSeconds;
       setRemainingSeconds(hydrateSource.remainingSeconds);
 
+      isQuickPeekingRef.current = false;
       setIsQuickPeeking(false);
       setQuickPeekUsed(
         "quickPeekUsed" in hydrateSource ? Boolean(hydrateSource.quickPeekUsed) : false
@@ -326,6 +363,7 @@ export function useMemoryEngine(options: UseMemoryEngineOptions) {
       flashWaveRef.current = hydrateSource.flashWave;
       setWaveBreakdown(hydrateSource.waveBreakdown);
       waveBreakdownRef.current = hydrateSource.waveBreakdown;
+      isWavePeekingRef.current = false;
       setIsWavePeeking(false);
     } else {
       setTiles(initialDeck.tiles);
@@ -358,6 +396,7 @@ export function useMemoryEngine(options: UseMemoryEngineOptions) {
         timeRushEnabled ? getTimeRushInitialSeconds(mode, gridSize) : 0
       );
 
+      isQuickPeekingRef.current = false;
       setIsQuickPeeking(false);
       setQuickPeekUsed(false);
       quickPeekUsedRef.current = false;
@@ -369,8 +408,9 @@ export function useMemoryEngine(options: UseMemoryEngineOptions) {
       waveBreakdownRef.current = { wave1: 0, wave2: 0, wave3: 0 };
 
       if (enableTimer && resolvedWavePeekDefault) {
-        triggerInitialWavePeek(true, true);
+        triggerInitialWavePeek(true, false);
       } else {
+        isWavePeekingRef.current = false;
         setIsWavePeeking(false);
       }
     }
@@ -512,6 +552,20 @@ export function useMemoryEngine(options: UseMemoryEngineOptions) {
           ? Math.min(100, Math.max(0, Math.round((totalPairs / finalMoves) * 100)))
           : 100;
 
+      const boardPairs: NonNullable<MemoryRunStats["boardPairs"]> = [];
+      const seenPairIds = new Set<string>();
+      for (const tile of tilesRef.current) {
+        if (!tile?.pairId || seenPairIds.has(tile.pairId)) continue;
+        seenPairIds.add(tile.pairId);
+        boardPairs.push({
+          pairId: tile.pairId,
+          label: tile.item.label,
+          iconKey: tile.item.id,
+          accentColor: tile.item.hexLight,
+          isSmartPair: mode === "smart",
+        });
+      }
+
       const baseStats: MemoryRunStats = {
         mode,
         gridSize,
@@ -530,20 +584,20 @@ export function useMemoryEngine(options: UseMemoryEngineOptions) {
         isDaily,
         dailyDateKey,
         isExhibition: initialDailyLockedRef.current || undefined,
+        ...(boardPairs.length > 0 ? { boardPairs } : {}),
+        ...(multiplayerRoom?.roomCode ? { roomCode: multiplayerRoom.roomCode } : {}),
         completedAt: new Date().toISOString(),
       };
 
-      // Competitive room runs never mutate Solo or Daily vaults
-      const finalStats: MemoryRunStats = isRankedCompetitiveMode
-        ? { ...baseStats, isNewBest: false }
-        : (() => {
-            const { isNewBest, isExhibition } = recordMemoryRun(uid, baseStats);
-            return {
-              ...baseStats,
-              isExhibition,
-              isNewBest: isExhibition ? false : isNewBest,
-            };
-          })();
+      // Competitive multiplayer runs persist into 50-match recentRuns history without mutating solo bestByMode/bestByConfig
+      const { isNewBest, isExhibition } = recordMemoryRun(uid, baseStats, {
+        rankedCompetitive: isRankedCompetitiveMode,
+      });
+      const finalStats: MemoryRunStats = {
+        ...baseStats,
+        isExhibition: isRankedCompetitiveMode ? false : isExhibition,
+        isNewBest: isRankedCompetitiveMode || isExhibition ? false : isNewBest,
+      };
 
       setIsComplete(true);
       isCompleteRef.current = true;
@@ -553,10 +607,7 @@ export function useMemoryEngine(options: UseMemoryEngineOptions) {
       }
       setRunSummary(finalStats);
 
-      if (didWin) {
-        playVictorySwell(soundEffects);
-        triggerMemoryHaptic("victory", vibrations);
-      } else {
+      if (!didWin) {
         playMismatch(soundEffects);
         triggerMemoryHaptic("mismatch", vibrations);
       }
@@ -668,6 +719,28 @@ export function useMemoryEngine(options: UseMemoryEngineOptions) {
     return nextTiles;
   }, []);
 
+  const resetUnmatchedFaceUpTiles = useCallback((): MemoryTileState[] => {
+    if (mismatchTimerRef.current !== null && typeof window !== "undefined") {
+      window.clearTimeout(mismatchTimerRef.current);
+      mismatchTimerRef.current = null;
+    }
+
+    const nextTiles = tilesRef.current.map((t) =>
+      !t.isMatched && t.isFaceUp ? { ...t, isFaceUp: false } : t
+    );
+
+    tilesRef.current = nextTiles;
+    setTiles(nextTiles);
+    setMismatchIndices([]);
+    mismatchIndicesRef.current = [];
+    setMismatchFlashPair(null);
+    mismatchFlashPairRef.current = null;
+    setSelectedTileIndices([]);
+    selectedTileIndicesRef.current = [];
+
+    return nextTiles;
+  }, []);
+
   // Classic & Smart card tap handler (supports speed tap-override during 550ms mismatch window)
   const flipCard = useCallback(
     (tileIndex: number) => {
@@ -675,7 +748,9 @@ export function useMemoryEngine(options: UseMemoryEngineOptions) {
         mode === "flash" ||
         !enableTimer ||
         isWavePeeking ||
+        isWavePeekingRef.current ||
         isQuickPeeking ||
+        isQuickPeekingRef.current ||
         isCompleteRef.current ||
         isTimeUpRef.current ||
         isPaused
@@ -683,9 +758,17 @@ export function useMemoryEngine(options: UseMemoryEngineOptions) {
         return;
       }
 
-      // Immediately flush any active 550ms mismatch before processing this 3rd tap
-      const workingTiles =
+      // Immediately flush any active 550ms mismatch before processing this 3rd tap,
+      // and defensively normalize any stray unmatched face-up tile when idle.
+      let workingTiles =
         mismatchIndicesRef.current.length > 0 ? flushActiveMismatch() : tilesRef.current;
+      if (
+        selectedTileIndicesRef.current.length === 0 &&
+        mismatchIndicesRef.current.length === 0 &&
+        workingTiles.some((t) => !t.isMatched && t.isFaceUp)
+      ) {
+        workingTiles = resetUnmatchedFaceUpTiles();
+      }
 
       const target = workingTiles[tileIndex];
       if (!target || target.isMatched || target.isFaceUp) return;
@@ -752,6 +835,8 @@ export function useMemoryEngine(options: UseMemoryEngineOptions) {
         }
 
         if (nextMatched >= totalPairs) {
+          playPairMatch(nextStreak, soundEffects);
+          triggerMemoryHaptic("flip", vibrations);
           finalizeRun(nextMoves, nextMatched, nextScore, nextMaxStreak, true);
         } else {
           playPairMatch(nextStreak, soundEffects);
@@ -785,6 +870,7 @@ export function useMemoryEngine(options: UseMemoryEngineOptions) {
       isQuickPeeking,
       isWavePeeking,
       mode,
+      resetUnmatchedFaceUpTiles,
       soundEffects,
       timeRushEnabled,
       totalPairs,
@@ -799,7 +885,9 @@ export function useMemoryEngine(options: UseMemoryEngineOptions) {
         mode !== "flash" ||
         !enableTimer ||
         isWavePeeking ||
+        isWavePeekingRef.current ||
         isQuickPeeking ||
+        isQuickPeekingRef.current ||
         isCompleteRef.current ||
         isTimeUpRef.current ||
         isPaused
@@ -871,6 +959,8 @@ export function useMemoryEngine(options: UseMemoryEngineOptions) {
         }
 
         if (nextMatched >= totalPairs) {
+          playPairMatch(nextStreak, soundEffects);
+          triggerMemoryHaptic("flip", vibrations);
           finalizeRun(nextMoves, nextMatched, nextScore, nextMaxStreak, true, nextBreakdown);
         } else {
           playPairMatch(nextStreak, soundEffects);
@@ -917,7 +1007,16 @@ export function useMemoryEngine(options: UseMemoryEngineOptions) {
 
   const selectFlashTile = useCallback(
     (tileIndex: number) => {
-      if (mode !== "flash" || isWavePeeking || isQuickPeeking || isComplete || isTimeUp || isPaused) {
+      if (
+        mode !== "flash" ||
+        isWavePeeking ||
+        isWavePeekingRef.current ||
+        isQuickPeeking ||
+        isQuickPeekingRef.current ||
+        isComplete ||
+        isTimeUp ||
+        isPaused
+      ) {
         return;
       }
       const workingTiles = mismatchFlashPairRef.current
@@ -952,7 +1051,16 @@ export function useMemoryEngine(options: UseMemoryEngineOptions) {
 
   const selectFlashChip = useCallback(
     (chipId: string) => {
-      if (mode !== "flash" || isWavePeeking || isQuickPeeking || isComplete || isTimeUp || isPaused) {
+      if (
+        mode !== "flash" ||
+        isWavePeeking ||
+        isWavePeekingRef.current ||
+        isQuickPeeking ||
+        isQuickPeekingRef.current ||
+        isComplete ||
+        isTimeUp ||
+        isPaused
+      ) {
         return;
       }
       const targetChip = chipsRef.current.find((c) => c.uid === chipId);
@@ -987,7 +1095,9 @@ export function useMemoryEngine(options: UseMemoryEngineOptions) {
       mode !== "flash" ||
       !enableTimer ||
       isWavePeeking ||
+      isWavePeekingRef.current ||
       isQuickPeeking ||
+      isQuickPeekingRef.current ||
       isCompleteRef.current ||
       isTimeUpRef.current ||
       isPaused ||
@@ -997,12 +1107,17 @@ export function useMemoryEngine(options: UseMemoryEngineOptions) {
       return;
     }
 
+    if (peekTimerRef.current !== null) {
+      window.clearTimeout(peekTimerRef.current);
+      peekTimerRef.current = null;
+    }
     flushActiveMismatch();
     const nextWave = (flashWaveRef.current + 1) as 2 | 3;
     flashWaveRef.current = nextWave;
     setFlashWave(nextWave);
     setSelectedFlashTileIdx(null);
     setSelectedFlashChipId(null);
+    isWavePeekingRef.current = true;
     setIsWavePeeking(true);
     setWavePeekUsed(true);
     wavePeekUsedRef.current = true;
@@ -1010,6 +1125,7 @@ export function useMemoryEngine(options: UseMemoryEngineOptions) {
 
     peekTimerRef.current = window.setTimeout(() => {
       peekTimerRef.current = null;
+      isWavePeekingRef.current = false;
       setIsWavePeeking(false);
     }, Math.max(1200, Math.round(getWavePeekDurationMs(mode, gridSize) * 0.8)));
   }, [
@@ -1030,7 +1146,9 @@ export function useMemoryEngine(options: UseMemoryEngineOptions) {
       quickPeekUsedRef.current ||
       !enableTimer ||
       isWavePeeking ||
+      isWavePeekingRef.current ||
       isQuickPeeking ||
+      isQuickPeekingRef.current ||
       isCompleteRef.current ||
       isTimeUpRef.current ||
       isPaused ||
@@ -1039,26 +1157,31 @@ export function useMemoryEngine(options: UseMemoryEngineOptions) {
       return;
     }
 
-    flushActiveMismatch();
-    setSelectedTileIndices([]);
-    selectedTileIndicesRef.current = [];
+    if (peekTimerRef.current !== null) {
+      window.clearTimeout(peekTimerRef.current);
+      peekTimerRef.current = null;
+    }
+    resetUnmatchedFaceUpTiles();
     setQuickPeekUsed(true);
     quickPeekUsedRef.current = true;
+    isQuickPeekingRef.current = true;
     setIsQuickPeeking(true);
     playFlashWave(soundEffects);
     triggerMemoryHaptic("flip", vibrations);
 
     peekTimerRef.current = window.setTimeout(() => {
       peekTimerRef.current = null;
+      resetUnmatchedFaceUpTiles();
+      isQuickPeekingRef.current = false;
       setIsQuickPeeking(false);
     }, QUICK_PEEK_MS);
   }, [
     enableTimer,
-    flushActiveMismatch,
     isRankedCompetitiveMode,
     isPaused,
     isQuickPeeking,
     isWavePeeking,
+    resetUnmatchedFaceUpTiles,
     soundEffects,
     vibrations,
   ]);
@@ -1088,7 +1211,13 @@ export function useMemoryEngine(options: UseMemoryEngineOptions) {
     isQuickPeeking,
     quickPeekUsed,
     canUseQuickPeek:
-      !isRankedCompetitiveMode && !quickPeekUsed && !isComplete && !isTimeUp && enableTimer,
+      !isRankedCompetitiveMode &&
+      !quickPeekUsed &&
+      !isWavePeeking &&
+      !isQuickPeeking &&
+      !isComplete &&
+      !isTimeUp &&
+      enableTimer,
     flashWave,
     waveBreakdown,
     canTriggerNextFlashWave:

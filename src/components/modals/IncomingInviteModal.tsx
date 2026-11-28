@@ -3,6 +3,7 @@ import { motion, AnimatePresence } from "motion/react";
 import { X, Check, Lock, XCircle, RefreshCw } from "lucide-react";
 import { useTranslation } from "../../i18n/useTranslation";
 import { BlockSyncLogo } from "../../games/blocks/BlockSyncLogo";
+import { getSudokuVariantTag } from "../../games/sudoku/abcSudokuConfig";
 
 export interface IncomingInviteModalProps {
   isOpen: boolean;
@@ -14,6 +15,7 @@ export interface IncomingInviteModalProps {
     password?: string;
     pinHash?: string;
     gameType?: "sudoku" | "blocks" | "memory";
+    sudokuVariant?: "classic" | "color" | "abc";
     blocksMode?: "classic" | "rush";
     blocksUndoAllowed?: boolean;
     blocksTimeLimitSec?: number;
@@ -161,9 +163,20 @@ export const IncomingInviteModal: React.FC<IncomingInviteModalProps> = ({
                   </span>
                 </div>
               ) : (
-                <span className={`text-[12px] font-sans font-bold uppercase tracking-widest ${darkMode ? "text-[#D1D5DB]" : "text-[#9CA3AF]"}`}>
-                  {`${normalizedDiff} RACE`}
-                </span>
+                <div className="flex flex-col items-center gap-1.5">
+                  <span className={`text-[12px] font-sans font-bold uppercase tracking-widest ${darkMode ? "text-[#D1D5DB]" : "text-[#9CA3AF]"}`}>
+                    {`${normalizedDiff} RACE`}
+                  </span>
+                  {getSudokuVariantTag(incomingChallengeDetails?.sudokuVariant) && (
+                    <span
+                      className={`px-2.5 py-0.5 rounded-full text-[10px] font-mono font-black uppercase tracking-wider ${
+                        darkMode ? "bg-sky-500/15 text-sky-300" : "bg-sky-100 text-[#2B6CB0]"
+                      }`}
+                    >
+                      {`Sudoku Sync · ${getSudokuVariantTag(incomingChallengeDetails?.sudokuVariant)}`}
+                    </span>
+                  )}
+                </div>
               )}
               <h3 className={`text-2xl font-sans font-medium tracking-tight mt-1 max-w-full truncate ${
                 isBlocksInvite

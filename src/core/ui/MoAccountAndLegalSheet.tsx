@@ -23,11 +23,13 @@ import {
   useTopmostModalKeyboardLayer,
 } from "../../utils/keyboardControls";
 import { isGenericDisplayName } from "../../utils/storageEngine";
+import { MoModal } from "./MoModal";
 
 export type MoLegalDocPage = "privacy" | "terms" | "about" | "contact";
 
 export interface MoAccountAndLegalSheetProps {
   isOpen?: boolean;
+  embedded?: boolean;
   gameId: MoLogicGameId;
   gameDisplayName?: string;
   darkMode: boolean;
@@ -62,6 +64,7 @@ const DEFAULT_GAME_NAMES: Record<MoLogicGameId, string> = {
 
 export const MoAccountAndLegalSheet: React.FC<MoAccountAndLegalSheetProps> = ({
   isOpen = true,
+  embedded = false,
   gameId,
   gameDisplayName,
   darkMode,
@@ -144,7 +147,7 @@ export const MoAccountAndLegalSheet: React.FC<MoAccountAndLegalSheetProps> = ({
     }
   );
 
-  if (!isOpen) return null;
+  if (embedded && !isOpen) return null;
 
   const isSyncedUser = Boolean(userProfile?.isSynced);
   const hasRealName = Boolean(
@@ -189,15 +192,18 @@ export const MoAccountAndLegalSheet: React.FC<MoAccountAndLegalSheetProps> = ({
     setConfirmingAccountDelete(false);
   };
 
-  return (
+  const content = (
     <div
-      ref={sheetRef}
-      id="mo-account-legal-sheet"
-      className={`w-full flex flex-col gap-3.5 select-none text-left ${modeTheme.modalSurface} rounded-3xl p-5`}
-      style={{ boxShadow: modeTheme.modalShadow }}
+      ref={embedded ? sheetRef : undefined}
+      id={embedded ? "mo-account-legal-sheet" : undefined}
+      className={
+        embedded
+          ? "w-full flex flex-col gap-3.5 select-none text-left"
+          : "flex-1 min-h-0 overflow-y-auto overscroll-contain p-5 pb-[max(1rem,env(safe-area-inset-bottom,0px))] flex flex-col gap-3.5 select-none text-left"
+      }
     >
-      {/* Top Bar */}
-      {(onBack || onClose) && (
+      {/* Top Bar (Standalone only — GameSettingsShell renders the persistent outer header when embedded) */}
+      {!embedded && (onBack || onClose) && (
         <div className="grid grid-cols-[36px_1fr_36px] items-center gap-2">
           {onBack ? (
             <button
@@ -224,7 +230,7 @@ export const MoAccountAndLegalSheet: React.FC<MoAccountAndLegalSheetProps> = ({
             <h3
               className={`text-sm sm:text-base font-sans font-black tracking-tight truncate ${modeTheme.titleText}`}
             >
-              Account & Legal
+              {t("mo_account_legal")}
             </h3>
           </div>
 
@@ -280,7 +286,7 @@ export const MoAccountAndLegalSheet: React.FC<MoAccountAndLegalSheetProps> = ({
                   ? userProfile.email
                   : isSyncedUser
                     ? t("syncedSecurely")
-                    : "Guest Session"}
+                    : t("mo_guest_session")}
               </span>
             </div>
           </div>
@@ -306,7 +312,7 @@ export const MoAccountAndLegalSheet: React.FC<MoAccountAndLegalSheetProps> = ({
                     : "bg-stone-100 text-stone-600"
               }`}
             >
-              {isSyncedUser ? "Synced" : "Guest"}
+              {isSyncedUser ? t("mo_synced_badge") : t("mo_guest_badge")}
             </span>
           </div>
         </div>
@@ -502,7 +508,7 @@ export const MoAccountAndLegalSheet: React.FC<MoAccountAndLegalSheetProps> = ({
         >
           <span className="inline-flex items-center gap-2.5 text-xs sm:text-sm font-semibold">
             <Info className={`w-4 h-4 shrink-0 ${modeTheme.mutedText}`} />
-            <span className={modeTheme.titleText}>About Mo Logic</span>
+            <span className={modeTheme.titleText}>{t("mo_about_mo_logic")}</span>
           </span>
           <ChevronRight className={`w-4 h-4 shrink-0 opacity-60 ${modeTheme.mutedText}`} />
         </button>
@@ -526,7 +532,7 @@ export const MoAccountAndLegalSheet: React.FC<MoAccountAndLegalSheetProps> = ({
             }`}
           >
             <p className="text-xs font-semibold leading-snug m-0">
-              Reset only <strong>{resolvedGameName}</strong> local progress and preferences? Other Mo Logic games will stay untouched.
+              {t("mo_reset_game_confirm", { game: resolvedGameName })}
             </p>
             <div className="grid grid-cols-2 gap-2">
               <button
@@ -553,7 +559,7 @@ export const MoAccountAndLegalSheet: React.FC<MoAccountAndLegalSheetProps> = ({
                     : "bg-amber-600 text-white hover:bg-amber-700"
                 } ${focusRingCls}`}
               >
-                Reset {resolvedGameName}
+                {t("mo_reset_game_btn", { game: resolvedGameName })}
               </button>
             </div>
           </div>
@@ -574,7 +580,7 @@ export const MoAccountAndLegalSheet: React.FC<MoAccountAndLegalSheetProps> = ({
           >
             <span className="inline-flex items-center gap-2 truncate">
               <RotateCcw className="w-4 h-4 shrink-0 opacity-75" />
-              <span className="truncate">Reset {resolvedGameName} Progress</span>
+              <span className="truncate">{t("mo_reset_game_progress", { game: resolvedGameName })}</span>
             </span>
             <ChevronRight className="w-4 h-4 shrink-0 opacity-60" />
           </button>
@@ -596,7 +602,7 @@ export const MoAccountAndLegalSheet: React.FC<MoAccountAndLegalSheetProps> = ({
                   {t("deleteAccountTitle")}
                 </span>
                 <p className="text-[11px] leading-relaxed m-0 opacity-90">
-                  Permanently deletes your <strong>Mo Logic</strong> account and cloud data across <strong>ALL games</strong> (Sudoku Sync, Block Sync, Memory Sync). This cannot be undone.
+                  {t("mo_delete_account_all_confirm")}
                 </p>
               </div>
             </div>
@@ -647,12 +653,32 @@ export const MoAccountAndLegalSheet: React.FC<MoAccountAndLegalSheetProps> = ({
           >
             <span className="inline-flex items-center gap-2 truncate">
               <Trash2 className="w-4 h-4 shrink-0" />
-              <span className="truncate">Delete Mo Logic Account (All Games)</span>
+              <span className="truncate">{t("mo_delete_account_all_games")}</span>
             </span>
             <ChevronRight className="w-4 h-4 shrink-0 opacity-65" />
           </button>
         )}
       </div>
     </div>
+  );
+
+  if (embedded) {
+    return content;
+  }
+
+  return (
+    <MoModal
+      isOpen={isOpen}
+      onClose={onClose}
+      variant="bottom-sheet"
+      dialogRef={sheetRef}
+      id="mo-account-legal-sheet"
+      ariaLabel={t("mo_account_legal")}
+      maxWidthClass="max-w-[440px]"
+      surfaceClassName={modeTheme.modalSurface}
+      boxShadow={modeTheme.modalShadow}
+    >
+      {content}
+    </MoModal>
   );
 };

@@ -1,0 +1,1610 @@
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { motion } from "motion/react";
+import { Haptics, NotificationType } from "@capacitor/haptics";
+import { Capacitor } from "@capacitor/core";
+import {
+  Award,
+  Clock,
+  Home,
+  RotateCcw,
+  Share2,
+  Sparkles,
+  Trophy,
+  Users,
+  WifiOff,
+  X,
+  XCircle,
+} from "lucide-react";
+import { useTranslation } from "../../i18n/useTranslation";
+import { digitToAbcLetter } from "./abcSudokuConfig";
+import { SharePreviewModal } from "../../components/share/SharePreviewModal";
+import {
+  getFocusableElements,
+  handleRovingMenuArrowKey,
+  isEditableEventTarget,
+  useTopmostModalKeyboardLayer,
+} from "../../utils/keyboardControls";
+import {
+  DIFFICULTY_GRID_THEMES,
+  type Difficulty,
+  type SudokuBoardState,
+} from "../../components/game/SudokuBoard";
+
+export interface AbcVictoryFinaleProps {
+  isOpen: boolean;
+  reviewMode: boolean;
+  burstKey: number;
+  darkMode: boolean;
+  difficulty: Difficulty;
+  boardState: SudokuBoardState;
+  solutionGrid: number[][];
+  sessionSeconds: number;
+  bestTime: number;
+  previousRecordTime: number | null;
+  isNewRecordAchieved: boolean;
+  mistakeLimitEnabled: boolean;
+  isMultiplayer: boolean;
+  wasDisconnectedMultiplayer: boolean;
+  syncedLeaderboard: any[];
+  userProfile: any;
+  authUid?: string | null;
+  roomCode?: string;
+  challengeSeed?: number | null;
+  playerName: string;
+  formatTimer: (seconds: number) => string;
+  soundEffects: boolean;
+  vibrations: boolean;
+  getAudioCtx: () => AudioContext | null;
+  playClickSound: () => void;
+  isOnline: boolean;
+  onOfflineToast: () => void;
+  onEnsureRoomCreated?: () => Promise<string | null>;
+  onClose: () => void;
+  onBackHome: () => void;
+  onPlayAgain: () => void;
+  onChallengeFriends: () => void;
+  onSameGameReplay?: () => Promise<void>;
+  language?: string;
+}
+
+interface PaletteColor {
+  readonly front: string;
+  readonly back: string;
+}
+
+// Block Sync crystal-pastel rain palettes (Light + Dark calibrated)
+const LIGHT_CRYSTAL_PALETTE: readonly PaletteColor[] = [
+  { front: "#38BDF8", back: "#0284C7" },
+  { front: "#4ADE80", back: "#16A34A" },
+  { front: "#FACC15", back: "#CA8A04" },
+  { front: "#F472B6", back: "#DB2777" },
+  { front: "#A855F7", back: "#7E22CE" },
+  { front: "#FB7185", back: "#E11D48" },
+  { front: "#FFFFFF", back: "#CBD5E1" },
+];
+
+const DARK_CRYSTAL_PALETTE: readonly PaletteColor[] = [
+  { front: "#7DD3FC", back: "#0EA5E9" },
+  { front: "#6EE7B7", back: "#10B981" },
+  { front: "#FDE047", back: "#EAB308" },
+  { front: "#F9A8D4", back: "#EC4899" },
+  { front: "#D8B4FE", back: "#A855F7" },
+  { front: "#FDA4AF", back: "#F43F5E" },
+  { front: "#F8FAFC", back: "#94A3B8" },
+];
+
+interface AbcDiffPalette {
+  backdrop: string;
+  outerBorder: string;
+  heavyBorderR: string;
+  heavyBorderB: string;
+  lightBorderR: string;
+  lightBorderB: string;
+  pillBg: string;
+  pillText: string;
+  cardBg: string;
+  ctaPrimary: string;
+  ctaPrimaryText: string;
+  ctaSecondaryBg: string;
+  ctaSecondaryText: string;
+  accentHex: string;
+}
+
+// 100% solid opaque Light/Dark difficulty surfaces paired with exact SudokuBoard.tsx grid dividers
+const ABC_DIFFICULTY_THEMES: Record<Difficulty, { light: AbcDiffPalette; dark: AbcDiffPalette }> = {
+  EASY: {
+    light: {
+      backdrop: "bg-[#F3FBF7]",
+      outerBorder: "border-[#065f46]/55",
+      heavyBorderR: "border-r-[#065f46]/55",
+      heavyBorderB: "border-b-[#065f46]/55",
+      lightBorderR: "border-r-[#065f46]/20",
+      lightBorderB: "border-b-[#065f46]/20",
+      pillBg: "bg-[#D1FAE5]",
+      pillText: "text-[#065F46]",
+      cardBg: "bg-white shadow-[0_10px_28px_rgba(6,95,70,0.07)]",
+      ctaPrimary: "bg-[#059669] hover:bg-[#047857]",
+      ctaPrimaryText: "text-white",
+      ctaSecondaryBg: "bg-[#D1FAE5] hover:bg-[#A7F3D0]",
+      ctaSecondaryText: "text-[#065F46]",
+      accentHex: "#059669",
+    },
+    dark: {
+      backdrop: "bg-[#0B1612]",
+      outerBorder: "border-[#0b6b52]",
+      heavyBorderR: "border-r-[#0b6b52]",
+      heavyBorderB: "border-b-[#0b6b52]",
+      lightBorderR: "border-r-[#054031]",
+      lightBorderB: "border-b-[#054031]",
+      pillBg: "bg-[#064E3B]",
+      pillText: "text-[#D1FAE5]",
+      cardBg: "bg-[#12221C] shadow-[0_12px_30px_rgba(0,0,0,0.45)]",
+      ctaPrimary: "bg-[#10B981] hover:bg-[#34D399]",
+      ctaPrimaryText: "text-[#032217]",
+      ctaSecondaryBg: "bg-[#064E3B] hover:bg-[#065F46]",
+      ctaSecondaryText: "text-[#D1FAE5]",
+      accentHex: "#34D399",
+    },
+  },
+  MEDIUM: {
+    light: {
+      backdrop: "bg-[#FDF9ED]",
+      outerBorder: "border-[#854d0e]/55",
+      heavyBorderR: "border-r-[#854d0e]/55",
+      heavyBorderB: "border-b-[#854d0e]/55",
+      lightBorderR: "border-r-[#854d0e]/20",
+      lightBorderB: "border-b-[#854d0e]/20",
+      pillBg: "bg-[#FEF3C7]",
+      pillText: "text-[#854D0E]",
+      cardBg: "bg-white shadow-[0_10px_28px_rgba(133,77,14,0.07)]",
+      ctaPrimary: "bg-[#D97706] hover:bg-[#B45309]",
+      ctaPrimaryText: "text-white",
+      ctaSecondaryBg: "bg-[#FEF3C7] hover:bg-[#FDE68A]",
+      ctaSecondaryText: "text-[#854D0E]",
+      accentHex: "#D97706",
+    },
+    dark: {
+      backdrop: "bg-[#171209]",
+      outerBorder: "border-[#7c3207]",
+      heavyBorderR: "border-r-[#7c3207]",
+      heavyBorderB: "border-b-[#7c3207]",
+      lightBorderR: "border-r-[#532004]",
+      lightBorderB: "border-b-[#532004]",
+      pillBg: "bg-[#451A03]",
+      pillText: "text-[#FEF08A]",
+      cardBg: "bg-[#211A0E] shadow-[0_12px_30px_rgba(0,0,0,0.45)]",
+      ctaPrimary: "bg-[#F59E0B] hover:bg-[#FBBF24]",
+      ctaPrimaryText: "text-[#1C1202]",
+      ctaSecondaryBg: "bg-[#451A03] hover:bg-[#713F12]",
+      ctaSecondaryText: "text-[#FEF08A]",
+      accentHex: "#FBBF24",
+    },
+  },
+  HARD: {
+    light: {
+      backdrop: "bg-[#F8F5FE]",
+      outerBorder: "border-[#6b21a8]/55",
+      heavyBorderR: "border-r-[#6b21a8]/55",
+      heavyBorderB: "border-b-[#6b21a8]/55",
+      lightBorderR: "border-r-[#6b21a8]/20",
+      lightBorderB: "border-b-[#6b21a8]/20",
+      pillBg: "bg-[#F3E8FF]",
+      pillText: "text-[#6B21A8]",
+      cardBg: "bg-white shadow-[0_10px_28px_rgba(107,33,168,0.08)]",
+      ctaPrimary: "bg-[#7C3AED] hover:bg-[#6D28D9]",
+      ctaPrimaryText: "text-white",
+      ctaSecondaryBg: "bg-[#F3E8FF] hover:bg-[#E9D5FF]",
+      ctaSecondaryText: "text-[#6B21A8]",
+      accentHex: "#7C3AED",
+    },
+    dark: {
+      backdrop: "bg-[#130F1D]",
+      outerBorder: "border-[#4c1d95]",
+      heavyBorderR: "border-r-[#4c1d95]",
+      heavyBorderB: "border-b-[#4c1d95]",
+      lightBorderR: "border-r-[#31126b]",
+      lightBorderB: "border-b-[#31126b]",
+      pillBg: "bg-[#2E1065]",
+      pillText: "text-[#E9D5FF]",
+      cardBg: "bg-[#1B1628] shadow-[0_12px_30px_rgba(0,0,0,0.45)]",
+      ctaPrimary: "bg-[#8B5CF6] hover:bg-[#A78BFA]",
+      ctaPrimaryText: "text-[#120A24]",
+      ctaSecondaryBg: "bg-[#2E1065] hover:bg-[#3B0764]",
+      ctaSecondaryText: "text-[#E9D5FF]",
+      accentHex: "#A78BFA",
+    },
+  },
+  EXPERT: {
+    light: {
+      backdrop: "bg-[#FDF4F6]",
+      outerBorder: "border-[#9d174d]/55",
+      heavyBorderR: "border-r-[#9d174d]/55",
+      heavyBorderB: "border-b-[#9d174d]/55",
+      lightBorderR: "border-r-[#9d174d]/20",
+      lightBorderB: "border-b-[#9d174d]/20",
+      pillBg: "bg-[#FFE4E6]",
+      pillText: "text-[#9D174D]",
+      cardBg: "bg-white shadow-[0_10px_28px_rgba(157,23,77,0.08)]",
+      ctaPrimary: "bg-[#E11D48] hover:bg-[#BE123C]",
+      ctaPrimaryText: "text-white",
+      ctaSecondaryBg: "bg-[#FFE4E6] hover:bg-[#FECDD3]",
+      ctaSecondaryText: "text-[#9D174D]",
+      accentHex: "#E11D48",
+    },
+    dark: {
+      backdrop: "bg-[#190C12]",
+      outerBorder: "border-[#881337]",
+      heavyBorderR: "border-r-[#881337]",
+      heavyBorderB: "border-b-[#881337]",
+      lightBorderR: "border-r-[#58061d]",
+      lightBorderB: "border-b-[#58061d]",
+      pillBg: "bg-[#4C0519]",
+      pillText: "text-[#FECDD3]",
+      cardBg: "bg-[#24121B] shadow-[0_12px_30px_rgba(0,0,0,0.45)]",
+      ctaPrimary: "bg-[#F43F5E] hover:bg-[#FB7185]",
+      ctaPrimaryText: "text-[#1F060D]",
+      ctaSecondaryBg: "bg-[#4C0519] hover:bg-[#881337]",
+      ctaSecondaryText: "text-[#FECDD3]",
+      accentHex: "#FB7185",
+    },
+  },
+};
+
+function prefersReducedMotion(): boolean {
+  if (typeof window === "undefined" || typeof window.matchMedia !== "function") {
+    return false;
+  }
+  return window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+}
+
+function triggerSuccessHaptic(vibrationsEnabled: boolean): void {
+  if (!vibrationsEnabled || typeof window === "undefined") return;
+  try {
+    if (Capacitor.isNativePlatform()) {
+      void Haptics.notification({ type: NotificationType.Success }).catch(() => {});
+    } else if (typeof navigator !== "undefined" && typeof navigator.vibrate === "function") {
+      navigator.vibrate([14, 34, 18]);
+    }
+  } catch {
+    // Ignore unsupported haptic environments
+  }
+}
+
+function formatDeltaSeconds(diffSec: number): string {
+  const abs = Math.abs(Math.round(diffSec));
+  const mins = Math.floor(abs / 60);
+  const secs = abs % 60;
+  const sign = diffSec < 0 ? "-" : "+";
+  return `${sign}${String(mins).padStart(2, "0")}:${String(secs).padStart(2, "0")}`;
+}
+
+/**
+ * Gently ramps down any sustaining fanfare or marimba count-up voice over ~50ms
+ * so closing, replaying, or interrupting audio never produces clicks or abrupt cuts.
+ */
+function rampDownActiveVoices(
+  ctx: AudioContext | null,
+  activeGains: Set<GainNode>,
+  fadeSec = 0.05
+): void {
+  if (!ctx || activeGains.size === 0) return;
+  const now = ctx.currentTime;
+  for (const gain of activeGains) {
+    try {
+      gain.gain.cancelScheduledValues(now);
+      const cur = Math.max(0.0002, gain.gain.value);
+      gain.gain.setValueAtTime(cur, now);
+      gain.gain.linearRampToValueAtTime(0.0001, now + fadeSec);
+    } catch {
+      // Ignore disposed nodes
+    }
+  }
+  activeGains.clear();
+}
+
+/**
+ * 3-Layer F Major Pentatonic Royal Celebration Fanfare (Beat 2 Exact Downbeat):
+ * - Layer 1: Warm Soft Felt Piano cushion foundation (F3 174.61Hz + C4 261.63Hz)
+ * - Layer 2: Soft Felt / Marimba ascending F Major Pentatonic arpeggio
+ *   (C4 -> F4 -> A4 -> C5 -> D5 -> F5 -> A5)
+ * - Layer 3: Delicate crystalline harmonic tail (F5 + A5 + C6)
+ */
+function playAbcRoyalFanfare(
+  ctx: AudioContext | null,
+  soundEnabled: boolean,
+  activeGains: Set<GainNode>
+): void {
+  if (!soundEnabled || !ctx) return;
+
+  const schedule = (audioCtx: AudioContext) => {
+    const now = audioCtx.currentTime;
+    const registerVoice = (gain: GainNode, durSec: number) => {
+      activeGains.add(gain);
+      if (typeof window !== "undefined") {
+        window.setTimeout(() => {
+          activeGains.delete(gain);
+        }, Math.ceil((durSec + 0.08) * 1000));
+      }
+    };
+
+    // Layer 1: Warm Soft Felt Piano cushion (F3 174.61Hz + C4 261.63Hz)
+    const cushionFilter = audioCtx.createBiquadFilter();
+    cushionFilter.type = "lowpass";
+    cushionFilter.frequency.setValueAtTime(520, now);
+    cushionFilter.Q.setValueAtTime(0.65, now);
+    cushionFilter.connect(audioCtx.destination);
+
+    [174.61, 261.63].forEach((freq, idx) => {
+      const osc = audioCtx.createOscillator();
+      const gain = audioCtx.createGain();
+      osc.type = idx === 0 ? "sine" : "triangle";
+      osc.frequency.setValueAtTime(freq, now);
+
+      gain.gain.setValueAtTime(0.0001, now);
+      gain.gain.linearRampToValueAtTime(idx === 0 ? 0.11 : 0.075, now + 0.055);
+      gain.gain.exponentialRampToValueAtTime(0.0001, now + 1.75);
+
+      registerVoice(gain, 1.78);
+      osc.connect(gain);
+      gain.connect(cushionFilter);
+      osc.start(now);
+      osc.stop(now + 1.8);
+      osc.onended = () => {
+        try {
+          osc.disconnect();
+          gain.disconnect();
+        } catch {}
+      };
+    });
+
+    // Layer 2: Soft Felt Piano / Marimba F Major Pentatonic ascending cascade
+    const notes = [261.63, 349.23, 440.0, 523.25, 587.33, 698.46, 880.0];
+    const offsets = [0, 0.052, 0.104, 0.156, 0.208, 0.262, 0.32];
+
+    notes.forEach((hz, idx) => {
+      const startAt = now + offsets[idx];
+      const isPeak = idx === notes.length - 1;
+      const durSec = isPeak ? 0.95 : 0.56;
+
+      const filter = audioCtx.createBiquadFilter();
+      filter.type = "lowpass";
+      filter.frequency.setValueAtTime(1650, startAt);
+      filter.Q.setValueAtTime(0.75, startAt);
+
+      const voiceGain = audioCtx.createGain();
+      voiceGain.gain.setValueAtTime(0.0001, startAt);
+      voiceGain.gain.linearRampToValueAtTime(isPeak ? 0.115 : 0.088, startAt + 0.009);
+      voiceGain.gain.exponentialRampToValueAtTime(0.0001, startAt + durSec);
+
+      const fundOsc = audioCtx.createOscillator();
+      fundOsc.type = "triangle";
+      fundOsc.frequency.setValueAtTime(hz, startAt);
+
+      const warmthOsc = audioCtx.createOscillator();
+      warmthOsc.type = "sine";
+      warmthOsc.frequency.setValueAtTime(hz * 2, startAt);
+
+      const warmthGain = audioCtx.createGain();
+      warmthGain.gain.setValueAtTime(0.0001, startAt);
+      warmthGain.gain.linearRampToValueAtTime(0.18, startAt + 0.006);
+      warmthGain.gain.exponentialRampToValueAtTime(0.001, startAt + 0.24);
+
+      fundOsc.connect(filter);
+      warmthOsc.connect(warmthGain);
+      warmthGain.connect(filter);
+      filter.connect(voiceGain);
+      voiceGain.connect(audioCtx.destination);
+
+      registerVoice(voiceGain, durSec);
+      fundOsc.start(startAt);
+      warmthOsc.start(startAt);
+      fundOsc.stop(startAt + durSec + 0.02);
+      warmthOsc.stop(startAt + 0.27);
+      fundOsc.onended = () => {
+        try {
+          fundOsc.disconnect();
+          warmthOsc.disconnect();
+          warmthGain.disconnect();
+          filter.disconnect();
+          voiceGain.disconnect();
+        } catch {}
+      };
+    });
+
+    // Layer 3: Delicate Felt-Halo shimmer tail (F5 + A5 + C6)
+    const tailFilter = audioCtx.createBiquadFilter();
+    tailFilter.type = "lowpass";
+    tailFilter.frequency.setValueAtTime(2400, now);
+    tailFilter.connect(audioCtx.destination);
+
+    [698.46, 880.0, 1046.5].forEach((hz, idx) => {
+      const startAt = now + 0.33 + idx * 0.045;
+      const osc = audioCtx.createOscillator();
+      const gain = audioCtx.createGain();
+      osc.type = "sine";
+      osc.frequency.setValueAtTime(hz, startAt);
+
+      gain.gain.setValueAtTime(0.0001, startAt);
+      gain.gain.linearRampToValueAtTime(0.032 - idx * 0.004, startAt + 0.12);
+      gain.gain.exponentialRampToValueAtTime(0.0001, startAt + 1.35);
+
+      registerVoice(gain, 1.38 + idx * 0.045);
+      osc.connect(gain);
+      gain.connect(tailFilter);
+      osc.start(startAt);
+      osc.stop(startAt + 1.38);
+      osc.onended = () => {
+        try {
+          osc.disconnect();
+          gain.disconnect();
+        } catch {}
+      };
+    });
+
+    if (typeof window !== "undefined") {
+      window.setTimeout(() => {
+        try {
+          cushionFilter.disconnect();
+          tailFilter.disconnect();
+        } catch {}
+      }, 2100);
+    }
+  };
+
+  try {
+    if (ctx.state === "suspended") {
+      void ctx.resume().then(() => schedule(ctx)).catch(() => {});
+    } else {
+      schedule(ctx);
+    }
+  } catch {
+    // Fail silently if Web Audio is blocked
+  }
+}
+
+/**
+ * Crisp, soft marimba/felt tick synced with rolling time count-up,
+ * featuring subtle ±4% pitch drift and Audio Tail Protection.
+ */
+function playAbcCountTick(
+  ctx: AudioContext | null,
+  soundEnabled: boolean,
+  activeGains: Set<GainNode>
+): void {
+  if (!soundEnabled || !ctx) return;
+  try {
+    if (ctx.state === "suspended") {
+      void ctx.resume().catch(() => {});
+      return;
+    }
+    const now = ctx.currentTime;
+    const pitchDrift = 1 + (Math.random() * 2 - 1) * 0.04;
+    const freq = 698.46 * pitchDrift; // F5 soft felt-marimba with ±4% organic drift
+
+    const filter = ctx.createBiquadFilter();
+    filter.type = "lowpass";
+    filter.frequency.setValueAtTime(1350, now);
+    filter.Q.setValueAtTime(0.8, now);
+
+    const osc = ctx.createOscillator();
+    osc.type = "triangle";
+    osc.frequency.setValueAtTime(freq, now);
+
+    const gain = ctx.createGain();
+    gain.gain.setValueAtTime(0.0001, now);
+    gain.gain.linearRampToValueAtTime(0.032, now + 0.004);
+    gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.056);
+
+    activeGains.add(gain);
+    osc.connect(filter);
+    filter.connect(gain);
+    gain.connect(ctx.destination);
+
+    osc.start(now);
+    osc.stop(now + 0.062);
+    osc.onended = () => {
+      activeGains.delete(gain);
+      try {
+        osc.disconnect();
+        filter.disconnect();
+        gain.disconnect();
+      } catch {}
+    };
+  } catch {
+    // Fail silently
+  }
+}
+
+/**
+ * Block Sync's 3D Tumbling Crystal-Pastel Rain tuned to 80% flake density (168 flakes):
+ * 75% fluttering 3D ribbons + 25% 3D crystal glints, bottom-25% smooth alpha fade,
+ * Light + Dark calibrated palettes, strictly disabled in reviewMode or prefers-reduced-motion.
+ */
+const AbcCrystalRain: React.FC<{
+  active: boolean;
+  burstKey: number;
+  isDarkMode: boolean;
+}> = ({ active, burstKey, isDarkMode }) => {
+  const canvasRef = useRef<HTMLCanvasElement | null>(null);
+
+  useEffect(() => {
+    if (!active || prefersReducedMotion()) return;
+    const canvas = canvasRef.current;
+    if (!canvas) return;
+    const ctx = canvas.getContext("2d");
+    if (!ctx) return;
+
+    const paletteSet = isDarkMode ? DARK_CRYSTAL_PALETTE : LIGHT_CRYSTAL_PALETTE;
+    // 80% of BlockSyncConfettiRain's 210 full-intensity flakes -> 168 flakes for calm 4/10 energy
+    const totalTarget = Math.round(210 * 0.8);
+    const emitWindowMs = 2600;
+    const maxLifecycleMs = 4600;
+    const tailFadeStartMs = maxLifecycleMs - 800;
+
+    let viewportW = Math.max(320, window.innerWidth || 390);
+    let viewportH = Math.max(480, window.innerHeight || 844);
+    let dpr = Math.min(window.devicePixelRatio || 1, 2);
+
+    const syncCanvasSize = () => {
+      viewportW = Math.max(320, window.innerWidth || 390);
+      viewportH = Math.max(480, window.innerHeight || 844);
+      dpr = Math.min(window.devicePixelRatio || 1, 2);
+      canvas.width = Math.round(viewportW * dpr);
+      canvas.height = Math.round(viewportH * dpr);
+      canvas.style.width = `${viewportW}px`;
+      canvas.style.height = `${viewportH}px`;
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    };
+
+    syncCanvasSize();
+    window.addEventListener("resize", syncCanvasSize);
+
+    interface CrystalFlake {
+      x: number;
+      y: number;
+      z: number;
+      baseWidth: number;
+      baseHeight: number;
+      isGlintShape: boolean;
+      vy: number;
+      vxDrift: number;
+      swayAmp: number;
+      swayFreq: number;
+      swayPhase: number;
+      rotZ: number;
+      rotZSpeed: number;
+      phaseX: number;
+      phaseXSpeed: number;
+      palette: PaletteColor;
+      baseAlpha: number;
+    }
+
+    const flakes: CrystalFlake[] = [];
+    let spawnedCount = 0;
+
+    const spawnFlake = (): CrystalFlake => {
+      const z = 0.45 + Math.random() * 1.2;
+      const depthNorm = (z - 0.45) / 1.2;
+      const isGlintShape = Math.random() < 0.25;
+      const baseWidth = isGlintShape ? 4.5 + depthNorm * 5.2 : 4.5 + depthNorm * 6.5;
+      const baseHeight = isGlintShape ? baseWidth : 8.0 + depthNorm * 11.0;
+      const vy = 115 + depthNorm * 155 + Math.random() * 35;
+      return {
+        x: -20 + Math.random() * (viewportW + 40),
+        y: -15 - Math.random() * 35,
+        z,
+        baseWidth,
+        baseHeight,
+        isGlintShape,
+        vy,
+        vxDrift: (Math.random() - 0.5) * 18,
+        swayAmp: 10 + Math.random() * 18 * (0.6 + depthNorm * 0.6),
+        swayFreq: 1.4 + Math.random() * 1.8,
+        swayPhase: Math.random() * Math.PI * 2,
+        rotZ: Math.random() * Math.PI * 2,
+        rotZSpeed: (Math.random() - 0.5) * 3.6,
+        phaseX: Math.random() * Math.PI * 2,
+        phaseXSpeed: (2.8 + Math.random() * 3.8) * (Math.random() < 0.5 ? -1 : 1),
+        palette: paletteSet[Math.floor(Math.random() * paletteSet.length)],
+        baseAlpha: 0.72 + depthNorm * 0.26,
+      };
+    };
+
+    const initialSeed = Math.min(15, Math.round(totalTarget * 0.08));
+    for (let i = 0; i < initialSeed; i += 1) {
+      flakes.push(spawnFlake());
+      spawnedCount += 1;
+    }
+
+    let rafId = 0;
+    let startAt: number | null = null;
+    let lastAt: number | null = null;
+    let cancelled = false;
+
+    const renderFrame = (now: number) => {
+      if (cancelled) return;
+      if (startAt === null) {
+        startAt = now;
+        lastAt = now;
+      }
+
+      const elapsedMs = now - startAt;
+      if (elapsedMs >= maxLifecycleMs) {
+        ctx.clearRect(0, 0, viewportW, viewportH);
+        return;
+      }
+
+      const rawDtMs = lastAt !== null ? now - lastAt : 16.67;
+      lastAt = now;
+      const dt = Math.min(33, Math.max(0, rawDtMs)) / 1000;
+      const tailFade =
+        elapsedMs > tailFadeStartMs
+          ? Math.max(0, 1 - (elapsedMs - tailFadeStartMs) / 800)
+          : 1;
+
+      if (spawnedCount < totalTarget && elapsedMs <= emitWindowMs) {
+        const emitProgress = Math.min(1, elapsedMs / emitWindowMs);
+        const desiredCount = Math.min(
+          totalTarget,
+          Math.floor(totalTarget * (emitProgress * (1.18 - 0.18 * emitProgress)))
+        );
+        while (spawnedCount < desiredCount) {
+          flakes.push(spawnFlake());
+          spawnedCount += 1;
+        }
+      } else if (spawnedCount < totalTarget && elapsedMs > emitWindowMs) {
+        while (spawnedCount < totalTarget) {
+          flakes.push(spawnFlake());
+          spawnedCount += 1;
+        }
+      }
+
+      ctx.clearRect(0, 0, viewportW, viewportH);
+
+      const elapsedSec = elapsedMs / 1000;
+      const bottomExitY = viewportH + 12;
+      const bottomFadeStartY = viewportH * 0.75;
+      const bottomFadeSpan = Math.max(1, viewportH - bottomFadeStartY);
+
+      for (let i = flakes.length - 1; i >= 0; i -= 1) {
+        const f = flakes[i];
+        f.y += f.vy * dt;
+        const swayVelocity =
+          Math.cos(elapsedSec * f.swayFreq + f.swayPhase) * f.swayAmp;
+        f.x += (f.vxDrift + swayVelocity) * dt;
+        f.rotZ += f.rotZSpeed * dt;
+        f.phaseX += f.phaseXSpeed * dt;
+
+        if (f.y > bottomExitY) {
+          flakes.splice(i, 1);
+          continue;
+        }
+
+        const fallProgress = Math.min(1, Math.max(0, (f.y + 40) / (viewportH + 60)));
+        const perspectiveScale = 1 + fallProgress * 0.22 * f.z;
+        const cosFlip = Math.cos(f.phaseX);
+        const absFlip = Math.abs(cosFlip);
+        const edgeFade =
+          f.y > bottomFadeStartY
+            ? Math.max(0, (viewportH - f.y) / bottomFadeSpan)
+            : 1;
+
+        ctx.save();
+        ctx.translate(f.x, f.y);
+        ctx.rotate(f.rotZ);
+        ctx.scale(perspectiveScale, perspectiveScale * Math.max(0.14, absFlip));
+
+        ctx.globalAlpha = f.baseAlpha * edgeFade * tailFade;
+        ctx.fillStyle = cosFlip >= 0 ? f.palette.front : f.palette.back;
+
+        const w = f.baseWidth;
+        const h = f.baseHeight;
+        if (f.isGlintShape) {
+          ctx.rotate(Math.PI / 4);
+          ctx.fillRect(-w * 0.5, -h * 0.5, w, h);
+        } else {
+          ctx.fillRect(-w * 0.5, -h * 0.5, w, h);
+        }
+
+        if (absFlip < 0.22) {
+          ctx.globalAlpha = (isDarkMode ? 0.85 : 0.72) * edgeFade * tailFade;
+          ctx.fillStyle = "#FFFFFF";
+          ctx.fillRect(-w * 0.5, -Math.max(1, h * 0.16), w, Math.max(1.5, h * 0.32));
+        }
+
+        ctx.restore();
+      }
+
+      if (spawnedCount < totalTarget || flakes.length > 0) {
+        rafId = window.requestAnimationFrame(renderFrame);
+      } else {
+        ctx.clearRect(0, 0, viewportW, viewportH);
+      }
+    };
+
+    rafId = window.requestAnimationFrame(renderFrame);
+
+    return () => {
+      cancelled = true;
+      window.removeEventListener("resize", syncCanvasSize);
+      if (rafId) window.cancelAnimationFrame(rafId);
+      ctx.clearRect(0, 0, viewportW, viewportH);
+    };
+  }, [active, burstKey, isDarkMode]);
+
+  if (!active || prefersReducedMotion()) return null;
+
+  return (
+    <canvas
+      ref={canvasRef}
+      aria-hidden="true"
+      className="fixed inset-0 z-[10050] pointer-events-none"
+    />
+  );
+};
+
+export const AbcVictoryFinale: React.FC<AbcVictoryFinaleProps> = ({
+  isOpen,
+  reviewMode,
+  burstKey,
+  darkMode,
+  difficulty,
+  boardState,
+  solutionGrid,
+  sessionSeconds,
+  bestTime,
+  previousRecordTime,
+  isNewRecordAchieved,
+  mistakeLimitEnabled,
+  isMultiplayer,
+  wasDisconnectedMultiplayer,
+  syncedLeaderboard,
+  userProfile,
+  authUid,
+  roomCode,
+  challengeSeed,
+  playerName,
+  formatTimer,
+  soundEffects,
+  vibrations,
+  getAudioCtx,
+  playClickSound,
+  isOnline,
+  onOfflineToast,
+  onEnsureRoomCreated,
+  onClose,
+  onBackHome,
+  onPlayAgain,
+  onChallengeFriends,
+  onSameGameReplay,
+  language: propLanguage,
+}) => {
+  const { t, language: hookLanguage } = useTranslation();
+  const activeLang = propLanguage || hookLanguage || "en";
+  const reducedMotion = useMemo(() => prefersReducedMotion(), []);
+  const instantReveal = reducedMotion || reviewMode;
+
+  const dialogRef = useRef<HTMLDivElement | null>(null);
+  const activeGainsRef = useRef<Set<GainNode>>(new Set());
+  const fanfareFiredBurstRef = useRef<number>(-1);
+
+  const [shareOpen, setShareOpen] = useState<boolean>(false);
+  const [shareRoomCode, setShareRoomCode] = useState<string | undefined>(roomCode);
+  const [shareProvisioning, setShareProvisioning] = useState<boolean>(false);
+  const [displayedSeconds, setDisplayedSeconds] = useState<number>(() =>
+    instantReveal ? sessionSeconds : 0
+  );
+
+  const stopAudioSafely = useCallback(() => {
+    rampDownActiveVoices(getAudioCtx(), activeGainsRef.current, 0.05);
+  }, [getAudioCtx]);
+
+  // Synchronize Beat 2 exact audio fanfare + Success haptic when live finale enters
+  useEffect(() => {
+    if (!isOpen) {
+      stopAudioSafely();
+      return;
+    }
+    if (reviewMode) {
+      return;
+    }
+    if (fanfareFiredBurstRef.current === burstKey) return;
+    fanfareFiredBurstRef.current = burstKey;
+
+    playAbcRoyalFanfare(getAudioCtx(), soundEffects, activeGainsRef.current);
+    triggerSuccessHaptic(vibrations);
+
+    return () => {
+      stopAudioSafely();
+    };
+  }, [isOpen, reviewMode, burstKey, getAudioCtx, soundEffects, vibrations, stopAudioSafely]);
+
+  // Beat 3 & 4: ~650ms ease-out rolling Hero Time count-up synced with soft marimba ticks
+  useEffect(() => {
+    if (!isOpen) {
+      setDisplayedSeconds(0);
+      return;
+    }
+    if (instantReveal || sessionSeconds <= 0) {
+      setDisplayedSeconds(sessionSeconds);
+      return;
+    }
+
+    setDisplayedSeconds(0);
+    const durationMs = 650;
+    const startMs = performance.now();
+    let lastShownSec = 0;
+    let lastTickSoundAt = 0;
+    let rafId = 0;
+    let cancelled = false;
+
+    const tick = (now: number) => {
+      if (cancelled) return;
+      const elapsed = now - startMs;
+      const progress = Math.min(1, elapsed / durationMs);
+      const eased = 1 - Math.pow(1 - progress, 3);
+      const nextVal = Math.min(sessionSeconds, Math.round(eased * sessionSeconds));
+
+      if (nextVal !== lastShownSec) {
+        lastShownSec = nextVal;
+        setDisplayedSeconds(nextVal);
+        if (now - lastTickSoundAt >= 45) {
+          lastTickSoundAt = now;
+          playAbcCountTick(getAudioCtx(), soundEffects, activeGainsRef.current);
+        }
+      }
+
+      if (progress < 1) {
+        rafId = window.requestAnimationFrame(tick);
+      } else {
+        setDisplayedSeconds(sessionSeconds);
+      }
+    };
+
+    rafId = window.requestAnimationFrame(tick);
+
+    return () => {
+      cancelled = true;
+      if (rafId) window.cancelAnimationFrame(rafId);
+    };
+  }, [isOpen, burstKey, instantReveal, sessionSeconds, getAudioCtx, soundEffects]);
+
+  // Multiplayer podium/standings computation mirroring GameOverModal tier sort
+  const leaderboardResults = useMemo(() => {
+    if (!isMultiplayer) return [];
+    const resultsMap = new Map<string, any>();
+    const myId = authUid || userProfile?.id || "me";
+    const localMe = {
+      id: myId,
+      name: playerName,
+      time: sessionSeconds,
+      elapsedTime: sessionSeconds,
+      mistakes: boardState?.currentMistakesCount ?? 0,
+      hints: boardState?.hintsCount ?? 0,
+      isWon: true,
+      failed: false,
+      isAbandoned: false,
+      isPending: false,
+      isMe: true,
+    };
+    resultsMap.set(myId, localMe);
+
+    (syncedLeaderboard || []).forEach((r: any) => {
+      const uId = r.userId || r.uid || r.id;
+      if (!uId) return;
+      const isCurrentUser = Boolean(
+        (authUid && (uId === authUid || r.authUid === authUid)) ||
+          (userProfile?.id && (uId === userProfile.id || r.guestId === userProfile.id)) ||
+          uId === localMe.id
+      );
+      if (isCurrentUser && uId !== localMe.id) {
+        resultsMap.delete(localMe.id);
+      }
+      const mistakesCount = r.mistakes !== undefined ? Number(r.mistakes) : 0;
+      const hintsCount =
+        r.hints !== undefined
+          ? Number(r.hints)
+          : r.hintsUsed !== undefined
+            ? Number(r.hintsUsed)
+            : 0;
+      const maxMistakeCap = boardState?.maxMistakesLimit ?? 3;
+      const rawStatus = String(r.status || "").toLowerCase();
+      const exceededMistakes = Boolean(
+        mistakeLimitEnabled &&
+          maxMistakeCap < 999 &&
+          (maxMistakeCap === 0 ? mistakesCount > 0 : mistakesCount >= maxMistakeCap)
+      );
+      const isFailed = Boolean(
+        exceededMistakes ||
+          rawStatus === "mistake_game_over" ||
+          rawStatus === "failed" ||
+          (Boolean(r.failed) &&
+            rawStatus !== "abandoned" &&
+            rawStatus !== "left" &&
+            rawStatus !== "forfeited" &&
+            rawStatus !== "disconnected")
+      );
+      const isAbandoned =
+        !isFailed &&
+        Boolean(
+          rawStatus === "abandoned" ||
+            rawStatus === "left" ||
+            rawStatus === "forfeited" ||
+            rawStatus === "disconnected" ||
+            Boolean(r.isAbandoned)
+        );
+      const isWon =
+        !isFailed &&
+        !isAbandoned &&
+        (rawStatus === "won" ||
+          rawStatus === "completed" ||
+          rawStatus === "victory" ||
+          Boolean(r.isWon) ||
+          isCurrentUser);
+      const isPending = !isWon && !isFailed && !isAbandoned;
+
+      resultsMap.set(uId, {
+        id: uId,
+        name: r.playerName || r.name || r.displayName || (isCurrentUser ? playerName : "Player"),
+        time:
+          isAbandoned || isFailed
+            ? 99999
+            : !isWon
+              ? 9999
+              : isCurrentUser && Number(r.timeSec) === 0
+                ? sessionSeconds
+                : Number(r.timeSec),
+        elapsedTime: Number(r.elapsedTime) || sessionSeconds,
+        mistakes: mistakesCount,
+        hints: hintsCount,
+        isWon,
+        failed: isFailed,
+        isAbandoned,
+        isPending,
+        isMe: isCurrentUser,
+      });
+    });
+
+    const getTier = (entry: any): number => {
+      if (entry.isWon && !entry.failed && !entry.isAbandoned && !entry.isPending) return 0;
+      if (entry.isPending) return 1;
+      if (entry.failed) return 2;
+      return 3;
+    };
+
+    const list = Array.from(resultsMap.values());
+    list.sort((a, b) => {
+      const tA = getTier(a);
+      const tB = getTier(b);
+      if (tA !== tB) return tA - tB;
+      if (tA === 0) {
+        if (a.time !== b.time) return a.time - b.time;
+        if (a.mistakes !== b.mistakes) return a.mistakes - b.mistakes;
+        return (a.hints ?? 0) - (b.hints ?? 0);
+      }
+      if (a.mistakes !== b.mistakes) return a.mistakes - b.mistakes;
+      return (a.hints ?? 0) - (b.hints ?? 0);
+    });
+    return list;
+  }, [
+    isMultiplayer,
+    authUid,
+    userProfile?.id,
+    playerName,
+    sessionSeconds,
+    boardState?.currentMistakesCount,
+    boardState?.hintsCount,
+    boardState?.maxMistakesLimit,
+    syncedLeaderboard,
+    mistakeLimitEnabled,
+  ]);
+
+  const myRank = useMemo(() => {
+    if (!isMultiplayer) return null;
+    const idx = leaderboardResults.findIndex((r) => r.isMe);
+    return idx >= 0 ? idx + 1 : 1;
+  }, [isMultiplayer, leaderboardResults]);
+
+  const formatOrdinalRank = useCallback(
+    (rank: number): string => {
+      if (rank === 1) return t("memory_rank_1st");
+      if (rank === 2) return t("memory_rank_2nd");
+      if (rank === 3) return t("memory_rank_3rd");
+      return t("memory_rank_nth", { rank });
+    },
+    [t]
+  );
+
+  const handleCloseAction = useCallback(() => {
+    stopAudioSafely();
+    playClickSound();
+    onClose();
+  }, [stopAudioSafely, playClickSound, onClose]);
+
+  const handlePlayAgainAction = useCallback(() => {
+    stopAudioSafely();
+    playClickSound();
+    onPlayAgain();
+  }, [stopAudioSafely, playClickSound, onPlayAgain]);
+
+  const handleBackHomeAction = useCallback(() => {
+    stopAudioSafely();
+    playClickSound();
+    onBackHome();
+  }, [stopAudioSafely, playClickSound, onBackHome]);
+
+  const handleChallengeAction = useCallback(() => {
+    if (!isOnline || (typeof navigator !== "undefined" && navigator.onLine === false)) {
+      onOfflineToast();
+      return;
+    }
+    stopAudioSafely();
+    if (isMultiplayer && onSameGameReplay) {
+      playClickSound();
+      void onSameGameReplay();
+      return;
+    }
+    onChallengeFriends();
+  }, [
+    isOnline,
+    onOfflineToast,
+    stopAudioSafely,
+    isMultiplayer,
+    onSameGameReplay,
+    playClickSound,
+    onChallengeFriends,
+  ]);
+
+  const handleSharePress = useCallback(async () => {
+    if (!isOnline || (typeof navigator !== "undefined" && navigator.onLine === false)) {
+      onOfflineToast();
+      return;
+    }
+    playClickSound();
+    if (!shareRoomCode && onEnsureRoomCreated && !shareProvisioning) {
+      setShareProvisioning(true);
+      try {
+        const provisioned = await Promise.race<string | null>([
+          onEnsureRoomCreated(),
+          new Promise<null>((resolve) => window.setTimeout(() => resolve(null), 5000)),
+        ]);
+        if (provisioned && provisioned !== "OFFLINE") {
+          setShareRoomCode(provisioned);
+        }
+      } catch {
+        // Fallback smoothly without blocking share preview
+      } finally {
+        setShareProvisioning(false);
+      }
+    }
+    setShareOpen(true);
+  }, [
+    isOnline,
+    onOfflineToast,
+    playClickSound,
+    shareRoomCode,
+    onEnsureRoomCreated,
+    shareProvisioning,
+  ]);
+
+  useEffect(() => {
+    setShareRoomCode(roomCode);
+  }, [roomCode, boardState?.seed]);
+
+  useTopmostModalKeyboardLayer(isOpen && !shareOpen, {
+    id: "abc-victory-finale",
+    priority: 28,
+    containerRef: dialogRef,
+    restoreFocus: true,
+    trapFocus: true,
+    onEscape: () => {
+      handleCloseAction();
+      return true;
+    },
+    onBackspace: () => {
+      if (reviewMode) {
+        handleCloseAction();
+      }
+      return true;
+    },
+    onKeyDown: (e) => {
+      if (e.ctrlKey || e.metaKey || e.altKey || isEditableEventTarget(e.target)) {
+        return false;
+      }
+      if (e.key === "Enter") {
+        const activeEl = document.activeElement as HTMLElement | null;
+        if (activeEl?.tagName === "BUTTON") {
+          return false;
+        }
+        e.preventDefault();
+        handlePlayAgainAction();
+        return true;
+      }
+      if (
+        e.key === "ArrowUp" ||
+        e.key === "ArrowDown" ||
+        e.key === "ArrowLeft" ||
+        e.key === "ArrowRight" ||
+        e.key === "Home" ||
+        e.key === "End"
+      ) {
+        const focusables = getFocusableElements(dialogRef.current);
+        if (handleRovingMenuArrowKey(e, focusables, "both")) {
+          const nextEl = document.activeElement as HTMLElement | null;
+          nextEl?.scrollIntoView({ block: "nearest", behavior: "smooth" });
+          return true;
+        }
+      }
+      return false;
+    },
+  });
+
+  if (!isOpen || !boardState?.grid) return null;
+
+  const activeDiff = ((boardState?.difficulty || difficulty || "EASY").toUpperCase()) as Difficulty;
+  const theme =
+    ABC_DIFFICULTY_THEMES[activeDiff]?.[darkMode ? "dark" : "light"] ||
+    ABC_DIFFICULTY_THEMES.EASY[darkMode ? "dark" : "light"];
+  const diffGridTheme = DIFFICULTY_GRID_THEMES[activeDiff] || DIFFICULTY_GRID_THEMES.EASY;
+
+  const errorsCount = boardState.currentMistakesCount ?? 0;
+  const hintsCount = boardState.hintsCount ?? 0;
+  const errorsText =
+    errorsCount === 0
+      ? t("zeroErrorsCount")
+      : errorsCount === 1
+        ? t("singleErrorCount")
+        : t("multiErrorsCount", { count: errorsCount });
+  const hintsText =
+    hintsCount === 0
+      ? t("zeroHintsCount")
+      : hintsCount === 1
+        ? t("singleHintCount")
+        : t("multiHintsCount", { count: hintsCount });
+
+  // Solo Personal Best delta proof
+  const pbReferenceTime = isNewRecordAchieved
+    ? previousRecordTime && previousRecordTime > 0 && previousRecordTime !== sessionSeconds
+      ? previousRecordTime
+      : null
+    : bestTime > 0
+      ? bestTime
+      : null;
+  const pbDeltaSec = pbReferenceTime !== null ? sessionSeconds - pbReferenceTime : null;
+
+  const headlineText =
+    isMultiplayer && myRank
+      ? t("memory_place_headline", { rank: formatOrdinalRank(myRank).toUpperCase() })
+      : isNewRecordAchieved
+        ? t("newRecord")
+        : t("victoryTitle");
+
+  const resolvedChallengeCode =
+    roomCode ||
+    (challengeSeed ? String(challengeSeed).replace(/\D/g, "").padStart(6, "0").slice(-6) : undefined);
+
+  return (
+    <>
+      {/* 3D Tumbling Crystal-Pastel Rain (80% Block Sync count, disabled in reviewMode / reduced-motion) */}
+      <AbcCrystalRain
+        active={isOpen && !reviewMode}
+        burstKey={burstKey}
+        isDarkMode={darkMode}
+      />
+
+      <div
+        ref={dialogRef}
+        id="abc-victory-finale-overlay"
+        role="dialog"
+        aria-modal="true"
+        aria-label={headlineText}
+        className={`fixed inset-0 z-[10010] w-full h-[100dvh] flex flex-col items-center overflow-y-auto overscroll-contain pt-[max(12px,env(safe-area-inset-top,0px))] pb-[max(16px,env(safe-area-inset-bottom,0px))] select-none ${theme.backdrop}`}
+      >
+        {/* Dedicated Top Header Row: Home button · ABC · Difficulty pill · [×] Close button */}
+        <div className="w-full max-w-[440px] flex items-center justify-between gap-2 px-4 pb-2 shrink-0">
+          <div className="flex items-center gap-1.5 min-w-0">
+            <button
+              type="button"
+              id="abc-victory-home-btn"
+              onClick={handleBackHomeAction}
+              aria-label={t("backHomeTooltip")}
+              title={t("backHomeTooltip")}
+              className={`w-9 h-9 rounded-full border-0 flex items-center justify-center cursor-pointer transition-transform active:scale-90 shrink-0 ${
+                darkMode
+                  ? "bg-white/10 hover:bg-white/15 text-stone-200"
+                  : "bg-white hover:bg-stone-50 text-stone-700 shadow-xs"
+              }`}
+            >
+              <Home className="w-4 h-4" strokeWidth={2.2} />
+            </button>
+
+            <span
+              className={`px-2.5 py-1 rounded-full text-[10px] font-black uppercase tracking-wider truncate ${theme.pillBg} ${theme.pillText}`}
+            >
+              ABC · {t(activeDiff.toLowerCase() as any)}
+              {isMultiplayer && resolvedChallengeCode
+                ? ` · #${resolvedChallengeCode}`
+                : errorsCount === 0
+                  ? ` · ${t("flawless")}`
+                  : ""}
+            </span>
+          </div>
+
+          <button
+            type="button"
+            id="abc-victory-close-btn"
+            onClick={handleCloseAction}
+            aria-label={t("closeTooltip")}
+            title={t("closeTooltip")}
+            className={`w-9 h-9 rounded-full border-0 flex items-center justify-center cursor-pointer transition-transform active:scale-90 shrink-0 ${
+              darkMode
+                ? "bg-white/10 hover:bg-white/15 text-stone-200"
+                : "bg-white hover:bg-stone-50 text-stone-700 shadow-xs"
+            }`}
+          >
+            <X className="w-4.5 h-4.5" strokeWidth={2.4} />
+          </button>
+        </div>
+
+        {/* Tightly Grouped, Centered Vertical Stack (Zero Dead Void, 100dvh-safe on 360×640) */}
+        <div className="w-full max-w-[440px] flex-1 min-h-0 flex flex-col items-center justify-center gap-4 sm:gap-5 px-4">
+          {/* 1. Completed A–I Board (82vw / max 330px / max 42dvh, 1:1 authentic live SudokuBoard fidelity) */}
+          <motion.div
+            key={`abc-compact-board-${burstKey}`}
+            initial={instantReveal ? { opacity: 1, y: 0, scale: 1 } : { opacity: 0, y: 24, scale: 0.94 }}
+            animate={{ opacity: 1, y: 0, scale: 1 }}
+            transition={
+              instantReveal
+                ? { duration: 0.08 }
+                : { duration: 0.36, ease: [0.22, 1, 0.36, 1] }
+            }
+            style={{ willChange: "transform, opacity" }}
+            className="w-full shrink-0 flex items-center justify-center"
+          >
+            <section
+              aria-label="Completed ABC Sudoku Board"
+              className={`w-[min(82vw,330px,42dvh)] aspect-square grid grid-cols-9 p-0 overflow-hidden box-border rounded-xl ${
+                darkMode ? "bg-zinc-900 border-[2.4px]" : "bg-white border-[2.4px]"
+              } ${theme.outerBorder}`}
+              style={{
+                boxShadow: darkMode
+                  ? "0 4px 20px rgba(0,0,0,0.6)"
+                  : "0 4px 20px rgba(43,108,176,0.03)",
+              }}
+            >
+              {Array.from({ length: 9 }, (_, r) =>
+                Array.from({ length: 9 }, (__, c) => {
+                  const cell = boardState.grid[r]?.[c];
+                  const val = cell?.value || solutionGrid[r]?.[c] || 0;
+                  const isGiven = Boolean(cell?.isOriginalClue);
+                  const isAutoSolved = Boolean(cell?.isAutoSolved);
+                  const letter = val > 0 ? digitToAbcLetter(val) : "";
+
+                  const borderR =
+                    c === 2 || c === 5
+                      ? `border-r-[2.4px] ${theme.heavyBorderR}`
+                      : c === 8
+                        ? "border-r-0"
+                        : `border-r-[1.5px] ${theme.lightBorderR}`;
+                  const borderB =
+                    r === 2 || r === 5
+                      ? `border-b-[2.4px] ${theme.heavyBorderB}`
+                      : r === 8
+                        ? "border-b-0"
+                        : `border-b-[1.5px] ${theme.lightBorderB}`;
+
+                  const inkClass = isGiven
+                    ? darkMode
+                      ? "text-[#F8FAFC] font-sans font-normal"
+                      : "text-stone-900 font-sans font-normal"
+                    : isAutoSolved
+                      ? darkMode
+                        ? "text-[#2DD4BF] font-sans font-semibold"
+                        : "text-[#0D9488] font-sans font-semibold"
+                      : darkMode
+                        ? "text-[#38bdf8] handwriting font-normal"
+                        : "text-[#2B6CB0] handwriting font-normal";
+
+                  return (
+                    <div
+                      key={`${r}-${c}`}
+                      style={
+                        darkMode
+                          ? undefined
+                          : { backgroundColor: diffGridTheme.crosshair.light }
+                      }
+                      className={`aspect-square relative flex items-center justify-center p-0 overflow-hidden select-none ${
+                        darkMode ? "bg-zinc-900" : ""
+                      } ${borderR} ${borderB}`}
+                    >
+                      <span
+                        className={`leading-none ${inkClass}`}
+                        style={{
+                          fontSize:
+                            isGiven || isAutoSolved
+                              ? "clamp(15px, min(4.3vw, 2.7dvh), 22px)"
+                              : "clamp(17px, min(5.0vw, 3.2dvh), 26px)",
+                          lineHeight: 1,
+                        }}
+                      >
+                        {letter}
+                      </span>
+                    </div>
+                  );
+                })
+              )}
+            </section>
+          </motion.div>
+
+          {/* 2. Result Block (PUZZLE SOLVED! + Rolling Time + Compact Stats) */}
+          <motion.section
+            key={`abc-results-dock-${burstKey}`}
+            aria-label={headlineText}
+            initial={instantReveal ? { opacity: 1, y: 0 } : { opacity: 0, y: 28 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={
+              instantReveal
+                ? { duration: 0.08 }
+                : { duration: 0.38, delay: 0.06, ease: [0.16, 1, 0.3, 1] }
+            }
+            style={{ willChange: "transform, opacity" }}
+            className="w-full shrink-0 flex flex-col items-center gap-3.5 sm:gap-4"
+          >
+            {/* Headline + Rolling Tabular Time + Compact Stats */}
+            <div className="w-full flex flex-col items-center justify-center text-center gap-1">
+              <div className="flex items-center justify-center gap-1.5">
+                {isNewRecordAchieved || (isMultiplayer && myRank === 1) ? (
+                  <Trophy
+                    className={`w-4 h-4 shrink-0 ${
+                      darkMode ? "text-amber-300" : "text-amber-600"
+                    }`}
+                    strokeWidth={2.3}
+                  />
+                ) : (
+                  <Sparkles
+                    className="w-4 h-4 shrink-0"
+                    style={{ color: theme.accentHex }}
+                    strokeWidth={2.2}
+                  />
+                )}
+                <h2
+                  className={`text-xs sm:text-sm font-black uppercase tracking-[0.14em] leading-none ${
+                    isNewRecordAchieved && !isMultiplayer
+                      ? darkMode
+                        ? "text-amber-300"
+                        : "text-amber-700"
+                      : darkMode
+                        ? "text-stone-200"
+                        : "text-stone-700"
+                  }`}
+                >
+                  {headlineText}
+                </h2>
+              </div>
+
+              {/* Hero Time (40–52px ExtraBold, tabular-nums) */}
+              <div
+                id="abc-victory-hero-time"
+                className={`text-[40px] sm:text-[48px] font-extrabold tracking-tight leading-none tabular-nums mt-0.5 ${
+                  darkMode ? "text-white" : "text-stone-900"
+                }`}
+                style={{ fontVariantNumeric: "tabular-nums" }}
+              >
+                {formatTimer(displayedSeconds)}
+              </div>
+
+              {/* Sub-Hero Delta Proof & Stats (Solo) OR Disconnected Notice */}
+              {!isMultiplayer ? (
+                <div className="flex flex-wrap items-center justify-center gap-1.5 mt-1">
+                  {isNewRecordAchieved ? (
+                    <span
+                      className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-black uppercase tracking-wider ${
+                        darkMode
+                          ? "bg-amber-400/20 text-amber-200"
+                          : "bg-amber-100 text-amber-800"
+                      }`}
+                    >
+                      <Trophy className="w-3 h-3" strokeWidth={2.3} />
+                      <span>{t("memory_new_best")}</span>
+                      {pbDeltaSec !== null && (
+                        <span className="font-mono tabular-nums">
+                          {formatDeltaSeconds(pbDeltaSec)}
+                        </span>
+                      )}
+                    </span>
+                  ) : pbReferenceTime !== null ? (
+                    <span
+                      className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-bold tabular-nums ${
+                        darkMode
+                          ? "bg-white/10 text-stone-200"
+                          : "bg-white text-stone-700 shadow-2xs"
+                      }`}
+                    >
+                      <span>{t("bestLabel")}</span>
+                      <span className="font-mono">{formatTimer(pbReferenceTime)}</span>
+                      {pbDeltaSec !== null && pbDeltaSec > 0 && (
+                        <span className="opacity-70 font-mono">
+                          ({formatDeltaSeconds(pbDeltaSec)})
+                        </span>
+                      )}
+                    </span>
+                  ) : null}
+
+                  <span
+                    className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-semibold ${
+                      darkMode ? "bg-white/8 text-stone-300" : "bg-white text-stone-600 shadow-2xs"
+                    }`}
+                  >
+                    <span>{errorsText}</span>
+                    <span className="opacity-45">•</span>
+                    <span>{hintsText}</span>
+                  </span>
+                </div>
+              ) : (
+                <>
+                  {wasDisconnectedMultiplayer && (
+                    <div
+                      className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[10px] font-semibold mt-1 ${
+                        darkMode ? "bg-amber-950/50 text-amber-200" : "bg-amber-50 text-amber-800"
+                      }`}
+                    >
+                      <WifiOff className="w-3 h-3 shrink-0" />
+                      <span>{t("connectionLostPersonalResult")}</span>
+                    </div>
+                  )}
+
+                  {/* Compact Multiplayer Podium / Standings */}
+                  <div
+                    className={`w-full max-h-[104px] sm:max-h-[128px] overflow-y-auto overscroll-contain rounded-2xl p-1.5 flex flex-col gap-1 mt-1 ${theme.cardBg}`}
+                  >
+                    {leaderboardResults.map((player, idx) => {
+                      const isWinner =
+                        Boolean(player.isWon && !player.failed && !player.isAbandoned && !player.isPending);
+                      const rankLabel = isWinner
+                        ? idx === 0
+                          ? t("podium1st")
+                          : idx === 1
+                            ? t("podium2nd")
+                            : idx === 2
+                              ? t("podium3rd")
+                              : `${idx + 1}th`
+                        : "";
+
+                      return (
+                        <div
+                          key={player.id}
+                          className={`flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-xl text-left ${
+                            isWinner && idx === 0
+                              ? darkMode
+                                ? "bg-amber-400/18 text-amber-200"
+                                : "bg-amber-100/80 text-amber-950"
+                              : player.isMe
+                                ? darkMode
+                                  ? "bg-white/10 text-white"
+                                  : "bg-black/5 text-stone-900"
+                                : darkMode
+                                  ? "bg-white/5 text-stone-300"
+                                  : "bg-stone-100/80 text-stone-700"
+                          }`}
+                        >
+                          <div className="flex items-center gap-1.5 min-w-0 flex-1">
+                            <span className="w-5 flex items-center justify-center shrink-0">
+                              {player.failed || player.isAbandoned ? (
+                                <XCircle className="w-3.5 h-3.5 text-rose-500" />
+                              ) : player.isPending ? (
+                                <Clock className="w-3.5 h-3.5 text-amber-500 animate-spin" />
+                              ) : idx === 0 ? (
+                                <Trophy className="w-3.5 h-3.5 text-amber-500" />
+                              ) : idx <= 2 ? (
+                                <Award className="w-3.5 h-3.5 opacity-80" />
+                              ) : (
+                                <span className="font-mono text-[10px] font-bold">{rankLabel}</span>
+                              )}
+                            </span>
+                            <span className="text-xs font-bold truncate">{player.name}</span>
+                            {player.isMe && (
+                              <span
+                                className={`text-[9px] px-1.5 py-0.5 rounded font-black uppercase tracking-wider shrink-0 ${theme.pillBg} ${theme.pillText}`}
+                              >
+                                {t("youBadge")}
+                              </span>
+                            )}
+                          </div>
+
+                          <div className="shrink-0 font-mono text-xs font-bold tabular-nums">
+                            {player.failed ? (
+                              <span className="text-rose-500">{t("statusFailed")}</span>
+                            ) : player.isPending ? (
+                              <span className="text-amber-500">{t("statusSolving")}</span>
+                            ) : player.isAbandoned ? (
+                              <span className="text-rose-500">{t("statusLeft")}</span>
+                            ) : (
+                              formatTimer(player.time < 9999 ? player.time : player.elapsedTime || 0)
+                            )}
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </>
+              )}
+            </div>
+
+            {/* 3. Action Buttons cleanly anchored right below the result block */}
+            <div className="w-full shrink-0 flex flex-col gap-2">
+              <button
+                type="button"
+                id="abc-victory-play-again-btn"
+                onClick={handlePlayAgainAction}
+                className={`w-full py-3 sm:py-3.5 px-4 rounded-2xl border-0 flex items-center justify-center gap-2 font-sans font-black text-xs sm:text-sm uppercase tracking-wider cursor-pointer transition-transform active:scale-[0.98] shadow-sm ${theme.ctaPrimary} ${theme.ctaPrimaryText}`}
+              >
+                <RotateCcw className="w-4 h-4 stroke-[2.5]" />
+                <span>{t("memory_play_again")}</span>
+              </button>
+
+              <div className="w-full grid grid-cols-2 gap-2">
+                <button
+                  type="button"
+                  id="abc-victory-challenge-btn"
+                  onClick={handleChallengeAction}
+                  className={`py-2.5 sm:py-3 px-3 rounded-2xl border-0 flex items-center justify-center gap-1.5 font-sans font-extrabold text-[11px] sm:text-xs uppercase tracking-wider cursor-pointer transition-transform active:scale-[0.98] ${
+                    !isOnline ? "opacity-65" : ""
+                  } ${theme.ctaSecondaryBg} ${theme.ctaSecondaryText}`}
+                >
+                  {isMultiplayer ? (
+                    <>
+                      <RotateCcw className="w-3.5 h-3.5 stroke-[2.4] shrink-0" />
+                      <span className="truncate">{t("sameGame")}</span>
+                    </>
+                  ) : (
+                    <>
+                      <Users className="w-3.5 h-3.5 stroke-[2.4] shrink-0" />
+                      <span className="truncate">
+                        {isNewRecordAchieved ? t("beatMyScore") : t("challengeFriends")}
+                      </span>
+                    </>
+                  )}
+                </button>
+
+                <button
+                  type="button"
+                  id="abc-victory-share-btn"
+                  onClick={handleSharePress}
+                  disabled={shareProvisioning}
+                  className={`py-2.5 sm:py-3 px-3 rounded-2xl border-0 flex items-center justify-center gap-1.5 font-sans font-extrabold text-[11px] sm:text-xs uppercase tracking-wider cursor-pointer transition-transform active:scale-[0.98] ${
+                    !isOnline ? "opacity-65" : ""
+                  } ${
+                    darkMode
+                      ? "bg-white/10 hover:bg-white/15 text-stone-100"
+                      : "bg-white hover:bg-stone-50 text-stone-800 shadow-2xs"
+                  }`}
+                >
+                  <Share2 className="w-3.5 h-3.5 stroke-[2.4] shrink-0" />
+                  <span className="truncate">{t("dailyShareChallengeBtn")}</span>
+                </button>
+              </div>
+            </div>
+          </motion.section>
+        </div>
+      </div>
+
+      <SharePreviewModal
+        isOpen={shareOpen}
+        onClose={() => setShareOpen(false)}
+        boardState={boardState}
+        solutionGrid={solutionGrid}
+        difficulty={activeDiff}
+        time={formatTimer(sessionSeconds)}
+        sessionSeconds={sessionSeconds}
+        playerName={playerName}
+        bestTime={bestTime > 0 ? formatTimer(bestTime) : undefined}
+        isNewRecord={Boolean(isNewRecordAchieved)}
+        isWon={true}
+        darkMode={darkMode}
+        roomCode={shareRoomCode && shareRoomCode !== "OFFLINE" ? shareRoomCode : undefined}
+        playClickSound={playClickSound}
+        language={activeLang}
+      />
+    </>
+  );
+};

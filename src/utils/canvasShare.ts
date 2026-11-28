@@ -1,11 +1,21 @@
 import { SudokuBoardState } from "../components/game/SudokuBoard";
 import { getCurrentLanguage, DIFFICULTY_TRANSLATIONS } from "../i18n/useTranslation";
 import { isCrazyGamesActive } from "../services/CrazyGamesSDK";
+import {
+  getColorSudokuSwatch,
+  getColorSudokuTrayTheme,
+  resolveSudokuVariant,
+  type ColorSudokuModePalette,
+  type SudokuVariant,
+} from "../games/sudoku/colorSudokuConfig";
+import { CHUBBY_HEART_PATH, CHUBBY_STAR_PATH } from "../games/sudoku/ColorSudokuTile";
+import { digitToAbcLetter } from "../games/sudoku/abcSudokuConfig";
 
 export type ShareDifficulty = "EASY" | "MEDIUM" | "HARD" | "EXPERT" | string;
 
 export interface ShareCanvasGameState {
   boardState?: SudokuBoardState | null;
+  variant?: SudokuVariant;
   grid?: {
     value: number;
     isOriginalClue: boolean;
@@ -902,6 +912,116 @@ const drawLogoOrEmblem = async (
   ctx.restore();
 };
 
+const drawColorSudokuVectorShape = (
+  ctx: CanvasRenderingContext2D,
+  cx: number,
+  cy: number,
+  tileSize: number,
+  swatch: ColorSudokuModePalette,
+  isClue: boolean,
+  darkMode: boolean,
+  isMiniNote = false
+): void => {
+  ctx.save();
+
+  if (swatch.shape === "circle") {
+    const radius = (tileSize * (isMiniNote ? 0.78 : 0.88)) / 2;
+    if (!isClue && !isMiniNote) {
+      ctx.save();
+      ctx.shadowColor = darkMode ? "rgba(0, 0, 0, 0.44)" : "rgba(15, 23, 42, 0.16)";
+      ctx.shadowBlur = 4;
+      ctx.shadowOffsetY = 1.5;
+      ctx.beginPath();
+      ctx.arc(cx, cy, radius, 0, Math.PI * 2);
+      ctx.fillStyle = swatch.fill;
+      ctx.fill();
+      ctx.restore();
+    }
+
+    ctx.beginPath();
+    ctx.arc(cx, cy, radius, 0, Math.PI * 2);
+    ctx.fillStyle = swatch.fill;
+    ctx.fill();
+
+    if (!isClue && !isMiniNote) {
+      const grad = ctx.createLinearGradient(cx, cy - radius, cx, cy + radius);
+      grad.addColorStop(0, darkMode ? "rgba(255,255,255,0.28)" : "rgba(255,255,255,0.52)");
+      grad.addColorStop(0.42, "rgba(255,255,255,0)");
+      grad.addColorStop(1, swatch.bevel);
+      ctx.fillStyle = grad;
+      ctx.fill();
+    }
+
+    ctx.strokeStyle = swatch.border;
+    ctx.lineWidth = isMiniNote ? 0.7 : 1.25;
+    ctx.stroke();
+
+    if (!isClue && !isMiniNote) {
+      ctx.beginPath();
+      ctx.arc(cx, cy, Math.max(2.1, tileSize * 0.088), 0, Math.PI * 2);
+      ctx.fillStyle = swatch.lockDot;
+      ctx.fill();
+    }
+    ctx.restore();
+    return;
+  }
+
+  const svgPathStr = swatch.shape === "star" ? CHUBBY_STAR_PATH : CHUBBY_HEART_PATH;
+  const dotY = swatch.shape === "star" ? 53 : 51;
+  const scaleFactor = tileSize / 100;
+
+  ctx.translate(cx - tileSize / 2, cy - tileSize / 2);
+  ctx.scale(scaleFactor, scaleFactor);
+
+  if (typeof Path2D !== "undefined") {
+    const shapePath = new Path2D(svgPathStr);
+
+    if (!isClue && !isMiniNote) {
+      ctx.save();
+      ctx.shadowColor = darkMode ? "rgba(0, 0, 0, 0.44)" : "rgba(15, 23, 42, 0.16)";
+      ctx.shadowBlur = 3 / scaleFactor;
+      ctx.shadowOffsetY = 1.5 / scaleFactor;
+      ctx.fillStyle = swatch.fill;
+      ctx.fill(shapePath);
+      ctx.restore();
+    }
+
+    ctx.fillStyle = swatch.fill;
+    ctx.fill(shapePath);
+
+    if (!isClue && !isMiniNote) {
+      ctx.save();
+      ctx.clip(shapePath);
+      const grad = ctx.createLinearGradient(0, 0, 0, 100);
+      grad.addColorStop(0, darkMode ? "rgba(255,255,255,0.28)" : "rgba(255,255,255,0.52)");
+      grad.addColorStop(0.38, "rgba(255,255,255,0)");
+      grad.addColorStop(1, swatch.bevel);
+      ctx.fillStyle = grad;
+      ctx.fillRect(0, 0, 100, 100);
+      ctx.restore();
+    }
+
+    ctx.strokeStyle = swatch.border;
+    ctx.lineWidth = isMiniNote ? 8 : 4.2;
+    ctx.lineJoin = "round";
+    ctx.stroke(shapePath);
+
+    if (!isClue && !isMiniNote) {
+      ctx.beginPath();
+      ctx.arc(50, dotY, 10.2, 0, Math.PI * 2);
+      ctx.fillStyle = swatch.lockDot;
+      ctx.fill();
+    }
+  } else {
+    ctx.beginPath();
+    ctx.arc(50, 50, 38, 0, Math.PI * 2);
+    ctx.fillStyle = swatch.fill;
+    ctx.fill();
+  }
+
+  ctx.restore();
+};
+
 export const evaluateBoardDidWin = (
   boardState: SudokuBoardState | null,
   isWonProp?: boolean
@@ -1407,6 +1527,10 @@ export async function generateShareCanvas(
       : typeof document !== "undefined" &&
         document.documentElement.classList.contains("dark");
 
+  const effectiveVariant = resolveSudokuVariant(
+    rawState.variant ?? resolvedBoard?.variant
+  );
+
   const basePalette = darkMode
     ? DARK_THEMES[normalizedDiff] || DARK_THEMES.EASY
     : LIGHT_THEMES[normalizedDiff] || LIGHT_THEMES.EASY;
@@ -1504,9 +1628,13 @@ export async function generateShareCanvas(
   ctx.fillStyle = bgGrad;
   ctx.fill();
 
-  // 2. Top Brand Row: Emblem + Dual-Tone "SUDOKU SYNC" + Player Handle + Borderless Difficulty Pill (y = 16..48)
+  // 2. Top Brand Row: Emblem + Dual-Tone "SUDOKU SYNC" + Player Handle + Difficulty Pill (y = 16..48)
   const headerY = 16;
   const logoSize = 32;
+  const colorTrayTheme =
+    effectiveVariant === "color"
+      ? getColorSudokuTrayTheme(normalizedDiff, darkMode)
+      : null;
 
   await drawLogoOrEmblem(ctx, 18, headerY, logoSize, palette.activeCellBg);
 
@@ -1675,11 +1803,11 @@ export async function generateShareCanvas(
     statusCenterY
   );
 
-  // 4. Authentic 9x9 Pastel Sudoku Board (324x324 Square at x = 18, y = 154)
+  // 4. Authentic 9x9 Sudoku Board (Color Sudoku 3x3 Molded Tray+Shapes OR Classic Number Sudoku Grid)
   const boardX = 18;
   const boardY = 154;
   const boardSize = 324;
-  const cellSize = boardSize / 9; // Exact 36px per cell
+  const cellSize = boardSize / 9; // Exact 36px per cell (Classic)
 
   const selectedRow =
     !didWin && typeof resolvedBoard?.selectedRow === "number"
@@ -1694,6 +1822,131 @@ export async function generateShareCanvas(
       ? gridCells[selectedRow]?.[selectedCol]?.value ?? 0
       : 0;
 
+  if (effectiveVariant === "color" && colorTrayTheme) {
+    // Molded Color Sudoku Tray Backdrop + 3x3 Channels + 81 Red/Green/Blue Heart/Circle/Star Shapes
+    ctx.save();
+    ctx.shadowColor = darkMode
+      ? "rgba(0, 0, 0, 0.50)"
+      : "rgba(15, 23, 42, 0.10)";
+    ctx.shadowBlur = 16;
+    ctx.shadowOffsetY = 4;
+    drawRoundedRect(ctx, boardX, boardY, boardSize, boardSize, 18);
+    ctx.fillStyle = colorTrayTheme.trayBg;
+    ctx.fill();
+    ctx.restore();
+
+    drawRoundedRect(ctx, boardX, boardY, boardSize, boardSize, 18);
+    ctx.strokeStyle = colorTrayTheme.trayBorder;
+    ctx.lineWidth = 1.5;
+    ctx.stroke();
+
+    const trayPad = 7;
+    const boxGap = 4.5;
+    const cellGap = 1.75;
+    const boxSize = (boardSize - trayPad * 2 - boxGap * 2) / 3;
+    const colorCellSize = (boxSize - cellGap * 2) / 3;
+
+    for (let boxR = 0; boxR < 3; boxR++) {
+      for (let boxC = 0; boxC < 3; boxC++) {
+        const boxX = boardX + trayPad + boxC * (boxSize + boxGap);
+        const boxY = boardY + trayPad + boxR * (boxSize + boxGap);
+
+        // Subtle 1x1 seam bed inside each 3x3 sub-box
+        drawRoundedRect(ctx, boxX, boxY, boxSize, boxSize, 5);
+        ctx.fillStyle = colorTrayTheme.subBoxSeamBg;
+        ctx.fill();
+
+        for (let subR = 0; subR < 3; subR++) {
+          for (let subC = 0; subC < 3; subC++) {
+            const r = boxR * 3 + subR;
+            const c = boxC * 3 + subC;
+            const cellX = boxX + subC * (colorCellSize + cellGap);
+            const cellY = boxY + subR * (colorCellSize + cellGap);
+            const cell = gridCells[r]?.[c];
+            const val = cell?.value ?? 0;
+            const isClue = Boolean(cell?.isOriginalClue);
+
+            const isSelected = selectedRow === r && selectedCol === c;
+            const isHighlightedSibling =
+              selectedRow !== null &&
+              selectedCol !== null &&
+              !isSelected &&
+              (selectedRow === r ||
+                selectedCol === c ||
+                (Math.floor(selectedRow / 3) === Math.floor(r / 3) &&
+                  Math.floor(selectedCol / 3) === Math.floor(c / 3)));
+
+            const slotFill =
+              isSelected && val === 0
+                ? colorTrayTheme.activeEmptyBg
+                : isHighlightedSibling || (isSelected && val > 0)
+                  ? colorTrayTheme.crosshairBg
+                  : colorTrayTheme.slotEven;
+
+            drawRoundedRect(ctx, cellX, cellY, colorCellSize, colorCellSize, 4.5);
+            ctx.fillStyle = slotFill;
+            ctx.fill();
+
+            // Subtle inner top recess lip
+            ctx.save();
+            drawRoundedRect(ctx, cellX, cellY, colorCellSize, colorCellSize, 4.5);
+            ctx.clip();
+            ctx.strokeStyle = darkMode
+              ? "rgba(0, 0, 0, 0.55)"
+              : "rgba(15, 23, 42, 0.14)";
+            ctx.lineWidth = 1.4;
+            drawRoundedRect(ctx, cellX, cellY + 0.8, colorCellSize, colorCellSize, 4.5);
+            ctx.stroke();
+            ctx.restore();
+
+            if (val >= 1 && val <= 9) {
+              const swatch = getColorSudokuSwatch(val, darkMode);
+              const tileDrawSize = colorCellSize * 0.80;
+              drawColorSudokuVectorShape(
+                ctx,
+                cellX + colorCellSize / 2,
+                cellY + colorCellSize / 2,
+                tileDrawSize,
+                swatch,
+                isClue,
+                darkMode
+              );
+            } else {
+              const rawNotes = cell?.notes;
+              const notesList: number[] =
+                rawNotes instanceof Set
+                  ? Array.from(rawNotes)
+                  : Array.isArray(rawNotes)
+                  ? rawNotes
+                  : [];
+              if (notesList.length > 0) {
+                const subNoteSize = (colorCellSize - 4) / 3;
+                for (const n of notesList) {
+                  if (n >= 1 && n <= 9) {
+                    const nr = Math.floor((n - 1) / 3);
+                    const nc = (n - 1) % 3;
+                    const nx = cellX + 2 + nc * subNoteSize + subNoteSize / 2;
+                    const ny = cellY + 2 + nr * subNoteSize + subNoteSize / 2;
+                    drawColorSudokuVectorShape(
+                      ctx,
+                      nx,
+                      ny,
+                      subNoteSize * 0.88,
+                      getColorSudokuSwatch(n, darkMode),
+                      true,
+                      darkMode,
+                      true
+                    );
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  } else {
+  // CLASSIC NUMBER SUDOKU BOARD (Preserved 100% Untouched)
   // Soft board elevation shadow matching SudokuBoard.tsx
   ctx.save();
   ctx.shadowColor = darkMode
@@ -1783,7 +2036,12 @@ export async function generateShareCanvas(
           ctx.fillStyle = palette.userColor;
         }
 
-        drawCenteredText(ctx, String(val), centerX, centerY);
+        drawCenteredText(
+          ctx,
+          effectiveVariant === "abc" ? digitToAbcLetter(val) : String(val),
+          centerX,
+          centerY
+        );
 
         // Authentic 9-Pass Blue / Red Marker Redaction (Obscure filled digits)
         if (!isClue) {
@@ -1834,7 +2092,12 @@ export async function generateShareCanvas(
               const nc = (n - 1) % 3;
               const nx = cellX + nc * subSize + subSize / 2;
               const ny = cellY + nr * subSize + subSize / 2;
-              drawCenteredText(ctx, String(n), nx, ny);
+              drawCenteredText(
+                ctx,
+                effectiveVariant === "abc" ? digitToAbcLetter(n) : String(n),
+                nx,
+                ny
+              );
             }
           }
         }
@@ -1882,6 +2145,7 @@ export async function generateShareCanvas(
   ctx.strokeStyle = palette.gridThickLine;
   ctx.lineWidth = 2.4;
   ctx.stroke();
+  }
 
 interface UnifiedStickerPalette {
   fill: string;

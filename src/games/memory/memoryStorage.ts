@@ -29,7 +29,7 @@ export interface MemoryStorageSaveOptions {
   preserveUpdatedAt?: boolean;
 }
 
-const MAX_RECENT_RUNS = 25;
+const MAX_RECENT_RUNS = 50;
 
 const ALL_MEMORY_CATEGORIES: readonly MemoryCategoryId[] = [
   "nature",
@@ -241,6 +241,48 @@ function sanitizeCategories(raw: any): MemoryCategoryId[] {
   return valid.size > 0 ? Array.from(valid) : [...ALL_MEMORY_CATEGORIES];
 }
 
+function sanitizeMemoryRunStats(raw: any): MemoryRunStats | null {
+  if (!raw || typeof raw !== "object") return null;
+  const run = raw as Partial<MemoryRunStats>;
+  const boardPairs = Array.isArray(run.boardPairs)
+    ? run.boardPairs
+        .filter((p) => p && typeof p === "object" && typeof p.pairId === "string" && typeof p.label === "string")
+        .map((p) => ({
+          pairId: String(p.pairId),
+          label: String(p.label),
+          ...(typeof p.iconKey === "string" && p.iconKey ? { iconKey: p.iconKey } : {}),
+          ...(typeof p.accentColor === "string" && p.accentColor ? { accentColor: p.accentColor } : {}),
+          ...(p.isSmartPair ? { isSmartPair: true } : {}),
+        }))
+    : undefined;
+  const roomCode =
+    typeof run.roomCode === "string" && run.roomCode.trim().length > 0
+      ? run.roomCode.trim()
+      : undefined;
+  const playerRankNum = Number(run.playerRank);
+  const playerRank =
+    Number.isFinite(playerRankNum) && playerRankNum >= 1 ? Math.floor(playerRankNum) : undefined;
+  const roomStandings = Array.isArray(run.roomStandings)
+    ? run.roomStandings
+        .filter((s) => s && typeof s === "object" && typeof s.name === "string")
+        .map((s, idx) => ({
+          uid: typeof s.uid === "string" ? s.uid : "",
+          name: String(s.name),
+          score: Math.max(0, Math.floor(Number(s.score) || 0)),
+          rank: Number.isFinite(Number(s.rank)) && Number(s.rank) >= 1 ? Math.floor(Number(s.rank)) : idx + 1,
+          ...(s.isCurrentUser ? { isCurrentUser: true } : {}),
+        }))
+    : undefined;
+
+  return {
+    ...(run as MemoryRunStats),
+    ...(boardPairs && boardPairs.length > 0 ? { boardPairs } : {}),
+    ...(roomCode ? { roomCode } : {}),
+    ...(playerRank !== undefined ? { playerRank } : {}),
+    ...(roomStandings && roomStandings.length > 0 ? { roomStandings } : {}),
+  };
+}
+
 export function sanitizeMemoryVault(raw: any): MemoryVaultData {
   const fallback = createDefaultMemoryVault();
   if (!raw || typeof raw !== "object") return fallback;
@@ -265,7 +307,10 @@ export function sanitizeMemoryVault(raw: any): MemoryVaultData {
   }
 
   const recentRuns = Array.isArray(parsed.recentRuns)
-    ? (parsed.recentRuns.filter((r) => r && typeof r === "object").slice(0, MAX_RECENT_RUNS) as MemoryRunStats[])
+    ? parsed.recentRuns
+        .map(sanitizeMemoryRunStats)
+        .filter((r): r is MemoryRunStats => r !== null)
+        .slice(0, MAX_RECENT_RUNS)
     : [];
 
   const dailyStreakRaw = Number(parsed.dailyStreak);
@@ -526,7 +571,8 @@ function mergeBestRecord(
 
 export function recordMemoryRun(
   uid: string | null | undefined,
-  runStats: MemoryRunStats
+  runStats: MemoryRunStats,
+  options?: { rankedCompetitive?: boolean }
 ): { vault: MemoryVaultData; isNewBest: boolean; isExhibition: boolean } {
   // Never corrupt vault stats on empty or zero-move mounts
   if (!runStats || runStats.moves <= 0) {
@@ -534,6 +580,21 @@ export function recordMemoryRun(
   }
 
   const currentVault = loadMemoryVault(uid);
+
+  if (options?.rankedCompetitive) {
+    const competitiveRun: MemoryRunStats = {
+      ...runStats,
+      isExhibition: false,
+      isNewBest: false,
+    };
+    const nextVault: MemoryVaultData = {
+      ...currentVault,
+      recentRuns: [competitiveRun, ...currentVault.recentRuns].slice(0, MAX_RECENT_RUNS),
+      updatedAt: Date.now(),
+    };
+    saveMemoryVault(nextVault, uid);
+    return { vault: nextVault, isNewBest: false, isExhibition: false };
+  }
 
   // Strict Write-Once Daily Lock: any replay of an already-completed daily seed is Practice / Unranked
   const alreadyCompletedDaily = Boolean(
@@ -601,6 +662,45 @@ export function recordMemoryRun(
 
   saveMemoryVault(nextVault, uid);
   return { vault: nextVault, isNewBest: modeMerge.isNewBest, isExhibition: false };
+}
+
+/**
+ * Enriches an already-recorded multiplayer run in `recentRuns` once async room standings resolve.
+ */
+export function enrichMemoryRunWithRoomStandings(
+  uid: string | null | undefined,
+  completedAt: string,
+  roomCode: string,
+  playerRank: number | undefined,
+  roomStandings: NonNullable<MemoryRunStats["roomStandings"]>
+): void {
+  if (!completedAt || !roomCode || roomStandings.length === 0) return;
+  const currentVault = loadMemoryVault(uid);
+  let didPatch = false;
+  const nextRuns = currentVault.recentRuns.map((run) => {
+    if (
+      !didPatch &&
+      run.completedAt === completedAt &&
+      run.roomCode === roomCode
+    ) {
+      didPatch = true;
+      return {
+        ...run,
+        ...(playerRank !== undefined ? { playerRank } : {}),
+        roomStandings,
+      };
+    }
+    return run;
+  });
+  if (!didPatch) return;
+  saveMemoryVault(
+    {
+      ...currentVault,
+      recentRuns: nextRuns.slice(0, MAX_RECENT_RUNS),
+      updatedAt: Date.now(),
+    },
+    uid
+  );
 }
 
 export function sanitizeMemorySettings(raw: any): MemorySettingsData {
