@@ -9256,6 +9256,38 @@ export default function App() {
     return () => clearInterval(interval);
   }, [showInviteModal, muteUntil, inviteQueue]);
 
+  const isAbcVictoryFinaleCurrentlyOpen = (): boolean =>
+    Boolean(
+      currentScreen === "game" &&
+        showGameOverModal &&
+        endGameStep === 1 &&
+        boardState &&
+        boardState.isGameOver &&
+        resolveSudokuVariant(boardState.variant) === "abc" &&
+        !(
+          mistakeLimitEnabled &&
+          (boardState.maxMistakesLimit === 0
+            ? boardState.currentMistakesCount > 0
+            : boardState.currentMistakesCount >= (boardState.maxMistakesLimit ?? 3))
+        ) &&
+        !isDailyRoomActive &&
+        !dailyChallengeActiveDate &&
+        !isDailyReviewSession &&
+        !dailyResultModalState?.isOpen &&
+        !isPostGameDailyCalendarOpen
+    );
+
+  const handleAbcVictoryBackHome = () => {
+    clearPendingVictoryTimers();
+    setIsVictoryActive(false);
+    setShowGameOverModal(false);
+    setShowCelebrationConfetti(false);
+    setAbcFinaleState(prev => ({ phase: "idle", reviewMode: false, burstKey: prev.burstKey }));
+    cleanupRoomSession();
+    setWasDisconnectedMultiplayer(false);
+    navigateToScreen("home");
+  };
+
   // Topmost modal closer for Android system back button & popstate handling
   const closeTopmostModal = (): boolean => {
     if (inspectingMemoryMatch) { setInspectingMemoryMatch(null); return true; }
@@ -9293,6 +9325,10 @@ export default function App() {
     if (showBlockSyncRoomInviteModal) { setShowBlockSyncRoomInviteModal(false); return true; }
     if (showMidGameInviteModal) { setShowMidGameInviteModal(false); return true; }
     if (showGameOverModal) {
+      if (isAbcVictoryFinaleCurrentlyOpen()) {
+        handleAbcVictoryBackHome();
+        return true;
+      }
       setShowGameOverModal(false);
       setShowCelebrationConfetti(false);
       setBoardState(prev => prev ? { ...prev, selectedRow: null, selectedCol: null } : null);
@@ -22983,6 +23019,41 @@ export default function App() {
 
         {/* PREMIUM TOP-CORNER NAVIGATION FLANKING THE BRAND DATA */}
         {/* ENFORCE GLOBAL ROOT NAVIGATION LAYER (PERMANENT FIXED POSITION) */}
+        {(() => {
+          const abcHeaderFinaleOpen = isAbcVictoryFinaleCurrentlyOpen();
+          const abcHeaderDiff = ((boardState?.difficulty || difficulty || "EASY").toUpperCase()) as Difficulty;
+          const abcHeaderBgClass = darkMode
+            ? abcHeaderDiff === "EASY"
+              ? "bg-[#0B1612] border-none shadow-none"
+              : abcHeaderDiff === "MEDIUM"
+                ? "bg-[#171209] border-none shadow-none"
+                : abcHeaderDiff === "HARD"
+                  ? "bg-[#130F1D] border-none shadow-none"
+                  : "bg-[#190C12] border-none shadow-none"
+            : abcHeaderDiff === "EASY"
+              ? "bg-[#F3FBF7] border-none shadow-none"
+              : abcHeaderDiff === "MEDIUM"
+                ? "bg-[#FDF9ED] border-none shadow-none"
+                : abcHeaderDiff === "HARD"
+                  ? "bg-[#F8F5FE] border-none shadow-none"
+                  : "bg-[#FDF4F6] border-none shadow-none";
+          const abcHeaderFadeClass = darkMode
+            ? abcHeaderDiff === "EASY"
+              ? "bg-gradient-to-b from-[#0B1612] via-[#0B1612]/70 to-transparent"
+              : abcHeaderDiff === "MEDIUM"
+                ? "bg-gradient-to-b from-[#171209] via-[#171209]/70 to-transparent"
+                : abcHeaderDiff === "HARD"
+                  ? "bg-gradient-to-b from-[#130F1D] via-[#130F1D]/70 to-transparent"
+                  : "bg-gradient-to-b from-[#190C12] via-[#190C12]/70 to-transparent"
+            : abcHeaderDiff === "EASY"
+              ? "bg-gradient-to-b from-[#F3FBF7] via-[#F3FBF7]/70 to-transparent"
+              : abcHeaderDiff === "MEDIUM"
+                ? "bg-gradient-to-b from-[#FDF9ED] via-[#FDF9ED]/70 to-transparent"
+                : abcHeaderDiff === "HARD"
+                  ? "bg-gradient-to-b from-[#F8F5FE] via-[#F8F5FE]/70 to-transparent"
+                  : "bg-gradient-to-b from-[#FDF4F6] via-[#FDF4F6]/70 to-transparent";
+
+          return (
         <div
           style={{
             position: "fixed",
@@ -23002,9 +23073,11 @@ export default function App() {
                 ? darkMode
                   ? "bg-[#13111C] border-none shadow-none"
                   : "bg-[#F7F5FC] border-none shadow-none"
-                : darkMode
-                  ? "bg-[#121212] border-none shadow-none"
-                  : "bg-[#FDFBF7] border-none shadow-none"
+                : abcHeaderFinaleOpen
+                  ? abcHeaderBgClass
+                  : darkMode
+                    ? "bg-[#121212] border-none shadow-none"
+                    : "bg-[#FDFBF7] border-none shadow-none"
             }`}
         >
           <div
@@ -23018,9 +23091,11 @@ export default function App() {
                   ? darkMode
                     ? "bg-gradient-to-b from-[#13111C] via-[#13111C]/70 to-transparent"
                     : "bg-gradient-to-b from-[#F7F5FC] via-[#F7F5FC]/70 to-transparent"
-                  : darkMode
-                    ? "bg-gradient-to-b from-[#121212] via-[#121212]/70 to-transparent"
-                    : "bg-gradient-to-b from-[#FDFBF7] via-[#FDFBF7]/70 to-transparent"
+                  : abcHeaderFinaleOpen
+                    ? abcHeaderFadeClass
+                    : darkMode
+                      ? "bg-gradient-to-b from-[#121212] via-[#121212]/70 to-transparent"
+                      : "bg-gradient-to-b from-[#FDFBF7] via-[#FDFBF7]/70 to-transparent"
               }`}
           />
           {/* Left Actions: Symmetrical 2-button container (Statistics/Back + Theme Quick-Toggle) */}
@@ -23030,6 +23105,10 @@ export default function App() {
               onClick={() => {
                 playOsAirDewClick();
                 triggerHapticTap(vibrations);
+                if (isAbcVictoryFinaleCurrentlyOpen()) {
+                  handleAbcVictoryBackHome();
+                  return;
+                }
                 if (currentScreen === "game") {
                   clearPendingVictoryTimers();
                   setIsVictoryActive(false);
@@ -23320,6 +23399,8 @@ export default function App() {
             </button>
           </div>
         </div>
+          );
+        })()}
 
         {/* PANE 1: HOME DASHBOARD */}
         {currentScreen === "home" && (
@@ -25570,16 +25651,7 @@ export default function App() {
                     }
                     setBoardState(prev => prev ? { ...prev, selectedRow: null, selectedCol: null } : null);
                   }}
-                  onBackHome={() => {
-                    clearPendingVictoryTimers();
-                    setIsVictoryActive(false);
-                    setShowGameOverModal(false);
-                    setShowCelebrationConfetti(false);
-                    setAbcFinaleState(prev => ({ phase: "idle", reviewMode: false, burstKey: prev.burstKey }));
-                    cleanupRoomSession();
-                    setWasDisconnectedMultiplayer(false);
-                    navigateToScreen("home");
-                  }}
+                  onBackHome={handleAbcVictoryBackHome}
                   onPlayAgain={() => {
                     clearPendingVictoryTimers();
                     setIsVictoryActive(false);

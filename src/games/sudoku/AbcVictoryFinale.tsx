@@ -6,14 +6,12 @@ import {
   ArrowLeft,
   Award,
   Clock,
-  Home,
   RotateCcw,
   Shuffle,
   Sparkles,
   Trophy,
   Users,
   WifiOff,
-  X,
   XCircle,
 } from "lucide-react";
 import { useTranslation } from "../../i18n/useTranslation";
@@ -125,11 +123,11 @@ interface AbcZeroGravitySlot {
   darkTileClass: string;
 }
 
-// 7 depth-layered pastel A–I tiles placed strictly in flanking open space away from hero timer & bottom CTA dock
+// 7 depth-layered pastel A–I tiles placed strictly in flanking open space below global header & away from hero timer / bottom CTA dock
 const ABC_ZERO_GRAVITY_SLOTS: readonly AbcZeroGravitySlot[] = [
   {
     letter: "A",
-    pos: "top-[8.5%] left-[3.5%]",
+    pos: "top-[14%] left-[3.5%]",
     size: "w-11 h-11",
     scale: 0.92,
     anim: "abcZeroGDriftA 6.8s ease-in-out infinite",
@@ -140,7 +138,7 @@ const ABC_ZERO_GRAVITY_SLOTS: readonly AbcZeroGravitySlot[] = [
   },
   {
     letter: "E",
-    pos: "top-[10.5%] right-[4%]",
+    pos: "top-[15.5%] right-[4%]",
     size: "w-12 h-12",
     scale: 1.08,
     anim: "abcZeroGDriftB 7.3s ease-in-out -1.1s infinite",
@@ -151,7 +149,7 @@ const ABC_ZERO_GRAVITY_SLOTS: readonly AbcZeroGravitySlot[] = [
   },
   {
     letter: "B",
-    pos: "top-[28%] left-[2%]",
+    pos: "top-[31%] left-[2%]",
     size: "w-10 h-10",
     scale: 0.82,
     anim: "abcZeroGDriftC 6.5s ease-in-out -0.6s infinite",
@@ -162,7 +160,7 @@ const ABC_ZERO_GRAVITY_SLOTS: readonly AbcZeroGravitySlot[] = [
   },
   {
     letter: "G",
-    pos: "top-[30%] right-[2.5%]",
+    pos: "top-[33%] right-[2.5%]",
     size: "w-10 h-10",
     scale: 0.88,
     anim: "abcZeroGDriftA 7.6s ease-in-out -2.1s infinite",
@@ -173,7 +171,7 @@ const ABC_ZERO_GRAVITY_SLOTS: readonly AbcZeroGravitySlot[] = [
   },
   {
     letter: "C",
-    pos: "top-[47%] left-[4%]",
+    pos: "top-[48%] left-[4%]",
     size: "w-11 h-11",
     scale: 1.12,
     anim: "abcZeroGDriftB 7.1s ease-in-out -1.7s infinite",
@@ -184,7 +182,7 @@ const ABC_ZERO_GRAVITY_SLOTS: readonly AbcZeroGravitySlot[] = [
   },
   {
     letter: "I",
-    pos: "top-[49%] right-[3.5%]",
+    pos: "top-[50%] right-[3.5%]",
     size: "w-10 h-10",
     scale: 0.78,
     anim: "abcZeroGDriftC 6.9s ease-in-out -2.5s infinite",
@@ -195,7 +193,7 @@ const ABC_ZERO_GRAVITY_SLOTS: readonly AbcZeroGravitySlot[] = [
   },
   {
     letter: "F",
-    pos: "top-[61.5%] right-[6.5%]",
+    pos: "top-[62.5%] right-[6.5%]",
     size: "w-10 h-10",
     scale: 0.96,
     anim: "abcZeroGDriftA 7.8s ease-in-out -3.2s infinite",
@@ -876,7 +874,6 @@ export const AbcVictoryFinale: React.FC<AbcVictoryFinaleProps> = ({
   playClickSound,
   isOnline,
   onOfflineToast,
-  onClose,
   onBackHome,
   onPlayAgain,
   onChallengeFriends,
@@ -1174,12 +1171,6 @@ export const AbcVictoryFinale: React.FC<AbcVictoryFinaleProps> = ({
     [t]
   );
 
-  const handleCloseAction = useCallback(() => {
-    stopAudioSafely();
-    playClickSound();
-    onClose();
-  }, [stopAudioSafely, playClickSound, onClose]);
-
   const handlePlayAgainAction = useCallback(() => {
     stopAudioSafely();
     playClickSound();
@@ -1231,13 +1222,11 @@ export const AbcVictoryFinale: React.FC<AbcVictoryFinaleProps> = ({
     restoreFocus: true,
     trapFocus: true,
     onEscape: () => {
-      handleCloseAction();
+      handleBackHomeAction();
       return true;
     },
     onBackspace: () => {
-      if (reviewMode) {
-        handleCloseAction();
-      }
+      handleBackHomeAction();
       return true;
     },
     onKeyDown: (e) => {
@@ -1364,7 +1353,7 @@ export const AbcVictoryFinale: React.FC<AbcVictoryFinaleProps> = ({
             ? { duration: 0.08 }
             : { duration: 0.38, ease: [0.22, 1, 0.36, 1] }
         }
-        className={`fixed inset-0 z-[10010] w-full h-[100dvh] flex flex-col items-center overflow-y-auto overscroll-contain pt-[max(12px,env(safe-area-inset-top,0px))] pb-[max(28px,calc(env(safe-area-inset-bottom,0px)+22px))] select-none ${theme.backdrop}`}
+        className={`fixed inset-0 z-[9990] w-full h-[100dvh] flex flex-col items-center overflow-y-auto overscroll-contain pt-[calc(80px+env(safe-area-inset-top,0px))] pb-[max(28px,calc(env(safe-area-inset-bottom,0px)+22px))] select-none ${theme.backdrop}`}
       >
         <style>{`
           @keyframes abcZeroGDriftA {
@@ -1413,40 +1402,7 @@ export const AbcVictoryFinale: React.FC<AbcVictoryFinaleProps> = ({
           ))}
         </div>
 
-        {/* Clean Top Utility Bar: ONLY [Home] (left) and [×] Close (right) */}
-        <div className="relative z-10 w-full max-w-[440px] flex items-center justify-between gap-2 px-4 pb-1.5 shrink-0">
-          <button
-            type="button"
-            id="abc-victory-home-btn"
-            onClick={handleBackHomeAction}
-            aria-label={t("backHomeTooltip")}
-            title={t("backHomeTooltip")}
-            className={`w-9 h-9 rounded-full border-0 flex items-center justify-center cursor-pointer transition-transform active:scale-90 shrink-0 ${
-              darkMode
-                ? "bg-white/10 hover:bg-white/15 text-stone-200"
-                : "bg-white hover:bg-stone-50 text-stone-700 shadow-xs"
-            }`}
-          >
-            <Home className="w-4 h-4" strokeWidth={2.2} />
-          </button>
-
-          <button
-            type="button"
-            id="abc-victory-close-btn"
-            onClick={handleCloseAction}
-            aria-label={t("closeTooltip")}
-            title={t("closeTooltip")}
-            className={`w-9 h-9 rounded-full border-0 flex items-center justify-center cursor-pointer transition-transform active:scale-90 shrink-0 ${
-              darkMode
-                ? "bg-white/10 hover:bg-white/15 text-stone-200"
-                : "bg-white hover:bg-stone-50 text-stone-700 shadow-xs"
-            }`}
-          >
-            <X className="w-4.5 h-4.5" strokeWidth={2.4} />
-          </button>
-        </div>
-
-        {/* Memory Sync–Style Two-Zone End-Game Stage (Top Compact Board + Unified Hero Score Cluster + Pinned Footer) */}
+        {/* Memory Sync–Style Two-Zone End-Game Stage Below Global Header */}
         <div className="relative z-10 w-full max-w-[440px] flex-1 min-h-0 flex flex-col justify-between gap-2 px-4 pt-1">
           {/* ZONE 1 — Top Compact Completed A–I Board */}
           <motion.div
@@ -1465,7 +1421,7 @@ export const AbcVictoryFinale: React.FC<AbcVictoryFinaleProps> = ({
               <section
                 id="abc-victory-compact-board"
                 aria-label="Completed ABC Sudoku Board"
-                className={`w-[min(74vw,290px,34dvh)] aspect-square rounded-[18px] p-1 border grid grid-cols-3 grid-rows-3 gap-[3px] box-border overflow-hidden ring-1 ${
+                className={`w-[min(72vw,272px,30dvh)] aspect-square rounded-[18px] p-1 border grid grid-cols-3 grid-rows-3 gap-[3px] box-border overflow-hidden ring-1 ${
                   darkMode ? "ring-white/[0.08]" : "ring-black/[0.06]"
                 }`}
                 style={{
@@ -1550,7 +1506,7 @@ export const AbcVictoryFinale: React.FC<AbcVictoryFinaleProps> = ({
               <section
                 id="abc-victory-compact-board"
                 aria-label="Completed ABC Sudoku Board"
-                className={`w-[min(74vw,290px,34dvh)] aspect-square grid grid-cols-9 grid-rows-9 p-0 overflow-hidden box-border rounded-xl ring-1 ${
+                className={`w-[min(72vw,272px,30dvh)] aspect-square grid grid-cols-9 grid-rows-9 p-0 overflow-hidden box-border rounded-xl ring-1 ${
                   darkMode
                     ? "bg-zinc-900 border-[2.4px] ring-white/[0.08]"
                     : "bg-white border-[2.4px] ring-black/[0.06]"
