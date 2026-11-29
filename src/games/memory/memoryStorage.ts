@@ -1,4 +1,5 @@
 import type {
+  FlashSpeedMs,
   MemoryCategoryId,
   MemoryMode,
   MemoryModeBestRecord,
@@ -7,6 +8,7 @@ import type {
   MemorySavedSoloSession,
   MemorySettingsData,
   MemoryVaultData,
+  WavePeekDurationMs,
 } from "./memoryTypes";
 
 const MEMORY_GUEST_VAULT_KEY = "memory_guest_vault";
@@ -193,6 +195,14 @@ export function createDefaultMemoryVault(): MemoryVaultData {
   };
 }
 
+function sanitizeWavePeekDurationMs(raw: any): WavePeekDurationMs {
+  return raw === 1500 || raw === 3000 || raw === 5000 ? raw : 3000;
+}
+
+function sanitizeFlashSpeedMs(raw: any): FlashSpeedMs {
+  return raw === 1500 || raw === 2500 || raw === 4000 ? raw : 2500;
+}
+
 export function createDefaultMemorySettings(): MemorySettingsData {
   return {
     preferredMode: "classic",
@@ -201,6 +211,8 @@ export function createDefaultMemorySettings(): MemorySettingsData {
     selectedCategories: [...ALL_MEMORY_CATEGORIES],
     showLabelsClassic: false,
     wavePeekEnabled: true,
+    wavePeekDurationMs: 3000,
+    flashSpeedMs: 2500,
     timeRushEnabled: false,
     updatedAt: 0,
   };
@@ -274,8 +286,25 @@ function sanitizeMemoryRunStats(raw: any): MemoryRunStats | null {
         }))
     : undefined;
 
+  const flashCorrectRaw = Number(run.flashCorrectCount);
+  const flashMissedRaw = Number(run.flashMissedCount);
+  const flashTotalRaw = Number(run.flashTotalCount);
+  const maxPossibleRaw = Number(run.maxPossibleScore);
+
   return {
     ...(run as MemoryRunStats),
+    ...(Number.isFinite(flashCorrectRaw) && flashCorrectRaw >= 0
+      ? { flashCorrectCount: Math.floor(flashCorrectRaw) }
+      : {}),
+    ...(Number.isFinite(flashMissedRaw) && flashMissedRaw >= 0
+      ? { flashMissedCount: Math.floor(flashMissedRaw) }
+      : {}),
+    ...(Number.isFinite(flashTotalRaw) && flashTotalRaw > 0
+      ? { flashTotalCount: Math.floor(flashTotalRaw) }
+      : {}),
+    ...(Number.isFinite(maxPossibleRaw) && maxPossibleRaw > 0
+      ? { maxPossibleScore: Math.floor(maxPossibleRaw) }
+      : {}),
     ...(boardPairs && boardPairs.length > 0 ? { boardPairs } : {}),
     ...(roomCode ? { roomCode } : {}),
     ...(playerRank !== undefined ? { playerRank } : {}),
@@ -545,7 +574,14 @@ function mergeBestRecord(
   current: MemoryModeBestRecord,
   stats: MemoryRunStats
 ): { next: MemoryModeBestRecord; isNewBest: boolean } {
-  const didWin = stats.matchedPairs >= stats.totalPairs && stats.totalPairs > 0;
+  const isFlashAttemptComplete =
+    stats.mode === "flash" &&
+    typeof stats.flashTotalCount === "number" &&
+    stats.flashTotalCount > 0 &&
+    (stats.flashCorrectCount ?? 0) + (stats.flashMissedCount ?? 0) >= stats.flashTotalCount &&
+    (stats.flashCorrectCount ?? 0) > 0;
+  const didWin =
+    isFlashAttemptComplete || (stats.matchedPairs >= stats.totalPairs && stats.totalPairs > 0);
   const isNewBest = didWin && stats.score > current.bestScore;
   const nextBestTime =
     didWin && stats.elapsedSeconds > 0
@@ -728,6 +764,8 @@ export function sanitizeMemorySettings(raw: any): MemorySettingsData {
     selectedCategories: sanitizeCategories(parsed.selectedCategories),
     showLabelsClassic: Boolean(parsed.showLabelsClassic),
     wavePeekEnabled: parsed.wavePeekEnabled !== undefined ? Boolean(parsed.wavePeekEnabled) : true,
+    wavePeekDurationMs: sanitizeWavePeekDurationMs(parsed.wavePeekDurationMs),
+    flashSpeedMs: sanitizeFlashSpeedMs(parsed.flashSpeedMs),
     timeRushEnabled: Boolean(parsed.timeRushEnabled),
     updatedAt: Number(parsed.updatedAt) || 0,
   };
@@ -755,6 +793,8 @@ export function saveMemorySettings(
     const sanitized: MemorySettingsData = {
       ...settings,
       selectedCategories: sanitizeCategories(settings.selectedCategories),
+      wavePeekDurationMs: sanitizeWavePeekDurationMs(settings.wavePeekDurationMs),
+      flashSpeedMs: sanitizeFlashSpeedMs(settings.flashSpeedMs),
       updatedAt: options?.preserveUpdatedAt ? Number(settings.updatedAt) || 0 : Date.now(),
     };
     localStorage.setItem(getMemorySettingsKey(uid), JSON.stringify(sanitized));

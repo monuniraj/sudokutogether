@@ -17,6 +17,7 @@ import {
 } from "./memoryStorage";
 import type {
   ClassicGridSize,
+  FlashSpeedMs,
   FlashTileCount,
   MemoryCategoryId,
   MemoryFlashChipState,
@@ -27,6 +28,7 @@ import type {
   MemorySavedSoloSession,
   MemoryTileState,
   MemoryWaveBreakdown,
+  WavePeekDurationMs,
 } from "./memoryTypes";
 
 export interface UseMemoryEngineOptions {
@@ -37,6 +39,8 @@ export interface UseMemoryEngineOptions {
   seed: number | string;
   enableTimer?: boolean;
   wavePeekEnabled?: boolean;
+  wavePeekDurationMs?: WavePeekDurationMs;
+  flashSpeedMs?: FlashSpeedMs;
   timeRushEnabled?: boolean;
   isCompetitive?: boolean;
   multiplayerRoom?: MemoryRoomConfig | null;
@@ -51,20 +55,26 @@ export interface UseMemoryEngineOptions {
 }
 
 const MISMATCH_WINDOW_MS = 550;
+const FLASH_MISMATCH_WINDOW_MS = 380;
 const QUICK_PEEK_MS = 1200;
 
 function getWavePeekDurationMs(
   mode: MemoryMode,
-  size: ClassicGridSize | FlashTileCount
+  wavePeekDurationMs: WavePeekDurationMs = 3000,
+  flashSpeedMs: FlashSpeedMs = 2500
 ): number {
   if (mode === "flash") {
-    if (size === 10) return 2800;
-    if (size === 8) return 2400;
-    return 2000;
+    return flashSpeedMs;
   }
-  if (size === "6x6") return 2800;
-  if (size === "4x5") return 2400;
-  return 2000;
+  return wavePeekDurationMs;
+}
+
+function computeFlashMaxPossibleScore(totalPairs: number): number {
+  let total = 0;
+  for (let streak = 1; streak <= totalPairs; streak += 1) {
+    total += Math.round((120 + Math.min(streak - 1, 5) * 30) * 3);
+  }
+  return total;
 }
 
 function getTimeRushInitialSeconds(
@@ -100,6 +110,8 @@ export function useMemoryEngine(options: UseMemoryEngineOptions) {
     seed,
     enableTimer = false,
     wavePeekEnabled,
+    wavePeekDurationMs = 3000,
+    flashSpeedMs = 2500,
     timeRushEnabled = false,
     isCompetitive = false,
     multiplayerRoom = null,
@@ -272,14 +284,14 @@ export function useMemoryEngine(options: UseMemoryEngineOptions) {
       if (playSound) {
         playFlashWave(soundEffects);
       }
-      const durationMs = getWavePeekDurationMs(mode, gridSize);
+      const durationMs = getWavePeekDurationMs(mode, wavePeekDurationMs, flashSpeedMs);
       peekTimerRef.current = window.setTimeout(() => {
         peekTimerRef.current = null;
         isWavePeekingRef.current = false;
         setIsWavePeeking(false);
       }, durationMs);
     },
-    [gridSize, mode, soundEffects]
+    [flashSpeedMs, mode, soundEffects, wavePeekDurationMs]
   );
 
   // Reset or hydrate board cleanly whenever seed/mode/size/categories/resume change
@@ -428,6 +440,8 @@ export function useMemoryEngine(options: UseMemoryEngineOptions) {
     initialDeck,
     enableTimer,
     resolvedWavePeekDefault,
+    wavePeekDurationMs,
+    flashSpeedMs,
     timeRushEnabled,
     mode,
     gridSize,
@@ -456,7 +470,7 @@ export function useMemoryEngine(options: UseMemoryEngineOptions) {
     }
 
     const normalizedTiles = tiles.map((t) =>
-      t.isMatched ? t : { ...t, isFaceUp: false }
+      t.isMatched || t.isMissed ? t : { ...t, isFaceUp: false }
     );
 
     if (multiplayerRoom) {
@@ -490,6 +504,8 @@ export function useMemoryEngine(options: UseMemoryEngineOptions) {
       seed: String(seed),
       showLabelsClassic: false,
       wavePeekEnabled: resolvedWavePeekDefault,
+      wavePeekDurationMs,
+      flashSpeedMs,
       timeRushEnabled,
       tiles: normalizedTiles,
       chips,
@@ -517,6 +533,8 @@ export function useMemoryEngine(options: UseMemoryEngineOptions) {
     categories,
     seed,
     resolvedWavePeekDefault,
+    wavePeekDurationMs,
+    flashSpeedMs,
     timeRushEnabled,
     tiles,
     chips,
@@ -548,9 +566,16 @@ export function useMemoryEngine(options: UseMemoryEngineOptions) {
       }
 
       const accuracyPct =
-        finalMoves > 0
-          ? Math.min(100, Math.max(0, Math.round((totalPairs / finalMoves) * 100)))
-          : 100;
+        mode === "flash"
+          ? finalMoves > 0
+            ? Math.min(100, Math.max(0, Math.round((finalMatchedPairs / finalMoves) * 100)))
+            : 0
+          : finalMoves > 0
+            ? Math.min(100, Math.max(0, Math.round((totalPairs / finalMoves) * 100)))
+            : 100;
+
+      const flashMissedFinal =
+        mode === "flash" ? chipsRef.current.filter((c) => c.isMissed).length : 0;
 
       const boardPairs: NonNullable<MemoryRunStats["boardPairs"]> = [];
       const seenPairIds = new Set<string>();
@@ -578,6 +603,14 @@ export function useMemoryEngine(options: UseMemoryEngineOptions) {
         maxStreak: finalMaxStreak,
         score: finalScore,
         waveBreakdown: mode === "flash" ? (nextWaveBreakdown || waveBreakdownRef.current) : undefined,
+        ...(mode === "flash"
+          ? {
+              flashCorrectCount: finalMatchedPairs,
+              flashMissedCount: flashMissedFinal,
+              flashTotalCount: totalPairs,
+              maxPossibleScore: computeFlashMaxPossibleScore(totalPairs),
+            }
+          : {}),
         isTimeRush: timeRushEnabled,
         wavePeekUsed: wavePeekUsedRef.current,
         quickPeekUsed: quickPeekUsedRef.current,
@@ -704,7 +737,7 @@ export function useMemoryEngine(options: UseMemoryEngineOptions) {
     }
 
     const nextTiles = tilesRef.current.map((t, idx) =>
-      hideSet.has(idx) && !t.isMatched ? { ...t, isFaceUp: false } : t
+      hideSet.has(idx) && !t.isMatched && !t.isMissed ? { ...t, isFaceUp: false } : t
     );
 
     tilesRef.current = nextTiles;
@@ -726,7 +759,7 @@ export function useMemoryEngine(options: UseMemoryEngineOptions) {
     }
 
     const nextTiles = tilesRef.current.map((t) =>
-      !t.isMatched && t.isFaceUp ? { ...t, isFaceUp: false } : t
+      !t.isMatched && !t.isMissed && t.isFaceUp ? { ...t, isFaceUp: false } : t
     );
 
     tilesRef.current = nextTiles;
@@ -901,7 +934,14 @@ export function useMemoryEngine(options: UseMemoryEngineOptions) {
 
       const targetTile = workingTiles[tileIndex];
       const targetChip = chipsRef.current.find((c) => c.uid === chipId);
-      if (!targetTile || targetTile.isMatched || !targetChip || targetChip.isMatched) {
+      if (
+        !targetTile ||
+        targetTile.isMatched ||
+        targetTile.isMissed ||
+        !targetChip ||
+        targetChip.isMatched ||
+        targetChip.isMissed
+      ) {
         return;
       }
 
@@ -958,7 +998,8 @@ export function useMemoryEngine(options: UseMemoryEngineOptions) {
           setLastTimeBonusTick(Date.now());
         }
 
-        if (nextMatched >= totalPairs) {
+        const missedSoFar = nextChips.filter((c) => c.isMissed).length;
+        if (nextMatched + missedSoFar >= totalPairs) {
           playPairMatch(nextStreak, soundEffects);
           triggerMemoryHaptic("flip", vibrations);
           finalizeRun(nextMoves, nextMatched, nextScore, nextMaxStreak, true, nextBreakdown);
@@ -967,12 +1008,19 @@ export function useMemoryEngine(options: UseMemoryEngineOptions) {
           triggerMemoryHaptic(nextStreak >= 3 ? "streak" : "match", vibrations);
         }
       } else {
-        // Reveal tapped slot briefly for 550ms so player can memorize it cleanly
-        const revealedTiles = workingTiles.map((t, idx) =>
-          idx === tileIndex ? { ...t, isFaceUp: true } : t
+        // Zero-peek anti-exploit: do NOT reveal tapped wrong tile (tileIndex stays face-down);
+        // mark attempted chip as permanently missed and reveal+dim its TRUE card on the board.
+        const revealedTrueTiles = workingTiles.map((t) =>
+          t.pairId === targetChip.pairId ? { ...t, isFaceUp: true, isMissed: true } : t
         );
-        tilesRef.current = revealedTiles;
-        setTiles(revealedTiles);
+        const nextChips = chipsRef.current.map((c) =>
+          c.uid === chipId ? { ...c, isMissed: true } : c
+        );
+
+        tilesRef.current = revealedTrueTiles;
+        chipsRef.current = nextChips;
+        setTiles(revealedTrueTiles);
+        setChips(nextChips);
 
         streakRef.current = 0;
         setStreak(0);
@@ -983,10 +1031,26 @@ export function useMemoryEngine(options: UseMemoryEngineOptions) {
         playMismatch(soundEffects);
         triggerMemoryHaptic("mismatch", vibrations);
 
+        const nextUnattemptedChip = nextChips.find((c) => !c.isMatched && !c.isMissed);
+        const missedCount = nextChips.filter((c) => c.isMissed).length;
+
         if (typeof window !== "undefined") {
           mismatchTimerRef.current = window.setTimeout(() => {
             flushActiveMismatch();
-          }, MISMATCH_WINDOW_MS);
+          }, FLASH_MISMATCH_WINDOW_MS);
+        }
+
+        if (!nextUnattemptedChip || matchedPairsRef.current + missedCount >= totalPairs) {
+          finalizeRun(
+            nextMoves,
+            matchedPairsRef.current,
+            scoreRef.current,
+            maxStreakRef.current,
+            true,
+            waveBreakdownRef.current
+          );
+        } else {
+          setSelectedFlashChipId(nextUnattemptedChip.uid);
         }
       }
     },
@@ -1023,7 +1087,7 @@ export function useMemoryEngine(options: UseMemoryEngineOptions) {
         ? flushActiveMismatch()
         : tilesRef.current;
       const targetTile = workingTiles[tileIndex];
-      if (!targetTile || targetTile.isMatched) return;
+      if (!targetTile || targetTile.isMatched || targetTile.isMissed) return;
 
       playCardFlip(soundEffects);
       triggerMemoryHaptic("flip", vibrations);
@@ -1064,7 +1128,7 @@ export function useMemoryEngine(options: UseMemoryEngineOptions) {
         return;
       }
       const targetChip = chipsRef.current.find((c) => c.uid === chipId);
-      if (!targetChip || targetChip.isMatched) return;
+      if (!targetChip || targetChip.isMatched || targetChip.isMissed) return;
 
       playCardFlip(soundEffects);
       triggerMemoryHaptic("flip", vibrations);
@@ -1127,16 +1191,17 @@ export function useMemoryEngine(options: UseMemoryEngineOptions) {
       peekTimerRef.current = null;
       isWavePeekingRef.current = false;
       setIsWavePeeking(false);
-    }, Math.max(1200, Math.round(getWavePeekDurationMs(mode, gridSize) * 0.8)));
+    }, getWavePeekDurationMs(mode, wavePeekDurationMs, flashSpeedMs));
   }, [
     enableTimer,
+    flashSpeedMs,
     flushActiveMismatch,
-    gridSize,
     isPaused,
     isQuickPeeking,
     isWavePeeking,
     mode,
     soundEffects,
+    wavePeekDurationMs,
   ]);
 
   // 1x Solo Quick Peek lifeline (strictly disabled in competitive/multiplayer runs)
@@ -1186,8 +1251,25 @@ export function useMemoryEngine(options: UseMemoryEngineOptions) {
     vibrations,
   ]);
 
+  const flashTotalCount = totalPairs;
+  const flashMissedCount = useMemo(
+    () => (mode === "flash" ? chips.filter((c) => c.isMissed).length : 0),
+    [chips, mode]
+  );
+  const flashCorrectCount = mode === "flash" ? matchedPairs : 0;
+  const maxPossibleScore = useMemo(
+    () => (mode === "flash" ? computeFlashMaxPossibleScore(totalPairs) : 0),
+    [mode, totalPairs]
+  );
+
   const optimalAccuracyPct =
-    moves > 0 ? Math.min(100, Math.max(0, Math.round((totalPairs / moves) * 100))) : 100;
+    mode === "flash"
+      ? moves > 0
+        ? Math.min(100, Math.max(0, Math.round((matchedPairs / moves) * 100)))
+        : 100
+      : moves > 0
+        ? Math.min(100, Math.max(0, Math.round((totalPairs / moves) * 100)))
+        : 100;
 
   return {
     tiles,
@@ -1195,6 +1277,10 @@ export function useMemoryEngine(options: UseMemoryEngineOptions) {
     totalPairs,
     moves,
     matchedPairs,
+    flashCorrectCount,
+    flashMissedCount,
+    flashTotalCount,
+    maxPossibleScore,
     streak,
     maxStreak,
     score,

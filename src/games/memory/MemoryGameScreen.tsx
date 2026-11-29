@@ -524,6 +524,12 @@ export const MemoryGameScreen: React.FC<MemoryGameScreenProps> = ({
     wavePeekEnabled: activeRoom
       ? Boolean(activeRoom.initialWavePeek)
       : config.wavePeekEnabled,
+    wavePeekDurationMs: activeRoom
+      ? activeRoom.wavePeekDurationMs
+      : config.wavePeekDurationMs,
+    flashSpeedMs: activeRoom
+      ? activeRoom.flashSpeedMs
+      : config.flashSpeedMs,
     timeRushEnabled: activeRoom
       ? Boolean(activeRoom.timeRush)
       : config.timeRushEnabled,
@@ -587,7 +593,14 @@ export const MemoryGameScreen: React.FC<MemoryGameScreenProps> = ({
         elapsedSeconds: summary.elapsedSeconds,
         accuracyPct: summary.accuracyPct,
         maxStreak: summary.maxStreak,
-        completed: summary.matchedPairs >= summary.totalPairs && !engine.isTimeUp,
+        completed:
+          summary.mode === "flash"
+            ? (summary.flashCorrectCount ?? summary.matchedPairs) +
+                (summary.flashMissedCount ?? 0) >=
+                summary.totalPairs &&
+              (summary.flashCorrectCount ?? summary.matchedPairs) > 0 &&
+              !engine.isTimeUp
+            : summary.matchedPairs >= summary.totalPairs && !engine.isTimeUp,
         roundId: activeRoom.roundId,
         authUid: uid || "",
         guestId: uid || undefined,
@@ -1694,10 +1707,27 @@ export const MemoryGameScreen: React.FC<MemoryGameScreenProps> = ({
                     </span>
                   ) : (
                     <span
-                      className={`text-xs font-semibold tabular-nums ${darkMode ? "text-slate-400" : "text-[#6B5B8A]"
+                      className={`text-xs font-semibold tabular-nums inline-flex items-center gap-1.5 flex-wrap ${darkMode ? "text-slate-400" : "text-[#6B5B8A]"
                         }`}
                     >
-                      {t("memory_pairs_count", { count: `${engine.matchedPairs}/${engine.totalPairs}` })} ·{" "}
+                      <span>
+                        {config.mode === "flash"
+                          ? t("memory_correct_of_total", {
+                              correct: engine.flashCorrectCount,
+                              total: engine.flashTotalCount,
+                            })
+                          : t("memory_pairs_count", { count: `${engine.matchedPairs}/${engine.totalPairs}` })}
+                      </span>
+                      {config.mode === "flash" && engine.flashMissedCount > 0 && (
+                        <span
+                          className={`px-1.5 py-0.5 rounded-full text-[10px] font-bold ${
+                            darkMode ? "bg-rose-500/20 text-rose-300" : "bg-rose-100 text-rose-700"
+                          }`}
+                        >
+                          {engine.flashMissedCount} {t("memory_flash_missed")}
+                        </span>
+                      )}
+                      <span aria-hidden="true">·</span>
                       <strong className={darkMode ? "text-[#C4B5FD]" : "text-[#6D28D9]"}>
                         {engine.score.toLocaleString()} pts
                       </strong>
@@ -1751,15 +1781,22 @@ export const MemoryGameScreen: React.FC<MemoryGameScreenProps> = ({
                         config.mode !== "flash" && engine.selectedTileIndices.includes(idx);
                       const isSelectedFlash =
                         config.mode === "flash" && engine.selectedFlashTileIdx === idx;
+                      const isMissedCard = config.mode === "flash" && Boolean(tile.isMissed);
+                      const isFlashWrongTap =
+                        config.mode === "flash" && engine.mismatchFlashPair?.tileIndex === idx;
                       const isMismatch =
                         (config.mode !== "flash" && engine.mismatchIndices.includes(idx)) ||
-                        (config.mode === "flash" && engine.mismatchFlashPair?.tileIndex === idx);
-                      const isDropHovered = hoverDropTileIdx === idx && !tile.isMatched;
+                        isFlashWrongTap;
+                      const isDropHovered =
+                        hoverDropTileIdx === idx && !tile.isMatched && !isMissedCard;
 
                       const isShown =
                         tile.isFaceUp ||
                         tile.isMatched ||
-                        ((engine.isWavePeeking || engine.isQuickPeeking) && !tile.isMatched);
+                        isMissedCard ||
+                        ((engine.isWavePeeking || engine.isQuickPeeking) &&
+                          !tile.isMatched &&
+                          !isMissedCard);
 
                       const isFocused = keyboardNavActive && focusedTileIdx === idx;
                       const tileRowIdx = Math.floor(idx / Math.max(1, cols));
@@ -1777,11 +1814,22 @@ export const MemoryGameScreen: React.FC<MemoryGameScreenProps> = ({
                               ? `Tile ${tile.slotNumber}`
                               : `Memory card ${idx + 1}`
                           }
-                          disabled={tile.isMatched || engine.isWavePeeking || engine.isQuickPeeking}
+                          disabled={
+                            tile.isMatched ||
+                            isMissedCard ||
+                            engine.isWavePeeking ||
+                            engine.isQuickPeeking
+                          }
                           onPointerDown={(e) => {
                             if (e.pointerType === "mouse" && e.button !== 0) return;
                             if (keyboardNavActive) setKeyboardNavActive(false);
-                            if (tile.isMatched || engine.isWavePeeking || engine.isQuickPeeking) return;
+                            if (
+                              tile.isMatched ||
+                              isMissedCard ||
+                              engine.isWavePeeking ||
+                              engine.isQuickPeeking
+                            )
+                              return;
                             pointerFlippedRef.current = { idx, at: Date.now() };
                             setFocusedTileIdx(idx);
                             if (config.mode === "flash") {
@@ -1791,7 +1839,12 @@ export const MemoryGameScreen: React.FC<MemoryGameScreenProps> = ({
                             }
                           }}
                           onClick={() => {
-                            if (tile.isMatched || engine.isWavePeeking || engine.isQuickPeeking) {
+                            if (
+                              tile.isMatched ||
+                              isMissedCard ||
+                              engine.isWavePeeking ||
+                              engine.isQuickPeeking
+                            ) {
                               pointerFlippedRef.current = null;
                               return;
                             }
@@ -1815,6 +1868,15 @@ export const MemoryGameScreen: React.FC<MemoryGameScreenProps> = ({
                             : ""
                             }`}
                         >
+                          <motion.div
+                            className="w-full h-full relative"
+                            animate={
+                              isFlashWrongTap && !reducedMotion
+                                ? { x: [0, -6, 6, -4, 4, 0] }
+                                : { x: 0 }
+                            }
+                            transition={{ duration: 0.32, ease: "easeInOut" }}
+                          >
                           <div
                             className="w-full h-full relative"
                             style={{
@@ -1829,22 +1891,42 @@ export const MemoryGameScreen: React.FC<MemoryGameScreenProps> = ({
                             {/* Back Face */}
                             <div
                               style={{ backfaceVisibility: "hidden" }}
-                              className={`absolute inset-0 rounded-[24%] flex flex-col items-center justify-center transition-colors duration-150 ${isDropHovered || isSelectedFlash
+                              className={`absolute inset-0 rounded-[24%] flex flex-col items-center justify-center transition-colors duration-150 ${isFlashWrongTap
                                 ? darkMode
-                                  ? "bg-[#31284F] ring-2 ring-[#A78BFA] shadow-[inset_0_1px_0_rgba(255,255,255,0.26),inset_0_-2px_0_rgba(91,33,182,0.55),0_8px_18px_rgba(167,139,250,0.28)]"
-                                  : "bg-[#EDE9FE] border border-[#C4B5FD] ring-2 ring-[#7C3AED] shadow-[inset_0_1px_0_rgba(255,255,255,0.95),inset_0_-2px_0_rgba(167,139,250,0.55),0_8px_18px_rgba(124,58,237,0.2)]"
-                                : darkMode
-                                  ? "bg-gradient-to-b from-[#28223E] to-[#1E1932] hover:from-[#30284A] hover:to-[#241E3B] shadow-[inset_0_1px_0_rgba(255,255,255,0.24),inset_0_-2px_0_rgba(12,9,22,0.72),0_5px_14px_rgba(0,0,0,0.42)]"
-                                  : "bg-gradient-to-b from-white to-[#F3F0FF] border border-[#DDD6FE] hover:to-[#EDE9FE] shadow-[inset_0_1px_0_rgba(255,255,255,0.95),inset_0_-2px_0_rgba(221,214,254,0.72),0_5px_14px_rgba(124,58,237,0.09)]"
+                                  ? "bg-[#3A1E2A] ring-2 ring-rose-400/80 shadow-[inset_0_1px_0_rgba(255,255,255,0.2),0_6px_16px_rgba(244,63,94,0.28)]"
+                                  : "bg-rose-50 border border-rose-300 ring-2 ring-rose-500/80 shadow-[inset_0_1px_0_rgba(255,255,255,0.85),0_6px_16px_rgba(244,63,94,0.2)]"
+                                : isDropHovered || isSelectedFlash
+                                  ? darkMode
+                                    ? "bg-[#31284F] ring-2 ring-[#A78BFA] shadow-[inset_0_1px_0_rgba(255,255,255,0.26),inset_0_-2px_0_rgba(91,33,182,0.55),0_8px_18px_rgba(167,139,250,0.28)]"
+                                    : "bg-[#EDE9FE] border border-[#C4B5FD] ring-2 ring-[#7C3AED] shadow-[inset_0_1px_0_rgba(255,255,255,0.95),inset_0_-2px_0_rgba(167,139,250,0.55),0_8px_18px_rgba(124,58,237,0.2)]"
+                                  : darkMode
+                                    ? "bg-gradient-to-b from-[#28223E] to-[#1E1932] hover:from-[#30284A] hover:to-[#241E3B] shadow-[inset_0_1px_0_rgba(255,255,255,0.24),inset_0_-2px_0_rgba(12,9,22,0.72),0_5px_14px_rgba(0,0,0,0.42)]"
+                                    : "bg-gradient-to-b from-white to-[#F3F0FF] border border-[#DDD6FE] hover:to-[#EDE9FE] shadow-[inset_0_1px_0_rgba(255,255,255,0.95),inset_0_-2px_0_rgba(221,214,254,0.72),0_5px_14px_rgba(124,58,237,0.09)]"
                                 }`}
                             >
+                              {isFlashWrongTap && (
+                                <span
+                                  aria-hidden="true"
+                                  className={`absolute top-1.5 right-1.5 w-4 h-4 rounded-full flex items-center justify-center ${
+                                    darkMode ? "bg-rose-500 text-white" : "bg-rose-500 text-white"
+                                  }`}
+                                >
+                                  <X className="w-2.5 h-2.5 stroke-[3]" />
+                                </span>
+                              )}
                               <svg
                                 viewBox="0 0 24 24"
                                 aria-hidden="true"
                                 className={`${config.mode === "flash"
                                   ? "w-[44%] h-[44%]"
                                   : "w-[49%] h-[49%]"
-                                  } ${darkMode ? "text-[#C4B5FD]" : "text-[#6D5BD0]"
+                                  } ${isFlashWrongTap
+                                    ? darkMode
+                                      ? "text-rose-300"
+                                      : "text-rose-500"
+                                    : darkMode
+                                      ? "text-[#C4B5FD]"
+                                      : "text-[#6D5BD0]"
                                   }`}
                                 fill="none"
                               >
@@ -1859,7 +1941,13 @@ export const MemoryGameScreen: React.FC<MemoryGameScreenProps> = ({
                               </svg>
                               {config.mode === "flash" && tile.slotNumber !== undefined && (
                                 <span
-                                  className={`mt-0.5 text-[11px] sm:text-xs font-black tabular-nums ${darkMode ? "text-[#C4B5FD]" : "text-[#6D28D9]"
+                                  className={`mt-0.5 text-[11px] sm:text-xs font-black tabular-nums ${isFlashWrongTap
+                                    ? darkMode
+                                      ? "text-rose-300"
+                                      : "text-rose-600"
+                                    : darkMode
+                                      ? "text-[#C4B5FD]"
+                                      : "text-[#6D28D9]"
                                     }`}
                                 >
                                   {tile.slotNumber}
@@ -1877,18 +1965,33 @@ export const MemoryGameScreen: React.FC<MemoryGameScreenProps> = ({
                                 ? darkMode
                                   ? "bg-[#182928] ring-2 ring-emerald-400/55 shadow-[inset_0_1px_0_rgba(255,255,255,0.26),inset_0_-2px_0_rgba(6,78,59,0.72),0_4px_14px_rgba(16,185,129,0.16)]"
                                   : "bg-emerald-50/95 ring-2 ring-emerald-400/60 shadow-[inset_0_1px_0_rgba(255,255,255,0.26),inset_0_-2px_0_rgba(167,243,208,0.85),0_4px_14px_rgba(16,185,129,0.12)]"
-                                : isMismatch
+                                : isMissedCard
                                   ? darkMode
-                                    ? "bg-[#3A1E2A] ring-2 ring-rose-400/70 shadow-[inset_0_1px_0_rgba(255,255,255,0.26),inset_0_-2px_0_rgba(136,19,55,0.75)]"
-                                    : "bg-rose-50 ring-2 ring-rose-400/75 shadow-[inset_0_1px_0_rgba(255,255,255,0.26),inset_0_-2px_0_rgba(254,205,211,0.85)]"
-                                  : darkMode
-                                    ? "bg-[#1E2533] shadow-[inset_0_1px_0_rgba(255,255,255,0.26),inset_0_-2px_0_rgba(11,15,23,0.72),0_6px_16px_rgba(0,0,0,0.42)]"
-                                    : "bg-white shadow-[inset_0_1px_0_rgba(255,255,255,0.26),inset_0_-2px_0_rgba(216,221,232,0.8),0_6px_16px_rgba(124,58,237,0.1)]"
+                                    ? "bg-[#2C1B24]/85 ring-2 ring-rose-400/45 opacity-80 shadow-[inset_0_1px_0_rgba(255,255,255,0.14)]"
+                                    : "bg-rose-50/85 ring-2 ring-rose-400/50 opacity-80 shadow-[inset_0_1px_0_rgba(255,255,255,0.45)]"
+                                  : isMismatch
+                                    ? darkMode
+                                      ? "bg-[#3A1E2A] ring-2 ring-rose-400/70 shadow-[inset_0_1px_0_rgba(255,255,255,0.26),inset_0_-2px_0_rgba(136,19,55,0.75)]"
+                                      : "bg-rose-50 ring-2 ring-rose-400/75 shadow-[inset_0_1px_0_rgba(255,255,255,0.26),inset_0_-2px_0_rgba(254,205,211,0.85)]"
+                                    : darkMode
+                                      ? "bg-[#1E2533] shadow-[inset_0_1px_0_rgba(255,255,255,0.26),inset_0_-2px_0_rgba(11,15,23,0.72),0_6px_16px_rgba(0,0,0,0.42)]"
+                                      : "bg-white shadow-[inset_0_1px_0_rgba(255,255,255,0.26),inset_0_-2px_0_rgba(216,221,232,0.8),0_6px_16px_rgba(124,58,237,0.1)]"
                                 }`}
                             >
+                              {isMissedCard && (
+                                <span
+                                  aria-hidden="true"
+                                  className={`absolute top-1.5 right-1.5 w-4 h-4 rounded-full flex items-center justify-center ${
+                                    darkMode ? "bg-rose-500/80 text-white" : "bg-rose-500 text-white"
+                                  }`}
+                                >
+                                  <X className="w-2.5 h-2.5 stroke-[3]" />
+                                </span>
+                              )}
                               {renderTileFace(tile.item, tile.kind)}
                             </div>
                           </div>
+                          </motion.div>
                         </button>
                       );
                     })}
@@ -1915,28 +2018,33 @@ export const MemoryGameScreen: React.FC<MemoryGameScreenProps> = ({
                         key={chip.uid}
                         id={`memory-flash-chip-${chip.pairId}`}
                         type="button"
-                        disabled={chip.isMatched}
+                        disabled={chip.isMatched || chip.isMissed}
                         onClick={() => engine.selectFlashChip(chip.uid)}
                         onPointerDown={(ev) => {
-                          if (chip.isMatched || engine.isComplete || engine.isWavePeeking) return;
+                          if (chip.isMatched || chip.isMissed || engine.isComplete || engine.isWavePeeking) return;
                           if (ev.pointerType === "mouse" && ev.button !== 0) return;
                           setDragChipState({ chip, x: ev.clientX, y: ev.clientY });
                         }}
                         style={{ touchAction: "none" }}
-                        className={`px-3 py-2 rounded-2xl border-0 text-xs font-extrabold transition-all select-none ${chip.isMatched
+                        className={`px-3 py-2 rounded-2xl border-0 text-xs font-extrabold transition-all select-none inline-flex items-center gap-1 ${chip.isMatched
                           ? darkMode
                             ? "bg-emerald-500/15 text-emerald-300/60 line-through opacity-50 cursor-default"
                             : "bg-emerald-100/70 text-emerald-800/60 line-through opacity-55 cursor-default"
-                          : isSelected
+                          : chip.isMissed
                             ? darkMode
-                              ? "bg-[#A78BFA] text-[#13111C] scale-[1.04] shadow-[0_6px_16px_rgba(167,139,250,0.32)] cursor-pointer"
-                              : "bg-[#7C3AED] text-white scale-[1.04] shadow-[0_6px_16px_rgba(124,58,237,0.28)] cursor-pointer"
-                            : darkMode
-                              ? "bg-[#2A233F] text-[#DDD6FE] hover:bg-[#332B4C] cursor-grab active:cursor-grabbing"
-                              : "bg-[#EFEAFF] text-[#5B21B6] hover:bg-[#E5DCFE] cursor-grab active:cursor-grabbing"
+                              ? "bg-rose-500/15 text-rose-300/70 line-through opacity-65 cursor-default"
+                              : "bg-rose-100/80 text-rose-700/75 line-through opacity-70 cursor-default"
+                            : isSelected
+                              ? darkMode
+                                ? "bg-[#A78BFA] text-[#13111C] scale-[1.04] shadow-[0_6px_16px_rgba(167,139,250,0.32)] cursor-pointer"
+                                : "bg-[#7C3AED] text-white scale-[1.04] shadow-[0_6px_16px_rgba(124,58,237,0.28)] cursor-pointer"
+                              : darkMode
+                                ? "bg-[#2A233F] text-[#DDD6FE] hover:bg-[#332B4C] cursor-grab active:cursor-grabbing"
+                                : "bg-[#EFEAFF] text-[#5B21B6] hover:bg-[#E5DCFE] cursor-grab active:cursor-grabbing"
                           }`}
                       >
-                        {chip.item.label}
+                        <span>{chip.item.label}</span>
+                        {chip.isMissed && <X className="w-3 h-3 shrink-0 stroke-[3]" />}
                       </button>
                     );
                   })}
@@ -2042,9 +2150,23 @@ export const MemoryGameScreen: React.FC<MemoryGameScreenProps> = ({
                     {summary.score.toLocaleString()}
                   </p>
                   <span className="text-[10px] font-bold uppercase tracking-widest opacity-60">
-                    pts
+                    {summary.mode === "flash" && summary.maxPossibleScore
+                      ? `/ ${summary.maxPossibleScore.toLocaleString()} pts`
+                      : "pts"}
                   </span>
                 </div>
+                {summary.mode === "flash" && (
+                  <span
+                    className={`mt-1 inline-flex items-center px-2.5 py-0.5 rounded-full text-[10px] font-bold tabular-nums ${
+                      darkMode ? "bg-[#A78BFA]/15 text-[#DDD6FE]" : "bg-[#EFEAFF] text-[#5B21B6]"
+                    }`}
+                  >
+                    {t("memory_correct_of_total", {
+                      correct: summary.flashCorrectCount ?? summary.matchedPairs,
+                      total: summary.flashTotalCount ?? summary.totalPairs,
+                    })}
+                  </span>
+                )}
                 {activeRoom &&
                   roomSubmissionState &&
                   !roomSubmissionState.savedBetterScore &&
@@ -2521,8 +2643,18 @@ export const MemoryGameScreen: React.FC<MemoryGameScreenProps> = ({
                   {activeRoom ? t("memory_room_score", { code: activeRoom.roomCode }) : t("memory_final_score")}
                 </span>
                 <p className="text-3xl font-black tabular-nums mt-0.5">
-                  {engine.runSummary.score.toLocaleString()}
+                  {engine.runSummary.mode === "flash" && engine.runSummary.maxPossibleScore
+                    ? `${engine.runSummary.score.toLocaleString()} / ${engine.runSummary.maxPossibleScore.toLocaleString()} pts`
+                    : engine.runSummary.score.toLocaleString()}
                 </p>
+                {engine.runSummary.mode === "flash" && (
+                  <p className="mt-1 text-xs font-bold tabular-nums opacity-75">
+                    {t("memory_correct_of_total", {
+                      correct: engine.runSummary.flashCorrectCount ?? engine.runSummary.matchedPairs,
+                      total: engine.runSummary.flashTotalCount ?? engine.runSummary.totalPairs,
+                    })}
+                  </p>
+                )}
                 {activeRoom &&
                   roomSubmissionState &&
                   !roomSubmissionState.savedBetterScore &&

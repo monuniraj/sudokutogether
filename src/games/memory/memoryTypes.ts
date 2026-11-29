@@ -4,6 +4,10 @@ export type ClassicGridSize = "4x4" | "4x5" | "6x6";
 
 export type FlashTileCount = 6 | 8 | 10;
 
+export type WavePeekDurationMs = 1500 | 3000 | 5000;
+
+export type FlashSpeedMs = 1500 | 2500 | 4000;
+
 export type MemoryCategoryId =
   | "nature"
   | "animals"
@@ -80,6 +84,7 @@ export interface MemoryTileState {
   kind: "icon" | "label" | "flash-slot";
   isFaceUp: boolean;
   isMatched: boolean;
+  isMissed?: boolean;
   matchedWave?: 1 | 2 | 3;
   slotNumber?: number;
 }
@@ -89,6 +94,7 @@ export interface MemoryFlashChipState {
   pairId: string;
   item: MemoryCardItem;
   isMatched: boolean;
+  isMissed?: boolean;
   matchedWave?: 1 | 2 | 3;
 }
 
@@ -126,6 +132,10 @@ export interface MemoryRunStats {
   maxStreak: number;
   score: number;
   waveBreakdown?: MemoryWaveBreakdown;
+  flashCorrectCount?: number;
+  flashMissedCount?: number;
+  flashTotalCount?: number;
+  maxPossibleScore?: number;
   isTimeRush: boolean;
   wavePeekUsed: boolean;
   quickPeekUsed: boolean;
@@ -147,6 +157,8 @@ export interface MemorySavedSoloSession {
   seed: string;
   showLabelsClassic: boolean;
   wavePeekEnabled: boolean;
+  wavePeekDurationMs?: WavePeekDurationMs;
+  flashSpeedMs?: FlashSpeedMs;
   timeRushEnabled: boolean;
   tiles: MemoryTileState[];
   chips: MemoryFlashChipState[];
@@ -183,6 +195,8 @@ export interface MemoryRoomConfig {
   tileCount?: FlashTileCount;
   categories: MemoryCategoryId[];
   initialWavePeek: boolean;
+  wavePeekDurationMs?: WavePeekDurationMs;
+  flashSpeedMs?: FlashSpeedMs;
   timeRush: boolean;
   isHost?: boolean;
   isLocked?: boolean;
@@ -255,6 +269,8 @@ export interface MemorySettingsData {
   selectedCategories: MemoryCategoryId[];
   showLabelsClassic: boolean;
   wavePeekEnabled: boolean;
+  wavePeekDurationMs?: WavePeekDurationMs;
+  flashSpeedMs?: FlashSpeedMs;
   timeRushEnabled: boolean;
   updatedAt: number;
 }
