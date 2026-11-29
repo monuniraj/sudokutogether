@@ -1,14 +1,14 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { motion } from "motion/react";
-import { Haptics, NotificationType } from "@capacitor/haptics";
+import { Haptics, ImpactStyle, NotificationType } from "@capacitor/haptics";
 import { Capacitor } from "@capacitor/core";
 import {
   ArrowLeft,
   Award,
   ChevronRight,
   Clock,
+  Play,
   RotateCcw,
-  Shuffle,
   Sparkles,
   TrendingUp,
   Trophy,
@@ -376,6 +376,35 @@ function triggerSuccessHaptic(vibrationsEnabled: boolean): void {
   }
 }
 
+function triggerDoubleSuccessHaptic(vibrationsEnabled: boolean): void {
+  if (!vibrationsEnabled || typeof window === "undefined") return;
+  try {
+    if (Capacitor.isNativePlatform()) {
+      void Haptics.notification({ type: NotificationType.Success }).catch(() => {});
+      window.setTimeout(() => {
+        void Haptics.notification({ type: NotificationType.Success }).catch(() => {});
+      }, 115);
+    } else if (typeof navigator !== "undefined" && typeof navigator.vibrate === "function") {
+      navigator.vibrate([16, 50, 24, 58, 28]);
+    }
+  } catch {
+    // Ignore unsupported haptic environments
+  }
+}
+
+function triggerLightHaptic(vibrationsEnabled: boolean): void {
+  if (!vibrationsEnabled || typeof window === "undefined") return;
+  try {
+    if (Capacitor.isNativePlatform()) {
+      void Haptics.impact({ style: ImpactStyle.Light }).catch(() => {});
+    } else if (typeof navigator !== "undefined" && typeof navigator.vibrate === "function") {
+      navigator.vibrate(10);
+    }
+  } catch {
+    // Ignore unsupported haptic environments
+  }
+}
+
 function formatDeltaSeconds(diffSec: number): string {
   const abs = Math.abs(Math.round(diffSec));
   const mins = Math.floor(abs / 60);
@@ -717,6 +746,153 @@ function playAbcCountTick(
 }
 
 /**
+ * Whisper-soft rising shimmer sound synced to Beat B's 520ms percentile sweep.
+ */
+function playAbcPercentileSweepSound(
+  ctx: AudioContext | null,
+  soundEnabled: boolean,
+  activeGains: Set<GainNode>
+): void {
+  if (!soundEnabled || !ctx) return;
+  try {
+    if (ctx.state === "suspended") {
+      void ctx.resume().catch(() => {});
+    }
+    const now = ctx.currentTime;
+    const osc = ctx.createOscillator();
+    const filter = ctx.createBiquadFilter();
+    const gain = ctx.createGain();
+
+    osc.type = "triangle";
+    osc.frequency.setValueAtTime(440, now);
+    osc.frequency.exponentialRampToValueAtTime(660, now + 0.48);
+
+    filter.type = "bandpass";
+    filter.frequency.setValueAtTime(720, now);
+    filter.frequency.exponentialRampToValueAtTime(1250, now + 0.48);
+    filter.Q.setValueAtTime(1.1, now);
+
+    gain.gain.setValueAtTime(0.0001, now);
+    gain.gain.linearRampToValueAtTime(0.022, now + 0.14);
+    gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.5);
+
+    activeGains.add(gain);
+    if (typeof window !== "undefined") {
+      window.setTimeout(() => activeGains.delete(gain), 560);
+    }
+
+    osc.connect(filter);
+    filter.connect(gain);
+    gain.connect(ctx.destination);
+    osc.start(now);
+    osc.stop(now + 0.52);
+    osc.onended = () => {
+      try {
+        osc.disconnect();
+        filter.disconnect();
+        gain.disconnect();
+      } catch {}
+    };
+  } catch {
+    // Fail silently
+  }
+}
+
+/**
+ * Delicate crystal ping when Beat B's TOP Y% badge settles cleanly.
+ */
+function playAbcTopPillPingSound(
+  ctx: AudioContext | null,
+  soundEnabled: boolean,
+  activeGains: Set<GainNode>
+): void {
+  if (!soundEnabled || !ctx) return;
+  try {
+    if (ctx.state === "suspended") {
+      void ctx.resume().catch(() => {});
+    }
+    const now = ctx.currentTime;
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.type = "sine";
+    osc.frequency.setValueAtTime(1396.91, now); // F6 pure crystal ping
+
+    gain.gain.setValueAtTime(0.0001, now);
+    gain.gain.linearRampToValueAtTime(0.028, now + 0.006);
+    gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.25);
+
+    activeGains.add(gain);
+    if (typeof window !== "undefined") {
+      window.setTimeout(() => activeGains.delete(gain), 320);
+    }
+
+    osc.connect(gain);
+    gain.connect(ctx.destination);
+    osc.start(now);
+    osc.stop(now + 0.27);
+    osc.onended = () => {
+      try {
+        osc.disconnect();
+        gain.disconnect();
+      } catch {}
+    };
+  } catch {
+    // Fail silently
+  }
+}
+
+/**
+ * Crisp F-major pentatonic harmonic "zing" crown-lock chord for #1 Trophy Slam.
+ */
+function playAbcTrophyZingSound(
+  ctx: AudioContext | null,
+  soundEnabled: boolean,
+  activeGains: Set<GainNode>
+): void {
+  if (!soundEnabled || !ctx) return;
+  try {
+    if (ctx.state === "suspended") {
+      void ctx.resume().catch(() => {});
+    }
+    const now = ctx.currentTime;
+    const filter = ctx.createBiquadFilter();
+    filter.type = "lowpass";
+    filter.frequency.setValueAtTime(3200, now);
+    filter.connect(ctx.destination);
+
+    [698.46, 880.0, 1046.5, 1396.91].forEach((hz, idx) => {
+      const startAt = now + idx * 0.024;
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = idx === 0 ? "triangle" : "sine";
+      osc.frequency.setValueAtTime(hz, startAt);
+
+      gain.gain.setValueAtTime(0.0001, startAt);
+      gain.gain.linearRampToValueAtTime(0.055 - idx * 0.008, startAt + 0.01);
+      gain.gain.exponentialRampToValueAtTime(0.0001, startAt + 0.62);
+
+      activeGains.add(gain);
+      if (typeof window !== "undefined") {
+        window.setTimeout(() => activeGains.delete(gain), 720);
+      }
+
+      osc.connect(gain);
+      gain.connect(filter);
+      osc.start(startAt);
+      osc.stop(startAt + 0.65);
+      osc.onended = () => {
+        try {
+          osc.disconnect();
+          gain.disconnect();
+        } catch {}
+      };
+    });
+  } catch {
+    // Fail silently
+  }
+}
+
+/**
  * Block Sync's 3D Tumbling Crystal-Pastel Rain tuned to 80% flake density (168 flakes):
  * 75% fluttering 3D ribbons + 25% 3D crystal glints, bottom-25% smooth alpha fade,
  * Light + Dark calibrated palettes, strictly disabled in reviewMode or prefers-reduced-motion.
@@ -739,8 +915,8 @@ const AbcCrystalRain: React.FC<{
     // 80% of BlockSyncConfettiRain's 210 full-intensity flakes -> 168 flakes for calm 4/10 energy
     const totalTarget = Math.round(210 * 0.8);
     const emitWindowMs = 2600;
-    const safetyFadeStartMs = 7400;
-    const safetyCeilingMs = 8800;
+    const safetyFadeStartMs = 8500;
+    const safetyCeilingMs = 9800;
 
     let viewportW = Math.max(320, window.innerWidth || 390);
     let viewportH = Math.max(480, window.innerHeight || 844);
@@ -807,7 +983,7 @@ const AbcCrystalRain: React.FC<{
         phaseX: Math.random() * Math.PI * 2,
         phaseXSpeed: (2.8 + Math.random() * 3.8) * (Math.random() < 0.5 ? -1 : 1),
         palette: paletteSet[Math.floor(Math.random() * paletteSet.length)],
-        baseAlpha: 0.72 + depthNorm * 0.26,
+        baseAlpha: 0.56 + depthNorm * 0.24,
       };
     };
 
@@ -863,8 +1039,8 @@ const AbcCrystalRain: React.FC<{
       ctx.clearRect(0, 0, viewportW, viewportH);
 
       const elapsedSec = elapsedMs / 1000;
-      const bottomExitY = viewportH + 18;
-      const bottomFadeStartY = viewportH * 0.76;
+      const bottomFadeStartY = viewportH * 0.45;
+      const bottomExitY = viewportH * 0.82;
       const bottomFadeSpan = Math.max(1, bottomExitY - bottomFadeStartY);
 
       for (let i = flakes.length - 1; i >= 0; i -= 1) {
@@ -876,7 +1052,7 @@ const AbcCrystalRain: React.FC<{
         f.rotZ += f.rotZSpeed * dt;
         f.phaseX += f.phaseXSpeed * dt;
 
-        if (f.y > bottomExitY || (elapsedMs >= safetyCeilingMs && tailFade <= 0.005)) {
+        if (f.y >= bottomExitY || (elapsedMs >= safetyCeilingMs && tailFade <= 0.005)) {
           flakes.splice(i, 1);
           continue;
         }
@@ -891,8 +1067,7 @@ const AbcCrystalRain: React.FC<{
             0,
             Math.min(1, (bottomExitY - f.y) / bottomFadeSpan)
           );
-          const smooth = rawProgress * rawProgress * (3 - 2 * rawProgress);
-          edgeFade = smooth * rawProgress;
+          edgeFade = rawProgress * rawProgress * (3 - 2 * rawProgress);
         }
 
         ctx.save();
@@ -913,7 +1088,7 @@ const AbcCrystalRain: React.FC<{
         }
 
         if (absFlip < 0.22) {
-          ctx.globalAlpha = (isDarkMode ? 0.85 : 0.72) * edgeFade * tailFade;
+          ctx.globalAlpha = (isDarkMode ? 0.72 : 0.62) * edgeFade * tailFade;
           ctx.fillStyle = "#FFFFFF";
           ctx.fillRect(-w * 0.5, -Math.max(1, h * 0.16), w, Math.max(1.5, h * 0.32));
         }
@@ -997,28 +1172,275 @@ export const AbcVictoryFinale: React.FC<AbcVictoryFinaleProps> = ({
   const topRunsSheetRef = useRef<HTMLDivElement | null>(null);
   const activeGainsRef = useRef<Set<GainNode>>(new Set());
   const fanfareFiredBurstRef = useRef<number>(-1);
+  const timelineTimersRef = useRef<number[]>([]);
+  const timelineRafRef = useRef<number>(0);
+  const skippedRef = useRef<boolean>(false);
+
+  // Solo ABC past runs sorted fastest-first + deterministic percentile benchmark (computed before Beats)
+  const { soloRunsSorted, currentRunRank, gapBehindFirstSec, abcPercentile } = useMemo(() => {
+    const percentile = calculateAbcSolvePercentile(activeDiff, sessionSeconds);
+    if (isMultiplayer) {
+      return {
+        soloRunsSorted: [] as AbcSoloRunItem[],
+        currentRunRank: 1,
+        gapBehindFirstSec: 0,
+        abcPercentile: percentile,
+      };
+    }
+
+    const seenIds = new Set<string>();
+    const rawItems: AbcSoloRunItem[] = [];
+    for (const item of Array.isArray(completedGames) ? completedGames : []) {
+      if (!item || !item.isWon) continue;
+      if (String(item.sudokuVariant || "").toLowerCase() !== "abc") continue;
+      if (String(item.difficulty || "").toUpperCase() !== activeDiff) continue;
+      const tSec = Number(item.timeSec);
+      if (!Number.isFinite(tSec) || tSec < 0) continue;
+      const id = String(item.id || `abc-${rawItems.length}-${tSec}`);
+      if (seenIds.has(id)) continue;
+      seenIds.add(id);
+      const dateMs = item.date ? Date.parse(String(item.date)) : 0;
+      rawItems.push({
+        id,
+        timeSec: tSec,
+        dateMs: Number.isFinite(dateMs) ? dateMs : 0,
+        isCurrent: false,
+      });
+    }
+
+    let matchedIdx = -1;
+    let bestMatchDate = -Infinity;
+    rawItems.forEach((item, idx) => {
+      if (item.timeSec === sessionSeconds && item.dateMs >= bestMatchDate) {
+        bestMatchDate = item.dateMs;
+        matchedIdx = idx;
+      }
+    });
+
+    if (matchedIdx >= 0) {
+      rawItems[matchedIdx].isCurrent = true;
+    } else {
+      rawItems.unshift({
+        id: "abc-current-run",
+        timeSec: sessionSeconds,
+        dateMs: Date.now(),
+        isCurrent: true,
+      });
+    }
+
+    rawItems.sort((a, b) => {
+      if (a.timeSec !== b.timeSec) return a.timeSec - b.timeSec;
+      if (a.isCurrent !== b.isCurrent) return a.isCurrent ? -1 : 1;
+      return b.dateMs - a.dateMs;
+    });
+
+    const curIdx = Math.max(
+      0,
+      rawItems.findIndex((r) => r.isCurrent)
+    );
+    const fastest = rawItems[0]?.timeSec ?? sessionSeconds;
+    return {
+      soloRunsSorted: rawItems,
+      currentRunRank: curIdx + 1,
+      gapBehindFirstSec: Math.max(0, sessionSeconds - fastest),
+      abcPercentile: percentile,
+    };
+  }, [activeDiff, completedGames, isMultiplayer, sessionSeconds]);
+
+  const isTopSpotSlam = Boolean(
+    !isMultiplayer &&
+      (isNewRecordAchieved || (currentRunRank === 1 && soloRunsSorted.length > 1))
+  );
 
   const [isPageVisible, setIsPageVisible] = useState<boolean>(
     () => typeof document === "undefined" || document.visibilityState !== "hidden"
   );
+  const [isSkipping, setIsSkipping] = useState<boolean>(false);
+  const [cardVisible, setCardVisible] = useState<boolean>(instantReveal);
   const [stripBarFilled, setStripBarFilled] = useState<boolean>(instantReveal);
+  const [pctAnimatedValue, setPctAnimatedValue] = useState<number>(() =>
+    instantReveal ? abcPercentile.fasterThanPercent : 0
+  );
+  const [topPillPopped, setTopPillPopped] = useState<boolean>(instantReveal);
+  const [podiumRowsVisible, setPodiumRowsVisible] = useState<boolean>(instantReveal);
+  const [jumboEntered, setJumboEntered] = useState<boolean>(instantReveal);
+  const [trophySlammed, setTrophySlammed] = useState<boolean>(instantReveal);
+  const [zingSwept, setZingSwept] = useState<boolean>(false);
+  const [dockVisible, setDockVisible] = useState<boolean>(instantReveal);
   const [topRunsSheetOpen, setTopRunsSheetOpen] = useState<boolean>(false);
   const [displayedSeconds, setDisplayedSeconds] = useState<number>(() =>
     instantReveal ? sessionSeconds : 0
   );
 
+  const clearTimelineControllers = useCallback(() => {
+    timelineTimersRef.current.forEach((id) => window.clearTimeout(id));
+    timelineTimersRef.current = [];
+    if (timelineRafRef.current) {
+      window.cancelAnimationFrame(timelineRafRef.current);
+      timelineRafRef.current = 0;
+    }
+  }, []);
+
+  const handleTapToSkip = useCallback(
+    (e: React.MouseEvent<HTMLDivElement>) => {
+      if (instantReveal || dockVisible || topRunsSheetOpen || skippedRef.current) return;
+      const targetEl = e.target as HTMLElement | null;
+      if (targetEl?.closest("button, a, [role='button'], [data-abc-stop-skip='true']")) {
+        return;
+      }
+      skippedRef.current = true;
+      clearTimelineControllers();
+      setIsSkipping(true);
+      setDisplayedSeconds(sessionSeconds);
+      setCardVisible(true);
+      setStripBarFilled(true);
+      setPctAnimatedValue(abcPercentile.fasterThanPercent);
+      setTopPillPopped(true);
+      setPodiumRowsVisible(true);
+      setJumboEntered(true);
+      setTrophySlammed(true);
+      setZingSwept(false);
+      setDockVisible(true);
+    },
+    [
+      instantReveal,
+      dockVisible,
+      topRunsSheetOpen,
+      clearTimelineControllers,
+      sessionSeconds,
+      abcPercentile.fasterThanPercent,
+    ]
+  );
+
   useEffect(() => {
     setTopRunsSheetOpen(false);
-    if (!isOpen || instantReveal) {
-      setStripBarFilled(Boolean(isOpen && instantReveal));
+    clearTimelineControllers();
+    skippedRef.current = false;
+
+    if (!isOpen) {
+      setIsSkipping(false);
+      setCardVisible(false);
+      setStripBarFilled(false);
+      setPctAnimatedValue(0);
+      setTopPillPopped(false);
+      setPodiumRowsVisible(false);
+      setJumboEntered(false);
+      setTrophySlammed(false);
+      setZingSwept(false);
+      setDockVisible(false);
       return;
     }
-    setStripBarFilled(false);
-    const timer = window.setTimeout(() => {
+
+    if (instantReveal) {
+      setIsSkipping(false);
+      setCardVisible(true);
       setStripBarFilled(true);
-    }, 220);
-    return () => window.clearTimeout(timer);
-  }, [isOpen, burstKey, instantReveal]);
+      setPctAnimatedValue(abcPercentile.fasterThanPercent);
+      setTopPillPopped(true);
+      setPodiumRowsVisible(true);
+      setJumboEntered(true);
+      setTrophySlammed(true);
+      setZingSwept(false);
+      setDockVisible(true);
+      return;
+    }
+
+    setIsSkipping(false);
+    setCardVisible(false);
+    setStripBarFilled(false);
+    setPctAnimatedValue(0);
+    setTopPillPopped(false);
+    setPodiumRowsVisible(false);
+    setJumboEntered(false);
+    setTrophySlammed(false);
+    setZingSwept(false);
+    setDockVisible(false);
+
+    const schedule = (delayMs: number, fn: () => void) => {
+      const id = window.setTimeout(fn, delayMs);
+      timelineTimersRef.current.push(id);
+    };
+
+    // Beat B (460ms–1020ms): Frosted card + percentile bar + numeric count-up + TOP Y% pop
+    schedule(460, () => {
+      if (skippedRef.current) return;
+      setCardVisible(true);
+      setStripBarFilled(true);
+      playAbcPercentileSweepSound(getAudioCtx(), soundEffects, activeGainsRef.current);
+
+      const startAt = performance.now();
+      const sweepDur = 520;
+      const targetPct = abcPercentile.fasterThanPercent;
+      const stepPct = (now: number) => {
+        if (skippedRef.current) return;
+        const p = Math.min(1, (now - startAt) / sweepDur);
+        const eased = 1 - Math.pow(1 - p, 3);
+        setPctAnimatedValue(Math.round(eased * targetPct));
+        if (p < 1) {
+          timelineRafRef.current = window.requestAnimationFrame(stepPct);
+        } else {
+          setPctAnimatedValue(targetPct);
+          timelineRafRef.current = 0;
+        }
+      };
+      timelineRafRef.current = window.requestAnimationFrame(stepPct);
+    });
+
+    schedule(990, () => {
+      if (skippedRef.current) return;
+      setTopPillPopped(true);
+      playAbcTopPillPingSound(getAudioCtx(), soundEffects, activeGainsRef.current);
+    });
+
+    // Beat C (1020ms–1520ms): Inline 3-row podium stagger + Jumbo row + #1 Trophy Slam "Zing"
+    schedule(1040, () => {
+      if (skippedRef.current) return;
+      setPodiumRowsVisible(true);
+    });
+
+    schedule(1160, () => {
+      if (skippedRef.current) return;
+      setJumboEntered(true);
+      if (!isTopSpotSlam) {
+        triggerLightHaptic(vibrations);
+      }
+    });
+
+    if (isTopSpotSlam) {
+      schedule(1340, () => {
+        if (skippedRef.current) return;
+        setTrophySlammed(true);
+        setZingSwept(true);
+        playAbcTrophyZingSound(getAudioCtx(), soundEffects, activeGainsRef.current);
+        triggerDoubleSuccessHaptic(vibrations);
+      });
+    } else {
+      schedule(1320, () => {
+        if (skippedRef.current) return;
+        setTrophySlammed(true);
+      });
+    }
+
+    // Beat D (1520ms–1780ms): Earning Action Dock upward glide
+    schedule(1520, () => {
+      if (skippedRef.current) return;
+      setDockVisible(true);
+    });
+
+    return () => {
+      clearTimelineControllers();
+    };
+  }, [
+    isOpen,
+    burstKey,
+    instantReveal,
+    isTopSpotSlam,
+    abcPercentile.fasterThanPercent,
+    getAudioCtx,
+    soundEffects,
+    vibrations,
+    clearTimelineControllers,
+  ]);
 
   useEffect(() => {
     if (typeof document === "undefined") return;
@@ -1108,7 +1530,7 @@ export const AbcVictoryFinale: React.FC<AbcVictoryFinaleProps> = ({
     }
 
     setDisplayedSeconds(0);
-    const durationMs = 650;
+    const durationMs = 440;
     const startMs = performance.now();
     let lastShownSec = 0;
     let lastTickSoundAt = 0;
@@ -1116,7 +1538,7 @@ export const AbcVictoryFinale: React.FC<AbcVictoryFinaleProps> = ({
     let cancelled = false;
 
     const tick = (now: number) => {
-      if (cancelled) return;
+      if (cancelled || skippedRef.current) return;
       const elapsed = now - startMs;
       const progress = Math.min(1, elapsed / durationMs);
       const eased = 1 - Math.pow(1 - progress, 3);
@@ -1398,78 +1820,6 @@ export const AbcVictoryFinale: React.FC<AbcVictoryFinaleProps> = ({
     },
   });
 
-  // Solo ABC past runs sorted fastest-first + deterministic percentile benchmark
-  const { soloRunsSorted, currentRunRank, gapBehindFirstSec, abcPercentile } = useMemo(() => {
-    const percentile = calculateAbcSolvePercentile(activeDiff, sessionSeconds);
-    if (isMultiplayer) {
-      return {
-        soloRunsSorted: [] as AbcSoloRunItem[],
-        currentRunRank: 1,
-        gapBehindFirstSec: 0,
-        abcPercentile: percentile,
-      };
-    }
-
-    const seenIds = new Set<string>();
-    const rawItems: AbcSoloRunItem[] = [];
-    for (const item of Array.isArray(completedGames) ? completedGames : []) {
-      if (!item || !item.isWon) continue;
-      if (String(item.sudokuVariant || "").toLowerCase() !== "abc") continue;
-      if (String(item.difficulty || "").toUpperCase() !== activeDiff) continue;
-      const tSec = Number(item.timeSec);
-      if (!Number.isFinite(tSec) || tSec < 0) continue;
-      const id = String(item.id || `abc-${rawItems.length}-${tSec}`);
-      if (seenIds.has(id)) continue;
-      seenIds.add(id);
-      const dateMs = item.date ? Date.parse(String(item.date)) : 0;
-      rawItems.push({
-        id,
-        timeSec: tSec,
-        dateMs: Number.isFinite(dateMs) ? dateMs : 0,
-        isCurrent: false,
-      });
-    }
-
-    // Match the newest matching record for this run, or prepend it if not yet hydrated
-    let matchedIdx = -1;
-    let bestMatchDate = -Infinity;
-    rawItems.forEach((item, idx) => {
-      if (item.timeSec === sessionSeconds && item.dateMs >= bestMatchDate) {
-        bestMatchDate = item.dateMs;
-        matchedIdx = idx;
-      }
-    });
-
-    if (matchedIdx >= 0) {
-      rawItems[matchedIdx].isCurrent = true;
-    } else {
-      rawItems.unshift({
-        id: "abc-current-run",
-        timeSec: sessionSeconds,
-        dateMs: Date.now(),
-        isCurrent: true,
-      });
-    }
-
-    rawItems.sort((a, b) => {
-      if (a.timeSec !== b.timeSec) return a.timeSec - b.timeSec;
-      if (a.isCurrent !== b.isCurrent) return a.isCurrent ? -1 : 1;
-      return b.dateMs - a.dateMs;
-    });
-
-    const curIdx = Math.max(
-      0,
-      rawItems.findIndex((r) => r.isCurrent)
-    );
-    const fastest = rawItems[0]?.timeSec ?? sessionSeconds;
-    return {
-      soloRunsSorted: rawItems,
-      currentRunRank: curIdx + 1,
-      gapBehindFirstSec: Math.max(0, sessionSeconds - fastest),
-      abcPercentile: percentile,
-    };
-  }, [activeDiff, completedGames, isMultiplayer, sessionSeconds]);
-
   if (!isOpen || !boardState?.grid) return null;
 
   const diffGridTheme = DIFFICULTY_GRID_THEMES[activeDiff] || DIFFICULTY_GRID_THEMES.EASY;
@@ -1529,10 +1879,21 @@ export const AbcVictoryFinale: React.FC<AbcVictoryFinaleProps> = ({
 
   const frostTheme = ABC_FROST_ACCENT[activeDiff] || ABC_FROST_ACCENT.EASY;
   const top5SoloRuns = soloRunsSorted.slice(0, 5);
+  const inlinePodiumEntries = useMemo(() => {
+    if (isMultiplayer || soloRunsSorted.length === 0) return [];
+    const withRanks = soloRunsSorted.map((run, idx) => ({ ...run, rank: idx + 1 }));
+    if (withRanks.length === 1) return [withRanks[0]];
+    if (currentRunRank <= 3) return withRanks.slice(0, 3);
+    return [
+      withRanks[0],
+      withRanks[currentRunRank - 2],
+      withRanks[currentRunRank - 1],
+    ];
+  }, [isMultiplayer, soloRunsSorted, currentRunRank]);
 
   return (
     <>
-      {/* 3D Tumbling Crystal-Pastel Rain (80% Block Sync count, disabled in reviewMode / reduced-motion) */}
+      {/* Non-Obstructive Mid-to-Bottom Smooth Crystal Rain (45% -> 82% viewport fade) */}
       <AbcCrystalRain
         active={isOpen && !reviewMode}
         burstKey={burstKey}
@@ -1545,14 +1906,15 @@ export const AbcVictoryFinale: React.FC<AbcVictoryFinaleProps> = ({
         role="dialog"
         aria-modal="true"
         aria-label={headlineText}
+        onClick={handleTapToSkip}
         initial={instantReveal ? { opacity: 1 } : { opacity: 0 }}
         animate={{ opacity: 1 }}
         transition={
           instantReveal
             ? { duration: 0.08 }
-            : { duration: 0.38, ease: [0.22, 1, 0.36, 1] }
+            : { duration: 0.28, ease: [0.22, 1, 0.36, 1] }
         }
-        className={`fixed inset-0 z-[10010] w-full h-[100dvh] flex flex-col items-center overflow-y-auto overscroll-contain pt-[max(14px,env(safe-area-inset-top,0px))] pb-[max(24px,calc(env(safe-area-inset-bottom,0px)+18px))] select-none ${theme.backdrop}`}
+        className={`fixed inset-0 z-[10010] w-full h-[100dvh] flex flex-col items-center justify-center overflow-y-auto overscroll-contain pt-[max(44px,calc(env(safe-area-inset-top,0px)+24px))] pb-[max(24px,calc(env(safe-area-inset-bottom,0px)+18px))] select-none ${theme.backdrop}`}
       >
         <style>{`
           @keyframes abcZeroGDriftA {
@@ -1566,6 +1928,27 @@ export const AbcVictoryFinale: React.FC<AbcVictoryFinaleProps> = ({
           @keyframes abcZeroGDriftC {
             0%, 100% { transform: translate3d(0px, 0px, 0) rotate(-6deg); }
             50% { transform: translate3d(5px, 9px, 0) rotate(-1deg); }
+          }
+          @keyframes abcTopPillPop {
+            0% { transform: scale(0.85); opacity: 0.6; }
+            60% { transform: scale(1.12); opacity: 1; }
+            100% { transform: scale(1); opacity: 1; }
+          }
+          @keyframes abcJumboSlam {
+            0% { transform: translate3d(0, 28px, 0) scale(1.06); opacity: 0; }
+            55% { transform: translate3d(0, -3px, 0) scale(0.985); opacity: 1; }
+            100% { transform: translate3d(0, 0px, 0) scale(1); opacity: 1; }
+          }
+          @keyframes abcTrophyBadgePop {
+            0% { transform: scale(0.4) rotate(-14deg); opacity: 0; }
+            62% { transform: scale(1.24) rotate(5deg); opacity: 1; }
+            100% { transform: scale(1) rotate(0deg); opacity: 1; }
+          }
+          @keyframes abcZingSweep {
+            0% { transform: translateX(-125%) skewX(-18deg); opacity: 0; }
+            22% { opacity: 0.95; }
+            78% { opacity: 0.9; }
+            100% { transform: translateX(225%) skewX(-18deg); opacity: 0; }
           }
           @media (prefers-reduced-motion: reduce) {
             .abc-zero-g-tile { animation: none !important; }
@@ -1601,17 +1984,17 @@ export const AbcVictoryFinale: React.FC<AbcVictoryFinaleProps> = ({
           ))}
         </div>
 
-        {/* Memory Sync–Style Two-Zone End-Game Stage on Airy Full-Screen Canvas */}
-        <div className="relative z-10 w-full max-w-[440px] flex-1 min-h-0 flex flex-col justify-between gap-2 px-4 pt-1">
-          {/* ZONE 1 — Top Compact Completed A–I Board */}
+        {/* Centered Airy Zen Stack (Zero Dead Voids) */}
+        <div className="relative z-10 my-auto w-full max-w-[440px] px-4 flex flex-col items-center">
+          {/* Top Compact Completed A–I Board */}
           <motion.div
             key={`abc-compact-board-${burstKey}`}
-            initial={instantReveal ? { opacity: 1, y: 0, scale: 1 } : { opacity: 0, y: 20, scale: 0.94 }}
+            initial={instantReveal ? { opacity: 1, y: 0, scale: 1 } : { opacity: 0, y: 8, scale: 1.04 }}
             animate={{ opacity: 1, y: 0, scale: 1 }}
             transition={
               instantReveal
                 ? { duration: 0.08 }
-                : { delay: 0.06, duration: 0.34, ease: [0.22, 1, 0.36, 1] }
+                : { duration: 0.3, ease: [0.22, 1, 0.36, 1] }
             }
             style={{ willChange: "transform, opacity" }}
             className="w-full shrink-0 flex items-center justify-center"
@@ -1620,7 +2003,7 @@ export const AbcVictoryFinale: React.FC<AbcVictoryFinaleProps> = ({
               <section
                 id="abc-victory-compact-board"
                 aria-label="Completed ABC Sudoku Board"
-                className={`w-[min(70vw,268px,29dvh)] aspect-square rounded-[18px] p-1 border grid grid-cols-3 grid-rows-3 gap-[3px] box-border overflow-hidden ring-1 ${
+                className={`w-[min(66vw,244px,26dvh)] aspect-square rounded-[18px] p-1 border grid grid-cols-3 grid-rows-3 gap-[3px] box-border overflow-hidden ring-1 ${
                   darkMode ? "ring-white/[0.08]" : "ring-black/[0.06]"
                 }`}
                 style={{
@@ -1705,7 +2088,7 @@ export const AbcVictoryFinale: React.FC<AbcVictoryFinaleProps> = ({
               <section
                 id="abc-victory-compact-board"
                 aria-label="Completed ABC Sudoku Board"
-                className={`w-[min(70vw,268px,29dvh)] aspect-square grid grid-cols-9 grid-rows-9 p-0 overflow-hidden box-border rounded-xl ring-1 ${
+                className={`w-[min(66vw,244px,26dvh)] aspect-square grid grid-cols-9 grid-rows-9 p-0 overflow-hidden box-border rounded-xl ring-1 ${
                   darkMode
                     ? "bg-zinc-900 border-[2.4px] ring-white/[0.08]"
                     : "bg-white border-[2.4px] ring-black/[0.06]"
@@ -1781,22 +2164,13 @@ export const AbcVictoryFinale: React.FC<AbcVictoryFinaleProps> = ({
             )}
           </motion.div>
 
-          {/* ZONE 2 — Rising Center / Lower Zone (Dead-Center Hero Stats + Pinned Footer) */}
-          <motion.section
-            key={`abc-results-dock-${burstKey}`}
+          {/* Unified Hero Score Cluster + Frosted Podium + Earning Action Dock */}
+          <section
             aria-label={headlineText}
-            initial={instantReveal ? { opacity: 1, y: 0 } : { opacity: 0, y: 36 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={
-              instantReveal
-                ? { duration: 0.08 }
-                : { duration: 0.26, delay: 0.14, ease: [0.16, 1, 0.3, 1] }
-            }
-            style={{ willChange: "transform, opacity" }}
-            className="w-full flex-1 min-h-0 flex flex-col justify-between gap-2"
+            className="w-full flex flex-col items-center"
           >
-            {/* Unified Hero Score Cluster: Mode & Achievement Badges + Headline + Hero Time + Positive Proof */}
-            <div className="flex-1 min-h-0 flex flex-col items-center justify-center text-center my-auto py-1 gap-1.5">
+            {/* Unified Hero Score Cluster */}
+            <div className="mt-3 w-full flex flex-col items-center text-center gap-1">
               {/* Mode & Achievement Pill directly unified above PUZZLE SOLVED! */}
               <div className="flex flex-wrap items-center justify-center gap-1.5">
                 <span
@@ -1821,7 +2195,7 @@ export const AbcVictoryFinale: React.FC<AbcVictoryFinaleProps> = ({
                 )}
               </div>
 
-              <div className="flex items-center justify-center gap-1.5">
+              <div className="flex items-center justify-center gap-1.5 mt-0.5">
                 {isNewRecordAchieved || (isMultiplayer && myRank === 1) ? (
                   <Trophy
                     className={`w-4 h-4 shrink-0 ${
@@ -1854,7 +2228,7 @@ export const AbcVictoryFinale: React.FC<AbcVictoryFinaleProps> = ({
               {/* Hero Time (40–48px ExtraBold, tabular-nums) */}
               <div
                 id="abc-victory-hero-time"
-                className={`text-[40px] sm:text-[48px] font-extrabold tracking-tight leading-none tabular-nums ${
+                className={`text-[40px] sm:text-[46px] font-extrabold tracking-tight leading-none tabular-nums ${
                   darkMode ? "text-white" : "text-stone-900"
                 }`}
                 style={{ fontVariantNumeric: "tabular-nums" }}
@@ -1862,253 +2236,405 @@ export const AbcVictoryFinale: React.FC<AbcVictoryFinaleProps> = ({
                 {formatTimer(displayedSeconds)}
               </div>
 
-              {/* Sub-Hero Proof + 1-Line Frosted Percentile & Self-Competition Strip (Solo) OR Compact Room Standings (Multiplayer) */}
-              {!isMultiplayer ? (
-                <div className="w-full flex flex-col items-center gap-2 mt-0.5">
-                  <div className="flex flex-wrap items-center justify-center gap-1.5">
-                    {isNewRecordAchieved ? (
-                      <>
-                        <span
-                          className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-black uppercase tracking-wider ${
-                            darkMode
-                              ? "bg-amber-400/20 text-amber-200"
-                              : "bg-amber-100 text-amber-800"
-                          }`}
-                        >
-                          <Trophy className="w-3 h-3" strokeWidth={2.3} />
-                          <span>{t("memory_new_best")}</span>
-                          {pbDeltaSec !== null && pbDeltaSec < 0 && (
-                            <span className="font-mono tabular-nums">
-                              ({formatDeltaSeconds(pbDeltaSec)})
-                            </span>
-                          )}
-                        </span>
-                        <span
-                          className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-semibold ${
-                            darkMode ? "bg-white/8 text-stone-300" : "bg-white text-stone-600 shadow-2xs"
-                          }`}
-                        >
-                          <span>{errorsText}</span>
-                          <span className="opacity-45">•</span>
-                          <span>{hintsText}</span>
-                        </span>
-                      </>
-                    ) : (
+              {/* Sub-Hero Proof Pills */}
+              {!isMultiplayer && (
+                <div className="flex flex-wrap items-center justify-center gap-1.5 mt-0.5">
+                  {isNewRecordAchieved ? (
+                    <>
                       <span
-                        className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[10.5px] font-semibold tabular-nums ${
+                        className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-black uppercase tracking-wider ${
                           darkMode
-                            ? "bg-white/10 text-stone-200"
-                            : "bg-white text-stone-700 shadow-2xs"
+                            ? "bg-amber-400/20 text-amber-200"
+                            : "bg-amber-100 text-amber-800"
                         }`}
                       >
-                        {pbReferenceTime !== null && (
-                          <>
-                            <span className="font-bold uppercase tracking-wide">
-                              {t("bestLabel")} <span className="font-mono">{formatTimer(pbReferenceTime)}</span>
-                            </span>
-                            <span className="opacity-45">•</span>
-                          </>
+                        <Trophy className="w-3 h-3" strokeWidth={2.3} />
+                        <span>{t("memory_new_best")}</span>
+                        {pbDeltaSec !== null && pbDeltaSec < 0 && (
+                          <span className="font-mono tabular-nums">
+                            ({formatDeltaSeconds(pbDeltaSec)})
+                          </span>
                         )}
+                      </span>
+                      <span
+                        className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-semibold ${
+                          darkMode ? "bg-white/8 text-stone-300" : "bg-white text-stone-600 shadow-2xs"
+                        }`}
+                      >
                         <span>{errorsText}</span>
                         <span className="opacity-45">•</span>
                         <span>{hintsText}</span>
                       </span>
-                    )}
-                  </div>
-
-                  {/* Frosted Glass Percentile + 1-Line Self-Competition Card */}
-                  <div
-                    className={`w-full rounded-2xl px-3.5 py-2.5 flex flex-col gap-2 text-left ${
-                      darkMode ? frostTheme.darkCard : frostTheme.lightCard
-                    }`}
-                  >
-                    <div className="flex items-center justify-between gap-2">
-                      <div className="min-w-0 flex items-center gap-1.5">
-                        <TrendingUp
-                          className="w-3.5 h-3.5 shrink-0"
-                          style={{ color: theme.accentHex }}
-                          strokeWidth={2.3}
-                          aria-hidden="true"
-                        />
-                        <span
-                          className={`text-[11.5px] font-semibold truncate ${
-                            darkMode ? "text-stone-100" : "text-stone-800"
-                          }`}
-                        >
-                          {t("abc_faster_than_players", { pct: abcPercentile.fasterThanPercent })}
-                        </span>
-                      </div>
-                      <span
-                        className={`shrink-0 px-2 py-0.5 rounded-full text-[9.5px] font-black uppercase tracking-wider tabular-nums ${theme.pillBg} ${theme.pillText}`}
-                      >
-                        {t("blocks_top_percent", { pct: abcPercentile.topPercent })}
-                      </span>
-                    </div>
-
-                    <div
-                      className={`w-full h-1.5 rounded-full overflow-hidden ${
-                        darkMode ? "bg-white/10" : "bg-stone-200/75"
+                    </>
+                  ) : (
+                    <span
+                      className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[10.5px] font-semibold tabular-nums ${
+                        darkMode
+                          ? "bg-white/10 text-stone-200"
+                          : "bg-white text-stone-700 shadow-2xs"
                       }`}
                     >
-                      <div
-                        className={`h-full w-full origin-left rounded-full transition-transform duration-[360ms] ease-out ${
-                          darkMode ? frostTheme.darkBar : frostTheme.lightBar
-                        }`}
-                        style={{
-                          transform: `scaleX(${
-                            stripBarFilled ? Math.max(0.06, abcPercentile.fasterThanPercent / 100) : 0
-                          })`,
-                        }}
-                      />
-                    </div>
-
-                    <button
-                      type="button"
-                      id="abc-victory-self-comp-btn"
-                      onClick={() => {
-                        playClickSound();
-                        setTopRunsSheetOpen(true);
-                      }}
-                      className={`w-full pt-1.5 border-t bg-transparent border-x-0 border-b-0 flex items-center justify-between gap-2 text-left cursor-pointer transition-opacity active:opacity-75 ${
-                        darkMode ? frostTheme.darkDivider : frostTheme.lightDivider
-                      }`}
-                    >
-                      <span
-                        className={`text-[11px] font-semibold truncate tabular-nums ${
-                          darkMode ? "text-stone-300" : "text-stone-700"
-                        }`}
-                      >
-                        {soloRunsSorted.length <= 1
-                          ? `#1 • ${t("abc_first_benchmark_set")}`
-                          : currentRunRank === 1
-                            ? `${t("abc_rank_of_runs", { rank: 1, count: soloRunsSorted.length })} • ${t("newRecord")}`
-                            : `${t("abc_rank_of_runs", { rank: currentRunRank, count: soloRunsSorted.length })} • +${formatTimer(gapBehindFirstSec)} ${t("abc_behind_first")}`}
-                      </span>
-                      <ChevronRight
-                        className={`w-3.5 h-3.5 shrink-0 ${
-                          darkMode ? "text-stone-400" : "text-stone-500"
-                        }`}
-                        strokeWidth={2.2}
-                        aria-hidden="true"
-                      />
-                    </button>
-                  </div>
-                </div>
-              ) : (
-                <>
-                  {wasDisconnectedMultiplayer && (
-                    <div
-                      className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[10px] font-semibold mt-1 ${
-                        darkMode ? "bg-amber-950/50 text-amber-200" : "bg-amber-50 text-amber-800"
-                      }`}
-                    >
-                      <WifiOff className="w-3 h-3 shrink-0" />
-                      <span>{t("connectionLostPersonalResult")}</span>
-                    </div>
+                      {pbReferenceTime !== null && (
+                        <>
+                          <span className="font-bold uppercase tracking-wide">
+                            {t("bestLabel")} <span className="font-mono">{formatTimer(pbReferenceTime)}</span>
+                          </span>
+                          <span className="opacity-45">•</span>
+                        </>
+                      )}
+                      <span>{errorsText}</span>
+                      <span className="opacity-45">•</span>
+                      <span>{hintsText}</span>
+                    </span>
                   )}
-
-                  {/* Compact Multiplayer Podium / Standings */}
-                  <div
-                    className={`w-full max-h-[104px] sm:max-h-[128px] overflow-y-auto overscroll-contain rounded-2xl p-1.5 flex flex-col gap-1 mt-1 ${theme.cardBg}`}
-                  >
-                    {leaderboardResults.map((player, idx) => {
-                      const isWinner =
-                        Boolean(player.isWon && !player.failed && !player.isAbandoned && !player.isPending);
-                      const rankLabel = isWinner
-                        ? idx === 0
-                          ? t("podium1st")
-                          : idx === 1
-                            ? t("podium2nd")
-                            : idx === 2
-                              ? t("podium3rd")
-                              : `${idx + 1}th`
-                        : "";
-
-                      return (
-                        <div
-                          key={player.id}
-                          className={`flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-xl text-left ${
-                            isWinner && idx === 0
-                              ? darkMode
-                                ? "bg-amber-400/18 text-amber-200"
-                                : "bg-amber-100/80 text-amber-950"
-                              : player.isMe
-                                ? darkMode
-                                  ? "bg-white/10 text-white"
-                                  : "bg-black/5 text-stone-900"
-                                : darkMode
-                                  ? "bg-white/5 text-stone-300"
-                                  : "bg-stone-100/80 text-stone-700"
-                          }`}
-                        >
-                          <div className="flex items-center gap-1.5 min-w-0 flex-1">
-                            <span className="w-5 flex items-center justify-center shrink-0">
-                              {player.failed || player.isAbandoned ? (
-                                <XCircle className="w-3.5 h-3.5 text-rose-500" />
-                              ) : player.isPending ? (
-                                <Clock className="w-3.5 h-3.5 text-amber-500 animate-spin" />
-                              ) : idx === 0 ? (
-                                <Trophy className="w-3.5 h-3.5 text-amber-500" />
-                              ) : idx <= 2 ? (
-                                <Award className="w-3.5 h-3.5 opacity-80" />
-                              ) : (
-                                <span className="font-mono text-[10px] font-bold">{rankLabel}</span>
-                              )}
-                            </span>
-                            <span className="text-xs font-bold truncate">{player.name}</span>
-                            {player.isMe && (
-                              <span
-                                className={`text-[9px] px-1.5 py-0.5 rounded font-black uppercase tracking-wider shrink-0 ${theme.pillBg} ${theme.pillText}`}
-                              >
-                                {t("youBadge")}
-                              </span>
-                            )}
-                          </div>
-
-                          <div className="shrink-0 font-mono text-xs font-bold tabular-nums">
-                            {player.failed ? (
-                              <span className="text-rose-500">{t("statusFailed")}</span>
-                            ) : player.isPending ? (
-                              <span className="text-amber-500">{t("statusSolving")}</span>
-                            ) : player.isAbandoned ? (
-                              <span className="text-rose-500">{t("statusLeft")}</span>
-                            ) : (
-                              formatTimer(player.time < 9999 ? player.time : player.elapsedTime || 0)
-                            )}
-                          </div>
-                        </div>
-                      );
-                    })}
-                  </div>
-                </>
+                </div>
               )}
             </div>
 
-            {/* Bottom Footer Tier: Localized Social Hook + Specular Primary CTA + 3 Bottom Icon Buttons */}
-            <div className="w-full shrink-0 flex flex-col gap-2 pb-0.5">
-              <p
-                className={`text-center text-[11px] font-semibold tracking-wide leading-tight px-2 ${
-                  darkMode ? "text-stone-400" : "text-stone-500"
+            {/* Beat B + Beat C: Frosted Percentile Card + Inline 3-Row Solo Podium (OR Multiplayer Room Standings) */}
+            {!isMultiplayer ? (
+              <div
+                className={`mt-3 w-full rounded-2xl px-3.5 py-2.5 flex flex-col gap-2 text-left transition-[opacity,transform] ${
+                  isSkipping || instantReveal ? "duration-[150ms]" : "duration-[280ms]"
+                } ease-out ${cardVisible ? "opacity-100 translate-y-0" : "opacity-0 translate-y-2.5"} ${
+                  darkMode ? frostTheme.darkCard : frostTheme.lightCard
                 }`}
               >
-                {t("challengeSocialHook")}
-              </p>
+                <div className="flex items-center justify-between gap-2">
+                  <div className="min-w-0 flex items-center gap-1.5">
+                    <TrendingUp
+                      className="w-3.5 h-3.5 shrink-0"
+                      style={{ color: theme.accentHex }}
+                      strokeWidth={2.3}
+                      aria-hidden="true"
+                    />
+                    <span
+                      className={`text-[11.5px] font-semibold truncate tabular-nums ${
+                        darkMode ? "text-stone-100" : "text-stone-800"
+                      }`}
+                    >
+                      {t("abc_faster_than_players", { pct: pctAnimatedValue })}
+                    </span>
+                  </div>
+                  <span
+                    style={
+                      topPillPopped && !instantReveal && !isSkipping
+                        ? { animation: "abcTopPillPop 220ms cubic-bezier(0.22, 1, 0.36, 1) forwards" }
+                        : undefined
+                    }
+                    className={`shrink-0 px-2 py-0.5 rounded-full text-[9.5px] font-black uppercase tracking-wider tabular-nums transition-opacity duration-150 ${
+                      topPillPopped ? "opacity-100" : "opacity-0"
+                    } ${theme.pillBg} ${theme.pillText}`}
+                  >
+                    {t("blocks_top_percent", { pct: abcPercentile.topPercent })}
+                  </span>
+                </div>
 
-              {/* Row 1: Dynamic Social/Challenge Primary CTA with subtle specular sheen */}
+                <div
+                  className={`w-full h-1.5 rounded-full overflow-hidden ${
+                    darkMode ? "bg-white/10" : "bg-stone-200/75"
+                  }`}
+                >
+                  <div
+                    className={`h-full w-full origin-left rounded-full ease-out ${
+                      isSkipping || instantReveal
+                        ? "transition-transform duration-[150ms]"
+                        : "transition-transform duration-[520ms]"
+                    } ${darkMode ? frostTheme.darkBar : frostTheme.lightBar}`}
+                    style={{
+                      transform: `scaleX(${
+                        stripBarFilled ? Math.max(0.06, abcPercentile.fasterThanPercent / 100) : 0
+                      })`,
+                    }}
+                  />
+                </div>
+
+                {/* Inline 3-Row Solo Podium (tap opens full Top 5 Runs sheet) */}
+                <button
+                  type="button"
+                  id="abc-victory-self-comp-btn"
+                  onClick={() => {
+                    playClickSound();
+                    setTopRunsSheetOpen(true);
+                  }}
+                  className={`w-full pt-2 border-t bg-transparent border-x-0 border-b-0 flex flex-col gap-1.5 text-left cursor-pointer ${
+                    darkMode ? frostTheme.darkDivider : frostTheme.lightDivider
+                  }`}
+                >
+                  {inlinePodiumEntries.map((entry, idx) => {
+                    const isJumbo = entry.isCurrent;
+                    const showRow = isJumbo ? jumboEntered : podiumRowsVisible;
+                    const isTopSpotJumbo = isJumbo && isTopSpotSlam;
+                    const yieldDownOffset = isTopSpotSlam && entry.rank === 2 && !jumboEntered && !instantReveal && !isSkipping;
+
+                    return (
+                      <div
+                        key={entry.id}
+                        style={{
+                          transitionDelay:
+                            !isJumbo && podiumRowsVisible && !instantReveal && !isSkipping
+                              ? `${idx * 110}ms`
+                              : "0ms",
+                          ...(isTopSpotJumbo && jumboEntered && !instantReveal && !isSkipping
+                            ? {
+                                animation:
+                                  "abcJumboSlam 340ms cubic-bezier(0.22, 1, 0.36, 1) forwards",
+                              }
+                            : yieldDownOffset
+                              ? { transform: "translate3d(0, -18px, 0)" }
+                              : undefined),
+                        }}
+                        className={`relative overflow-hidden w-full flex items-center justify-between gap-2 rounded-xl transition-[opacity,transform] ${
+                          isSkipping || instantReveal ? "duration-[150ms]" : "duration-[260ms]"
+                        } ease-out ${
+                          showRow ? "opacity-100 translate-y-0" : "opacity-0 translate-y-2"
+                        } ${
+                          isJumbo
+                            ? `py-2.5 px-3 ring-1 ${
+                                isTopSpotJumbo
+                                  ? darkMode
+                                    ? "bg-amber-400/14 ring-amber-400/45 shadow-[0_0_20px_rgba(251,191,36,0.16)]"
+                                    : "bg-amber-50/90 ring-amber-400/55 shadow-[0_6px_18px_rgba(245,158,11,0.14)]"
+                                  : darkMode
+                                    ? "bg-white/12 ring-white/20 shadow-[0_4px_14px_rgba(0,0,0,0.28)]"
+                                    : "bg-white/95 ring-black/10 shadow-[0_4px_14px_rgba(15,23,42,0.07)]"
+                              }`
+                            : `py-1.5 px-2.5 ${
+                                darkMode
+                                  ? "bg-white/[0.04] text-stone-300"
+                                  : "bg-stone-100/80 text-stone-700"
+                              }`
+                        }`}
+                      >
+                        {/* Bright Luminous Specular "Zing" Flash across #1 Jumbo Row on slam impact */}
+                        {isTopSpotJumbo && zingSwept && !instantReveal && !isSkipping && (
+                          <div
+                            aria-hidden="true"
+                            style={{
+                              animation: "abcZingSweep 420ms ease-out forwards",
+                              background: darkMode
+                                ? "linear-gradient(90deg, transparent, rgba(253,224,71,0.34), rgba(110,231,183,0.28), transparent)"
+                                : "linear-gradient(90deg, transparent, rgba(255,255,255,0.85), rgba(253,224,71,0.42), transparent)",
+                            }}
+                            className="pointer-events-none absolute inset-y-0 left-0 w-2/3 z-0"
+                          />
+                        )}
+
+                        <div className="relative z-10 min-w-0 flex items-center gap-2">
+                          {/* Rank / Trophy Slam Badge */}
+                          {entry.rank === 1 && (trophySlammed || !isTopSpotSlam) ? (
+                            <span
+                              style={
+                                isTopSpotJumbo && trophySlammed && !instantReveal && !isSkipping
+                                  ? {
+                                      animation:
+                                        "abcTrophyBadgePop 280ms cubic-bezier(0.22, 1, 0.36, 1) forwards",
+                                    }
+                                  : undefined
+                              }
+                              className={`w-6 h-6 rounded-lg inline-flex items-center justify-center shrink-0 ${
+                                darkMode
+                                  ? "bg-amber-400/20 text-amber-300 shadow-[0_0_12px_rgba(251,191,36,0.32)]"
+                                  : "bg-amber-100 text-amber-700 shadow-[0_2px_8px_rgba(245,158,11,0.22)]"
+                              }`}
+                            >
+                              <Trophy className="w-3.5 h-3.5" strokeWidth={2.4} aria-hidden="true" />
+                            </span>
+                          ) : (
+                            <span
+                              className={`w-6 text-center font-mono text-[11px] font-bold tabular-nums shrink-0 ${
+                                isJumbo
+                                  ? darkMode
+                                    ? "text-white"
+                                    : "text-stone-900"
+                                  : "opacity-65"
+                              }`}
+                            >
+                              #{entry.rank}
+                            </span>
+                          )}
+
+                          <div className="min-w-0 flex flex-col">
+                            <div className="flex items-center gap-1.5 min-w-0">
+                              <span
+                                className={`truncate ${
+                                  isJumbo
+                                    ? `text-xs font-extrabold ${
+                                        darkMode ? "text-white" : "text-stone-900"
+                                      }`
+                                    : "text-[11px] font-semibold"
+                                }`}
+                              >
+                                {formatAbcRunDate(entry.dateMs)}
+                              </span>
+                              {isJumbo && (
+                                <span
+                                  className={`shrink-0 px-1.5 py-0.5 rounded-md text-[9px] font-black uppercase tracking-wider ${theme.pillBg} ${theme.pillText}`}
+                                >
+                                  {t("abc_now_badge")}
+                                </span>
+                              )}
+                            </div>
+
+                            {isJumbo && (
+                              <span
+                                className={`text-[10px] font-semibold truncate ${
+                                  isTopSpotJumbo
+                                    ? darkMode
+                                      ? "text-amber-300"
+                                      : "text-amber-700"
+                                    : darkMode
+                                      ? "text-stone-400"
+                                      : "text-stone-500"
+                                }`}
+                              >
+                                {soloRunsSorted.length === 1
+                                  ? t("abc_first_benchmark_set")
+                                  : entry.rank === 1
+                                    ? t("abc_trophy_king_sub")
+                                    : t("abc_just_behind_first", {
+                                        gap: formatTimer(gapBehindFirstSec),
+                                      })}
+                              </span>
+                            )}
+                          </div>
+                        </div>
+
+                        <div className="relative z-10 flex items-center gap-1.5 shrink-0">
+                          <span
+                            className={`font-mono font-bold tabular-nums ${
+                              isJumbo
+                                ? `text-sm font-extrabold ${
+                                    darkMode ? "text-white" : "text-stone-900"
+                                  }`
+                                : "text-[11.5px]"
+                            }`}
+                          >
+                            {formatTimer(entry.timeSec)}
+                          </span>
+                          {idx === 0 && (
+                            <ChevronRight
+                              className={`w-3.5 h-3.5 shrink-0 opacity-60 ${
+                                darkMode ? "text-stone-300" : "text-stone-500"
+                              }`}
+                              strokeWidth={2.2}
+                              aria-hidden="true"
+                            />
+                          )}
+                        </div>
+                      </div>
+                    );
+                  })}
+                </button>
+              </div>
+            ) : (
+              <div className="mt-3 w-full flex flex-col items-center">
+                {wasDisconnectedMultiplayer && (
+                  <div
+                    className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[10px] font-semibold mb-1.5 ${
+                      darkMode ? "bg-amber-950/50 text-amber-200" : "bg-amber-50 text-amber-800"
+                    }`}
+                  >
+                    <WifiOff className="w-3 h-3 shrink-0" />
+                    <span>{t("connectionLostPersonalResult")}</span>
+                  </div>
+                )}
+
+                {/* Compact Multiplayer Podium / Standings */}
+                <div
+                  className={`w-full max-h-[118px] sm:max-h-[138px] overflow-y-auto overscroll-contain rounded-2xl p-1.5 flex flex-col gap-1 ${theme.cardBg}`}
+                >
+                  {leaderboardResults.map((player, idx) => {
+                    const isWinner =
+                      Boolean(player.isWon && !player.failed && !player.isAbandoned && !player.isPending);
+                    const rankLabel = isWinner
+                      ? idx === 0
+                        ? t("podium1st")
+                        : idx === 1
+                          ? t("podium2nd")
+                          : idx === 2
+                            ? t("podium3rd")
+                            : `${idx + 1}th`
+                      : "";
+
+                    return (
+                      <div
+                        key={player.id}
+                        className={`flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-xl text-left ${
+                          isWinner && idx === 0
+                            ? darkMode
+                              ? "bg-amber-400/18 text-amber-200"
+                              : "bg-amber-100/80 text-amber-950"
+                            : player.isMe
+                              ? darkMode
+                                ? "bg-white/10 text-white"
+                                : "bg-black/5 text-stone-900"
+                              : darkMode
+                                ? "bg-white/5 text-stone-300"
+                                : "bg-stone-100/80 text-stone-700"
+                        }`}
+                      >
+                        <div className="flex items-center gap-1.5 min-w-0 flex-1">
+                          <span className="w-5 flex items-center justify-center shrink-0">
+                            {player.failed || player.isAbandoned ? (
+                              <XCircle className="w-3.5 h-3.5 text-rose-500" />
+                            ) : player.isPending ? (
+                              <Clock className="w-3.5 h-3.5 text-amber-500 animate-spin" />
+                            ) : idx === 0 ? (
+                              <Trophy className="w-3.5 h-3.5 text-amber-500" />
+                            ) : idx <= 2 ? (
+                              <Award className="w-3.5 h-3.5 opacity-80" />
+                            ) : (
+                              <span className="font-mono text-[10px] font-bold">{rankLabel}</span>
+                            )}
+                          </span>
+                          <span className="text-xs font-bold truncate">{player.name}</span>
+                          {player.isMe && (
+                            <span
+                              className={`text-[9px] px-1.5 py-0.5 rounded font-black uppercase tracking-wider shrink-0 ${theme.pillBg} ${theme.pillText}`}
+                            >
+                              {t("youBadge")}
+                            </span>
+                          )}
+                        </div>
+
+                        <div className="shrink-0 font-mono text-xs font-bold tabular-nums">
+                          {player.failed ? (
+                            <span className="text-rose-500">{t("statusFailed")}</span>
+                          ) : player.isPending ? (
+                            <span className="text-amber-500">{t("statusSolving")}</span>
+                          ) : player.isAbandoned ? (
+                            <span className="text-rose-500">{t("statusLeft")}</span>
+                          ) : (
+                            formatTimer(player.time < 9999 ? player.time : player.elapsedTime || 0)
+                          )}
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
+
+            {/* Beat D (1520–1780ms): Earning & Session-Velocity Bottom Dock */}
+            <div
+              className={`mt-4 w-full shrink-0 flex flex-col gap-2.5 transition-[opacity,transform] ${
+                isSkipping || instantReveal ? "duration-[150ms]" : "duration-[260ms]"
+              } ease-out ${dockVisible ? "opacity-100 translate-y-0" : "opacity-0 translate-y-4 pointer-events-none"}`}
+            >
+              {/* Full-Width Primary Pill: ▶ NEW PUZZLE */}
               <button
                 type="button"
-                id="abc-victory-challenge-btn"
-                onClick={handleChallengeAction}
-                className={`animate-shimmer-sweep w-full py-3.5 px-4 rounded-2xl flex items-center justify-center gap-2 font-sans font-black text-xs tracking-wider uppercase transition-all shadow-md active:scale-98 border-none cursor-pointer text-white bg-purple-700 hover:bg-purple-800 dark:bg-purple-800 dark:hover:bg-purple-700 leading-normal ${
-                  !isOnline ? "opacity-75" : ""
-                }`}
+                id="abc-victory-play-again-btn"
+                onClick={handlePlayAgainAction}
+                className={`${dockVisible ? "animate-shimmer-sweep" : ""} w-full py-3.5 px-4 rounded-2xl flex items-center justify-center gap-2 font-sans font-black text-xs tracking-wider uppercase transition-all shadow-md active:scale-98 border-none cursor-pointer leading-normal ${theme.ctaPrimary} ${theme.ctaPrimaryText}`}
               >
-                {primaryCtaConfig.icon}
-                <span className="leading-normal">{primaryCtaConfig.text}</span>
+                <Play className="w-4 h-4 fill-current shrink-0" strokeWidth={2.2} />
+                <span className="leading-normal">{t("abc_dock_new_puzzle")}</span>
               </button>
 
-              {/* Row 2: 3 Labeled Session-Velocity Pill Buttons (Home | Replay | New) */}
-              <div className="flex w-full gap-3">
+              {/* Bottom 3-Pill Row: ← Home | ↻ Replay | 👥 Challenge */}
+              <div className="flex w-full gap-2.5">
                 <button
                   type="button"
                   id="abc-victory-back-btn"
@@ -2147,24 +2673,26 @@ export const AbcVictoryFinale: React.FC<AbcVictoryFinaleProps> = ({
 
                 <button
                   type="button"
-                  id="abc-victory-play-again-btn"
-                  onClick={handlePlayAgainAction}
-                  aria-label={t("newPuzzleTooltip")}
-                  title={t("newPuzzleTooltip")}
-                  className={`flex-1 h-[52px] sm:h-[56px] rounded-[20px] flex flex-col items-center justify-center gap-0.5 py-1.5 transition-all shadow-[0_4px_12px_rgba(0,0,0,0.02)] active:scale-95 border-none cursor-pointer ${
+                  id="abc-victory-challenge-btn"
+                  onClick={handleChallengeAction}
+                  aria-label={isNewRecordAchieved ? t("abc_dock_beat_time") : t("abc_dock_challenge")}
+                  title={isNewRecordAchieved ? t("abc_dock_beat_time") : t("abc_dock_challenge")}
+                  className={`flex-1 h-[52px] sm:h-[56px] rounded-[20px] flex flex-col items-center justify-center gap-0.5 py-1.5 transition-all shadow-[0_4px_12px_rgba(0,0,0,0.02)] active:scale-95 cursor-pointer ${
+                    !isOnline ? "opacity-75" : ""
+                  } ${
                     darkMode
-                      ? "bg-purple-900/40 hover:bg-purple-900/60 text-purple-200"
-                      : "bg-purple-100 hover:bg-purple-200 text-purple-900"
+                      ? "bg-purple-950/55 hover:bg-purple-900/65 border border-purple-400/35 text-purple-200"
+                      : "bg-purple-100/90 hover:bg-purple-200/90 border border-purple-300/70 text-purple-800"
                   }`}
                 >
-                  <Shuffle className="w-5 h-5" strokeWidth={1.9} />
-                  <span className="text-[10px] font-bold leading-none tracking-wide">
-                    {t("abc_dock_new")}
+                  <Users className="w-5 h-5" strokeWidth={1.9} />
+                  <span className="text-[10px] font-bold leading-none tracking-wide truncate max-w-full px-1">
+                    {isNewRecordAchieved ? t("abc_dock_beat_time") : t("abc_dock_challenge")}
                   </span>
                 </button>
               </div>
             </div>
-          </motion.section>
+          </section>
         </div>
       </motion.div>
 

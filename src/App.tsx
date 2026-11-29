@@ -13973,7 +13973,7 @@ export default function App() {
         const isVictory = !boardState.currentMistakesCount || 
           (boardState.maxMistakesLimit ? boardState.currentMistakesCount < boardState.maxMistakesLimit : true);
         const isAbcVictory = isVictory && resolveSudokuVariant(boardState?.variant) === "abc";
-        const delayMs = isAbcVictory ? 1190 : isVictory ? 1400 : 0;
+        const delayMs = isAbcVictory ? 1360 : isVictory ? 1400 : 0;
 
         if (abcGatherTimeoutRef.current) {
           clearTimeout(abcGatherTimeoutRef.current);
@@ -13985,7 +13985,7 @@ export default function App() {
         }
 
         if (isAbcVictory) {
-          // 0–150ms settle, 150–950ms inward A–I wave, 950–1190ms (240ms) beat1_gather before Royal Fanfare downbeat
+          // 0–150ms settle, 150–800ms visible inward A–I wave + 240ms hold, 1040–1360ms beat1_gather before Royal Fanfare
           abcGatherTimeoutRef.current = setTimeout(() => {
             if (!isDailyBoardContextRef.current && !isDailyRoomRef.current) {
               setAbcFinaleState(prev => ({
@@ -13995,7 +13995,7 @@ export default function App() {
               }));
             }
             abcGatherTimeoutRef.current = null;
-          }, 950);
+          }, 1040);
         }
 
         gameOverTimeoutRef.current = setTimeout(() => {
@@ -25022,32 +25022,48 @@ export default function App() {
                   <div
                     className={`w-full flex items-center justify-center p-0.5 relative rounded-xl ${
                       resolveSudokuVariant(boardState?.variant) === "abc" &&
-                      abcFinaleState.phase !== "idle" &&
+                      (abcFinaleState.phase !== "idle" || isVictoryActive) &&
                       !abcFinaleState.reviewMode
                         ? "overflow-visible"
                         : "overflow-hidden"
                     }`}
-                    style={
-                      resolveSudokuVariant(boardState?.variant) === "abc" &&
-                      abcFinaleState.phase !== "idle" &&
-                      !abcFinaleState.reviewMode &&
-                      !(typeof window !== "undefined" && window.matchMedia?.("(prefers-reduced-motion: reduce)").matches)
-                        ? abcFinaleState.phase === "beat2_condense"
-                          ? {
-                              transform: "translate3d(0, -135px, 0) scale(0.78)",
-                              opacity: 0,
-                              transition:
-                                "transform 380ms cubic-bezier(0.22, 1, 0.36, 1), opacity 380ms cubic-bezier(0.22, 1, 0.36, 1)",
-                              willChange: "transform, opacity",
-                            }
-                          : {
-                              transform: "translate3d(0, -8px, 0) scale(1.02)",
-                              opacity: 1,
-                              transition: "transform 240ms cubic-bezier(0.22, 1, 0.36, 1)",
-                              willChange: "transform, opacity",
-                            }
-                        : undefined
-                    }
+                    style={(() => {
+                      const isAbcLiveBoard = resolveSudokuVariant(boardState?.variant) === "abc" && !abcFinaleState.reviewMode;
+                      const reduced = typeof window !== "undefined" && window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+                      if (!isAbcLiveBoard || reduced) return undefined;
+                      if (abcFinaleState.phase === "beat2_condense") {
+                        return {
+                          transform: "translate3d(0, -108px, 0) scale(0.84)",
+                          opacity: 0,
+                          transition:
+                            "transform 300ms cubic-bezier(0.22, 1, 0.36, 1), opacity 280ms ease-out",
+                          willChange: "transform, opacity",
+                        };
+                      }
+                      if (abcFinaleState.phase === "beat1_gather") {
+                        return {
+                          transform: "translate3d(0, -8px, 0) scale(1.03)",
+                          opacity: 1,
+                          boxShadow: darkMode
+                            ? "0 0 28px rgba(56, 189, 248, 0.28)"
+                            : "0 0 26px rgba(16, 185, 129, 0.22)",
+                          transition:
+                            "transform 260ms cubic-bezier(0.22, 1, 0.36, 1), box-shadow 260ms ease-out",
+                          willChange: "transform, opacity",
+                        };
+                      }
+                      if (isVictoryActive && boardState?.isGameOver) {
+                        return {
+                          transform: "translate3d(0, 0, 0) scale(1.01)",
+                          boxShadow: darkMode
+                            ? "0 0 24px rgba(56, 189, 248, 0.24)"
+                            : "0 0 22px rgba(16, 185, 129, 0.18)",
+                          transition: "transform 280ms ease-out, box-shadow 280ms ease-out",
+                          willChange: "transform",
+                        };
+                      }
+                      return undefined;
+                    })()}
                   >
                     <SudokuBoard
                       boardState={boardState}
