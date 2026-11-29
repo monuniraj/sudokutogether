@@ -14878,7 +14878,8 @@ export default function App() {
     const resolvedSudokuVariant: SudokuVariant = resolveSudokuVariant(
       shareMeta?.sudokuVariant ??
         (notificationResultModal?.roomCode === roomCode ? notificationResultModal?.sudokuVariant : undefined) ??
-        (activeGameId === roomCode || rematchGameId === roomCode ? boardState?.variant : undefined)
+        (activeGameId === roomCode || rematchGameId === roomCode ? boardState?.variant : undefined) ??
+        createRoomSudokuVariantRef.current
     );
     const variantTag = !isBlocksShare && !isMemoryShare ? getSudokuVariantTag(resolvedSudokuVariant) : "";
     const gameQueryParam = isMemoryShare
@@ -15413,7 +15414,10 @@ export default function App() {
     const uId = auth.currentUser?.uid || authUser?.uid || (userProfile?.id && !userProfile.id.startsWith("GUEST_") ? userProfile.id : null) || userProfile?.id || "GUEST_ANON";
     const userTime = isFailed ? 9999 : sessionSeconds;
 
+    const activeBoardVariant = resolveSudokuVariant(boardState.variant);
     setRematchMatchMode("replay");
+    setCreateRoomSudokuVariant(activeBoardVariant);
+    createRoomSudokuVariantRef.current = activeBoardVariant;
     setChallengeDifficulty(difficulty);
     setChallengeMistakeLimit(mistakeLimitEnabled ? (boardState.maxMistakesLimit || 3) : 999);
     setChallengeHintLimit(boardState.maxHintsLimit !== undefined ? boardState.maxHintsLimit : 3);
@@ -15463,7 +15467,7 @@ export default function App() {
 
       (async () => {
         try {
-          await ensureCanonicalRoomProvisioned(seed, difficulty, boardState, solutionGrid);
+          await ensureCanonicalRoomProvisioned(seed, difficulty, boardState, solutionGrid, activeBoardVariant);
 
           await setDoc(doc(db, "rooms", roomCode, "players", uId), {
             id: uId,
@@ -24949,7 +24953,13 @@ export default function App() {
 
                   {/* 2. CENTER CANVAS: Corner-to-Corner Sudoku grid with custom border hierarchy and height-aware sizing */}
                   <div
-                    className="w-full flex items-center justify-center p-0.5 overflow-hidden relative rounded-xl"
+                    className={`w-full flex items-center justify-center p-0.5 relative rounded-xl ${
+                      resolveSudokuVariant(boardState?.variant) === "abc" &&
+                      abcFinaleState.phase !== "idle" &&
+                      !abcFinaleState.reviewMode
+                        ? "overflow-visible"
+                        : "overflow-hidden"
+                    }`}
                     style={
                       resolveSudokuVariant(boardState?.variant) === "abc" &&
                       abcFinaleState.phase !== "idle" &&
@@ -25502,6 +25512,7 @@ export default function App() {
                   reviewMode={abcFinaleState.reviewMode}
                   burstKey={abcFinaleState.burstKey}
                   darkMode={darkMode}
+                  boardStyle={sudokuBoardStyle}
                   difficulty={(boardState.difficulty || difficulty) as Difficulty}
                   boardState={boardState}
                   solutionGrid={solutionGrid}
@@ -25533,7 +25544,8 @@ export default function App() {
                       boardState?.seed ?? challengeSeed ?? undefined,
                       (boardState?.difficulty || difficulty) as Difficulty,
                       boardState,
-                      solutionGrid
+                      solutionGrid,
+                      resolveSudokuVariant(boardState?.variant)
                     );
                   }}
                   onClose={() => {
@@ -25594,6 +25606,28 @@ export default function App() {
                   }}
                   onChallengeFriends={handleSoloChallengeFriends}
                   onSameGameReplay={async () => {
+                    if (!isTrueMultiplayer) {
+                      clearPendingVictoryTimers();
+                      setIsVictoryActive(false);
+                      setShowGameOverModal(false);
+                      setWasDisconnectedMultiplayer(false);
+                      setAbcFinaleState(prev => ({ phase: "idle", reviewMode: false, burstKey: prev.burstKey }));
+                      const isCustomReplay = boardState?.gameMode === "custom" && Boolean(boardState?.initialGrid);
+                      generateAndSetNewPuzzle(
+                        difficulty,
+                        boardState?.seed,
+                        undefined,
+                        undefined,
+                        undefined,
+                        isCustomReplay ? { puzzle: boardState?.initialGrid, solution: solutionGrid } : undefined,
+                        false,
+                        isCustomReplay ? "custom" : undefined,
+                        undefined,
+                        resolveSudokuVariant(boardState?.variant ?? "abc")
+                      );
+                      setIsTimerPaused(false);
+                      return;
+                    }
                     if (!isOnline || (typeof navigator !== "undefined" && navigator.onLine === false)) {
                       triggerHapticTap(vibrations);
                       showToast(t("noInternetConnection") || "No internet connection", "offline");
