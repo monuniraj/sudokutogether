@@ -1907,6 +1907,13 @@ export const AbcVictoryFinale: React.FC<AbcVictoryFinaleProps> = ({
     return idx >= 0 ? idx + 1 : 1;
   }, [isMultiplayer, leaderboardResults]);
 
+  const [mpVisibleLimit, setMpVisibleLimit] = useState<number>(10);
+  useEffect(() => {
+    if (!isOpen) {
+      setMpVisibleLimit(10);
+    }
+  }, [isOpen, roomCode]);
+
   const formatOrdinalRank = useCallback(
     (rank: number): string => {
       if (rank === 1) return t("memory_rank_1st");
@@ -2506,8 +2513,8 @@ export const AbcVictoryFinale: React.FC<AbcVictoryFinaleProps> = ({
                       {abcPercentile.isTop30OrBetter
                         ? t("abc_faster_than_players", { pct: pctAnimatedValue })
                         : t("abc_reach_top_30", {
-                            time: formatTimer(abcPercentile.top30TargetSec),
-                          })}
+                          time: formatTimer(abcPercentile.top30TargetSec),
+                        })}
                     </span>
                   </div>
                   <span
@@ -2537,13 +2544,12 @@ export const AbcVictoryFinale: React.FC<AbcVictoryFinaleProps> = ({
                       : "transition-transform duration-[520ms]"
                       } ${darkMode ? frostTheme.darkBar : frostTheme.lightBar}`}
                     style={{
-                      transform: `scaleX(${
-                        stripBarFilled
-                          ? abcPercentile.isTop30OrBetter
-                            ? Math.max(0.06, abcPercentile.fasterThanPercent / 100)
-                            : abcPercentile.sub70BarPercent / 100
-                          : 0
-                      })`,
+                      transform: `scaleX(${stripBarFilled
+                        ? abcPercentile.isTop30OrBetter
+                          ? Math.max(0.06, abcPercentile.fasterThanPercent / 100)
+                          : abcPercentile.sub70BarPercent / 100
+                        : 0
+                        })`,
                     }}
                   />
                 </div>
@@ -2590,23 +2596,18 @@ export const AbcVictoryFinale: React.FC<AbcVictoryFinaleProps> = ({
                               ? { transform: "translate3d(0, -18px, 0)" }
                               : undefined),
                         }}
-                        className={`relative overflow-hidden w-full flex items-center justify-between gap-2 rounded-xl transition-[opacity,transform] ${
-                          isSkipping || instantReveal ? "duration-[150ms]" : "duration-[260ms]"
-                        } ease-out ${
-                          showRow ? "opacity-100 translate-y-0" : "opacity-0 translate-y-2"
-                        } ${
-                          isJumbo
-                            ? `py-2.5 px-3 ${theme.jumboRowBorder} ring-1 ${theme.jumboRowBg} ${
-                                isTopSpotJumbo
-                                  ? `${theme.jumboRowTopRing} ${theme.jumboTopShadow}`
-                                  : `${theme.jumboRowRing} ${theme.jumboShadow}`
-                              }`
-                            : `py-1.5 px-2.5 ${
-                                darkMode
-                                  ? "bg-white/[0.04] text-stone-300"
-                                  : "bg-stone-100/80 text-stone-700"
-                              }`
-                        }`}
+                        className={`relative overflow-hidden w-full flex items-center justify-between gap-2 rounded-xl transition-[opacity,transform] ${isSkipping || instantReveal ? "duration-[150ms]" : "duration-[260ms]"
+                          } ease-out ${showRow ? "opacity-100 translate-y-0" : "opacity-0 translate-y-2"
+                          } ${isJumbo
+                            ? `py-2.5 px-3 ${theme.jumboRowBorder} ring-1 ${theme.jumboRowBg} ${isTopSpotJumbo
+                              ? `${theme.jumboRowTopRing} ${theme.jumboTopShadow}`
+                              : `${theme.jumboRowRing} ${theme.jumboShadow}`
+                            }`
+                            : `py-1.5 px-2.5 ${darkMode
+                              ? "bg-white/[0.04] text-stone-300"
+                              : "bg-stone-100/80 text-stone-700"
+                            }`
+                          }`}
                       >
                         {/* Bright Luminous Specular "Zing" Flash across #1 Jumbo Row on slam impact */}
                         {isTopSpotJumbo && zingSwept && !instantReveal && !isSkipping && (
@@ -2676,9 +2677,8 @@ export const AbcVictoryFinale: React.FC<AbcVictoryFinaleProps> = ({
 
                             {isJumbo && (
                               <span
-                                className={`text-[10px] font-semibold truncate ${
-                                  isTopSpotJumbo ? theme.jumboSubText : theme.jumboSubTextMuted
-                                }`}
+                                className={`text-[10px] font-semibold truncate ${isTopSpotJumbo ? theme.jumboSubText : theme.jumboSubTextMuted
+                                  }`}
                               >
                                 {soloRunsSorted.length === 1
                                   ? t("abc_first_benchmark_set")
@@ -2721,78 +2721,141 @@ export const AbcVictoryFinale: React.FC<AbcVictoryFinaleProps> = ({
                   </div>
                 )}
 
-                {/* Compact Multiplayer Podium / Standings */}
-                <div
-                  className={`w-full max-h-[118px] sm:max-h-[138px] overflow-y-auto overscroll-contain rounded-2xl p-1.5 flex flex-col gap-1 ${theme.cardBg}`}
-                >
-                  {leaderboardResults.map((player, idx) => {
-                    const isWinner =
-                      Boolean(player.isWon && !player.failed && !player.isAbandoned && !player.isPending);
-                    const rankLabel = isWinner
-                      ? idx === 0
-                        ? t("podium1st")
-                        : idx === 1
-                          ? t("podium2nd")
-                          : idx === 2
-                            ? t("podium3rd")
-                            : `${idx + 1}th`
-                      : "";
+                {/* Compact Multiplayer Podium / Standings (Top 10 initial + 10-row expand up to 50 + pinned You row) */}
+                {(() => {
+                  const mpCappedTotal = Math.min(50, leaderboardResults.length);
+                  const visibleMpResults = leaderboardResults.slice(0, Math.min(mpVisibleLimit, 50));
+                  const myMpIndex = leaderboardResults.findIndex((r) => r.isMe);
+                  const myMpEntry = myMpIndex >= 0 ? leaderboardResults[myMpIndex] : null;
+                  const showPinnedMpSelf = Boolean(myMpEntry && myMpIndex >= visibleMpResults.length);
+                  const remainingMpCount = Math.min(10, Math.max(0, mpCappedTotal - visibleMpResults.length));
+                  return (
+                    <div className={`w-full rounded-2xl p-1.5 flex flex-col gap-1 ${theme.cardBg}`}>
+                      <div className="w-full max-h-[118px] sm:max-h-[138px] overflow-y-auto overscroll-contain flex flex-col gap-1">
+                        {visibleMpResults.map((player, idx) => {
+                          const isWinner =
+                            Boolean(player.isWon && !player.failed && !player.isAbandoned && !player.isPending);
+                          const rankLabel = isWinner
+                            ? idx === 0
+                              ? t("podium1st")
+                              : idx === 1
+                                ? t("podium2nd")
+                                : idx === 2
+                                  ? t("podium3rd")
+                                  : `${idx + 1}th`
+                            : "";
 
-                    return (
-                      <div
-                        key={player.id}
-                        className={`flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-xl text-left ${isWinner && idx === 0
-                          ? darkMode
-                            ? "bg-amber-400/18 text-amber-200"
-                            : "bg-amber-100/80 text-amber-950"
-                          : player.isMe
-                            ? darkMode
-                              ? "bg-white/10 text-white"
-                              : "bg-black/5 text-stone-900"
-                            : darkMode
-                              ? "bg-white/5 text-stone-300"
-                              : "bg-stone-100/80 text-stone-700"
-                          }`}
-                      >
-                        <div className="flex items-center gap-1.5 min-w-0 flex-1">
-                          <span className="w-5 flex items-center justify-center shrink-0">
-                            {player.failed || player.isAbandoned ? (
-                              <XCircle className="w-3.5 h-3.5 text-rose-500" />
-                            ) : player.isPending ? (
-                              <Clock className="w-3.5 h-3.5 text-amber-500 animate-spin" />
-                            ) : idx === 0 ? (
-                              <Trophy className="w-3.5 h-3.5 text-amber-500" />
-                            ) : idx <= 2 ? (
-                              <Award className="w-3.5 h-3.5 opacity-80" />
-                            ) : (
-                              <span className="font-mono text-[10px] font-bold">{rankLabel}</span>
-                            )}
-                          </span>
-                          <span className="text-xs font-bold truncate">{player.name}</span>
-                          {player.isMe && (
-                            <span
-                              className={`text-[9px] px-1.5 py-0.5 rounded font-black uppercase tracking-wider shrink-0 ${theme.pillBg} ${theme.pillText}`}
+                          return (
+                            <div
+                              key={player.id}
+                              className={`flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-xl text-left ${isWinner && idx === 0
+                                ? darkMode
+                                  ? "bg-amber-400/18 text-amber-200"
+                                  : "bg-amber-100/80 text-amber-950"
+                                : player.isMe
+                                  ? darkMode
+                                    ? "bg-white/10 text-white"
+                                    : "bg-black/5 text-stone-900"
+                                  : darkMode
+                                    ? "bg-white/5 text-stone-300"
+                                    : "bg-stone-100/80 text-stone-700"
+                                }`}
                             >
-                              {t("youBadge")}
-                            </span>
-                          )}
-                        </div>
+                              <div className="flex items-center gap-1.5 min-w-0 flex-1">
+                                <span className="w-5 flex items-center justify-center shrink-0 tabular-nums">
+                                  {player.failed || player.isAbandoned ? (
+                                    <XCircle className="w-3.5 h-3.5 text-rose-500" />
+                                  ) : player.isPending ? (
+                                    <Clock className="w-3.5 h-3.5 text-amber-500 animate-spin" />
+                                  ) : idx === 0 ? (
+                                    <Trophy className="w-3.5 h-3.5 text-amber-500" />
+                                  ) : idx <= 2 ? (
+                                    <Award className="w-3.5 h-3.5 opacity-80" />
+                                  ) : (
+                                    <span className="font-mono text-[10px] font-bold">{rankLabel}</span>
+                                  )}
+                                </span>
+                                <span className="text-xs font-bold truncate">{player.name}</span>
+                                {player.isMe && (
+                                  <span
+                                    className={`text-[9px] px-1.5 py-0.5 rounded font-black uppercase tracking-wider shrink-0 ${theme.pillBg} ${theme.pillText}`}
+                                  >
+                                    {t("youBadge")}
+                                  </span>
+                                )}
+                              </div>
 
-                        <div className="shrink-0 font-mono text-xs font-bold tabular-nums">
-                          {player.failed ? (
-                            <span className="text-rose-500">{t("statusFailed")}</span>
-                          ) : player.isPending ? (
-                            <span className="text-amber-500">{t("statusSolving")}</span>
-                          ) : player.isAbandoned ? (
-                            <span className="text-rose-500">{t("statusLeft")}</span>
-                          ) : (
-                            formatTimer(player.time < 9999 ? player.time : player.elapsedTime || 0)
-                          )}
-                        </div>
+                              <div className="shrink-0 font-mono text-xs font-bold tabular-nums">
+                                {player.failed ? (
+                                  <span className="text-rose-500">{t("statusFailed")}</span>
+                                ) : player.isPending ? (
+                                  <span className="text-amber-500">{t("statusSolving")}</span>
+                                ) : player.isAbandoned ? (
+                                  <span className="text-rose-500">{t("statusLeft")}</span>
+                                ) : (
+                                  formatTimer(player.time < 9999 ? player.time : player.elapsedTime || 0)
+                                )}
+                              </div>
+                            </div>
+                          );
+                        })}
+
+                        {remainingMpCount > 0 && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              playClickSound();
+                              setMpVisibleLimit((prev) => Math.min(50, prev + 10));
+                            }}
+                            className={`w-full py-1.5 px-2.5 rounded-xl border-0 text-[11px] font-bold uppercase tracking-wider cursor-pointer transition-colors ${
+                              darkMode
+                                ? "bg-white/[0.06] hover:bg-white/[0.11] text-stone-200"
+                                : "bg-black/[0.04] hover:bg-black/[0.08] text-stone-700"
+                            }`}
+                          >
+                            {t("loadMoreStandings", { count: remainingMpCount })}
+                          </button>
+                        )}
                       </div>
-                    );
-                  })}
-                </div>
+
+                      {showPinnedMpSelf && myMpEntry && (
+                        <div
+                          id="abc-victory-mp-pinned-you"
+                          className={`pt-1 border-t ${darkMode ? "border-white/10" : "border-black/10"}`}
+                        >
+                          <div
+                            className={`flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-xl text-left ${
+                              darkMode ? "bg-white/12 text-white" : "bg-black/6 text-stone-900"
+                            }`}
+                          >
+                            <div className="flex items-center gap-1.5 min-w-0 flex-1">
+                              <span className="font-mono text-[10px] font-black tabular-nums shrink-0 opacity-85">
+                                #{myMpIndex + 1}
+                              </span>
+                              <span className="text-xs font-bold truncate">{myMpEntry.name}</span>
+                              <span
+                                className={`text-[9px] px-1.5 py-0.5 rounded font-black uppercase tracking-wider shrink-0 ${theme.pillBg} ${theme.pillText}`}
+                              >
+                                {t("youBadge")}
+                              </span>
+                            </div>
+                            <div className="shrink-0 font-mono text-xs font-bold tabular-nums">
+                              {myMpEntry.failed ? (
+                                <span className="text-rose-500">{t("statusFailed")}</span>
+                              ) : myMpEntry.isPending ? (
+                                <span className="text-amber-500">{t("statusSolving")}</span>
+                              ) : myMpEntry.isAbandoned ? (
+                                <span className="text-rose-500">{t("statusLeft")}</span>
+                              ) : (
+                                formatTimer(myMpEntry.time < 9999 ? myMpEntry.time : myMpEntry.elapsedTime || 0)
+                              )}
+                            </div>
+                          </div>
+                        </div>
+                      )}
+                    </div>
+                  );
+                })()}
               </div>
             )}
 

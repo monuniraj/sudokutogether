@@ -69,6 +69,14 @@ export const BlockSyncRoomResultsModal: React.FC<BlockSyncRoomResultsModalProps>
   onActionRef.current = onAction;
 
   const [copied, setCopied] = useState(false);
+  const [visibleLimit, setVisibleLimit] = useState<number>(10);
+  const [isMyRowOutOfView, setIsMyRowOutOfView] = useState(false);
+  const listScrollRef = useRef<HTMLDivElement | null>(null);
+  const myRowRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    setVisibleLimit(10);
+  }, [isOpen, roomCode]);
 
   const sortedStandings = useMemo(() => {
     return [...(standings || [])].sort((a, b) => {
@@ -84,6 +92,30 @@ export const BlockSyncRoomResultsModal: React.FC<BlockSyncRoomResultsModalProps>
       return (a.name || "").localeCompare(b.name || "");
     });
   }, [standings]);
+
+  const evaluateRoomResultsVisibility = useCallback(() => {
+    const container = listScrollRef.current;
+    const myRow = myRowRef.current;
+    if (!container) {
+      setIsMyRowOutOfView(false);
+      return;
+    }
+    if (!myRow) {
+      setIsMyRowOutOfView(true);
+      return;
+    }
+    const cRect = container.getBoundingClientRect();
+    const rRect = myRow.getBoundingClientRect();
+    setIsMyRowOutOfView(rRect.bottom < cRect.top + 6 || rRect.top > cRect.bottom - 6);
+  }, []);
+
+  useEffect(() => {
+    if (!isOpen) return;
+    const raf = window.requestAnimationFrame(() => {
+      evaluateRoomResultsVisibility();
+    });
+    return () => window.cancelAnimationFrame(raf);
+  }, [isOpen, sortedStandings, visibleLimit, evaluateRoomResultsVisibility]);
 
   const handleDismiss = useCallback(() => {
     onCloseRef.current();
@@ -307,121 +339,171 @@ export const BlockSyncRoomResultsModal: React.FC<BlockSyncRoomResultsModalProps>
                 <span className="text-xs font-semibold">{t("blocks_no_scores_yet")}</span>
               </div>
             ) : (
-              sortedStandings.map((entry, idx) => {
-                const isCompleted = entry.status === "completed";
-                const podiumTier = isCompleted && idx < 3 ? idx + 1 : 0;
+              (() => {
+                const cappedTotal = Math.min(50, sortedStandings.length);
+                const effectiveLimit = Math.min(visibleLimit, 50);
+                const visibleRows = sortedStandings.slice(0, effectiveLimit);
+                const myIdx = sortedStandings.findIndex((e) => e.isCurrentUser);
+                const myEntry = myIdx >= 0 ? sortedStandings[myIdx] : null;
+                const isMyInVisible = myIdx >= 0 && myIdx < visibleRows.length;
+                const showPinnedSelf = Boolean(myEntry && (!isMyInVisible || isMyRowOutOfView));
+                const remainingLoad = Math.min(10, Math.max(0, cappedTotal - visibleRows.length));
 
-                const rowThemeClass =
-                  podiumTier === 1
-                    ? isDarkMode
-                      ? "bg-[#1E2733] text-slate-50 border border-[#FBBF24]/38 shadow-[0_0_16px_rgba(251,191,36,0.10)]"
-                      : "bg-white/92 text-[#1E293B] border border-[#D97706]/35 shadow-[0_2px_10px_rgba(217,119,6,0.08)]"
-                    : podiumTier === 2
+                const renderRoomResultRow = (entry: BlockSyncRoomResultsStanding, idx: number, isPinnedFooter = false) => {
+                  const isCompleted = entry.status === "completed";
+                  const podiumTier = isCompleted && idx < 3 ? idx + 1 : 0;
+
+                  const rowThemeClass =
+                    podiumTier === 1
                       ? isDarkMode
-                        ? "bg-[#1B2430] text-slate-100 border border-slate-300/28"
-                        : "bg-white/88 text-[#1E293B] border border-slate-300/80 shadow-[0_2px_8px_rgba(15,23,42,0.04)]"
-                      : podiumTier === 3
+                        ? "bg-[#1E2733] text-slate-50 border border-[#FBBF24]/38 shadow-[0_0_16px_rgba(251,191,36,0.10)]"
+                        : "bg-white/92 text-[#1E293B] border border-[#D97706]/35 shadow-[0_2px_10px_rgba(217,119,6,0.08)]"
+                      : podiumTier === 2
                         ? isDarkMode
-                          ? "bg-[#1B232D] text-slate-100 border border-[#FB923C]/30"
-                          : "bg-white/88 text-[#1E293B] border border-[#C2410C]/25"
-                        : entry.isCurrentUser
+                          ? "bg-[#1B2430] text-slate-100 border border-slate-300/28"
+                          : "bg-white/88 text-[#1E293B] border border-slate-300/80 shadow-[0_2px_8px_rgba(15,23,42,0.04)]"
+                        : podiumTier === 3
                           ? isDarkMode
-                            ? "bg-[#243445] text-slate-50 border border-[#38BDF8]/30"
-                            : "bg-white/95 text-[#1E293B] border border-[#2B8CEE]/25 shadow-[0_2px_8px_rgba(44,62,80,0.06)]"
-                          : isDarkMode
-                            ? "bg-[#141A21]/75 text-slate-300"
-                            : "bg-white/70 text-[#49637A]";
+                            ? "bg-[#1B232D] text-slate-100 border border-[#FB923C]/30"
+                            : "bg-white/88 text-[#1E293B] border border-[#C2410C]/25"
+                          : entry.isCurrentUser
+                            ? isDarkMode
+                              ? "bg-[#243445] text-slate-50 border border-[#38BDF8]/30"
+                              : "bg-white/95 text-[#1E293B] border border-[#2B8CEE]/25 shadow-[0_2px_8px_rgba(44,62,80,0.06)]"
+                            : isDarkMode
+                              ? "bg-[#141A21]/75 text-slate-300"
+                              : "bg-white/70 text-[#49637A]";
+
+                  return (
+                    <div
+                      key={isPinnedFooter ? `pinned-${entry.id}` : entry.id}
+                      ref={!isPinnedFooter && entry.isCurrentUser ? myRowRef : undefined}
+                      className={`px-3 py-2.5 rounded-xl flex items-center justify-between gap-2.5 text-xs ${rowThemeClass}`}
+                    >
+                      <div className="min-w-0 flex items-center gap-2.5">
+                        {podiumTier > 0 ? (
+                          <span
+                            aria-label={`Rank ${podiumTier}`}
+                            className={`w-7 h-7 rounded-xl inline-flex items-center justify-center shrink-0 ${
+                              podiumTier === 1
+                                ? isDarkMode
+                                  ? "bg-[#FBBF24]/20 text-[#FCD34D]"
+                                  : "bg-[#FEF3C7] text-[#B45309]"
+                                : podiumTier === 2
+                                  ? isDarkMode
+                                    ? "bg-slate-300/18 text-slate-200"
+                                    : "bg-slate-200/90 text-slate-600"
+                                  : isDarkMode
+                                    ? "bg-[#FB923C]/18 text-[#FDBA74]"
+                                    : "bg-[#FFEDD5] text-[#C2410C]"
+                            }`}
+                          >
+                            {podiumTier === 1 ? (
+                              <Crown className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                            ) : (
+                              <Medal className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                            )}
+                          </span>
+                        ) : entry.status === "playing" ? (
+                          <span
+                            aria-label="Playing"
+                            className={`w-7 h-7 rounded-xl inline-flex items-center justify-center shrink-0 ${
+                              isDarkMode
+                                ? "bg-white/[0.06] text-slate-400"
+                                : "bg-slate-200/65 text-slate-500"
+                            }`}
+                          >
+                            <Clock className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                          </span>
+                        ) : (
+                          <span className="w-7 text-center text-[11px] font-bold tabular-nums opacity-65 shrink-0">
+                            #{idx + 1}
+                          </span>
+                        )}
+
+                        <span className="font-semibold truncate">{entry.name}</span>
+
+                        {entry.isCurrentUser && (
+                          <span
+                            className={`shrink-0 px-1.5 py-0.5 rounded-md text-[9px] font-bold uppercase tracking-wider ${
+                              isDarkMode
+                                ? "bg-[#38BDF8]/18 text-[#38BDF8]"
+                                : "bg-[#2B8CEE]/14 text-[#2B8CEE]"
+                            }`}
+                          >
+                            {t("blocks_you")}
+                          </span>
+                        )}
+                      </div>
+
+                      <div className="shrink-0 flex flex-col items-end">
+                        {isCompleted ? (
+                          <>
+                            <span className="font-extrabold text-sm tabular-nums leading-tight">
+                              {entry.score.toLocaleString()}
+                            </span>
+                            {entry.linesCleared !== undefined && (
+                              <span className="text-[10px] font-medium opacity-65 tabular-nums">
+                                {entry.linesCleared === 1
+                                  ? t("blocks_line_singular", { n: entry.linesCleared })
+                                  : t("blocks_line_plural", { n: entry.linesCleared })}
+                              </span>
+                            )}
+                          </>
+                        ) : (
+                          <span
+                            className={`px-2 py-0.5 rounded-full text-[10px] font-semibold ${
+                              isDarkMode
+                                ? "bg-white/[0.06] text-slate-300"
+                                : "bg-slate-200/70 text-[#49637A]"
+                            }`}
+                          >
+                            {t("blocks_playing_ellipsis")}
+                          </span>
+                        )}
+                      </div>
+                    </div>
+                  );
+                };
 
                 return (
-                  <div
-                    key={entry.id}
-                    className={`px-3 py-2.5 rounded-xl flex items-center justify-between gap-2.5 text-xs ${rowThemeClass}`}
-                  >
-                    <div className="min-w-0 flex items-center gap-2.5">
-                      {podiumTier > 0 ? (
-                        <span
-                          aria-label={`Rank ${podiumTier}`}
-                          className={`w-7 h-7 rounded-xl inline-flex items-center justify-center shrink-0 ${
-                            podiumTier === 1
-                              ? isDarkMode
-                                ? "bg-[#FBBF24]/20 text-[#FCD34D]"
-                                : "bg-[#FEF3C7] text-[#B45309]"
-                              : podiumTier === 2
-                                ? isDarkMode
-                                  ? "bg-slate-300/18 text-slate-200"
-                                  : "bg-slate-200/90 text-slate-600"
-                                : isDarkMode
-                                  ? "bg-[#FB923C]/18 text-[#FDBA74]"
-                                  : "bg-[#FFEDD5] text-[#C2410C]"
-                          }`}
-                        >
-                          {podiumTier === 1 ? (
-                            <Crown className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
-                          ) : (
-                            <Medal className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
-                          )}
-                        </span>
-                      ) : entry.status === "playing" ? (
-                        <span
-                          aria-label="Playing"
-                          className={`w-7 h-7 rounded-xl inline-flex items-center justify-center shrink-0 ${
+                  <div className="flex flex-col gap-1.5">
+                    <div
+                      ref={listScrollRef}
+                      onScroll={evaluateRoomResultsVisibility}
+                      className="max-h-56 overflow-y-auto space-y-1.5 pr-0.5"
+                    >
+                      {visibleRows.map((entry, idx) => renderRoomResultRow(entry, idx, false))}
+                      {remainingLoad > 0 && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            playClickSound?.();
+                            setVisibleLimit((prev) => Math.min(50, prev + 10));
+                          }}
+                          className={`w-full py-2 px-3 rounded-xl border-0 text-[11px] font-bold uppercase tracking-wider cursor-pointer transition-colors ${
                             isDarkMode
-                              ? "bg-white/[0.06] text-slate-400"
-                              : "bg-slate-200/65 text-slate-500"
+                              ? "bg-white/[0.06] hover:bg-white/[0.11] text-slate-200"
+                              : "bg-slate-200/70 hover:bg-slate-300/70 text-[#223447]"
                           }`}
                         >
-                          <Clock className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
-                        </span>
-                      ) : (
-                        <span className="w-7 text-center text-[11px] font-bold tabular-nums opacity-65 shrink-0">
-                          #{idx + 1}
-                        </span>
-                      )}
-
-                      <span className="font-semibold truncate">{entry.name}</span>
-
-                      {entry.isCurrentUser && (
-                        <span
-                          className={`shrink-0 px-1.5 py-0.5 rounded-md text-[9px] font-bold uppercase tracking-wider ${
-                            isDarkMode
-                              ? "bg-[#38BDF8]/18 text-[#38BDF8]"
-                              : "bg-[#2B8CEE]/14 text-[#2B8CEE]"
-                          }`}
-                        >
-                          {t("blocks_you")}
-                        </span>
+                          {t("loadMoreStandings", { count: remainingLoad })}
+                        </button>
                       )}
                     </div>
-
-                    <div className="shrink-0 flex flex-col items-end">
-                      {isCompleted ? (
-                        <>
-                          <span className="font-extrabold text-sm tabular-nums leading-tight">
-                            {entry.score.toLocaleString()}
-                          </span>
-                          {entry.linesCleared !== undefined && (
-                            <span className="text-[10px] font-medium opacity-65 tabular-nums">
-                              {entry.linesCleared === 1
-                                ? t("blocks_line_singular", { n: entry.linesCleared })
-                                : t("blocks_line_plural", { n: entry.linesCleared })}
-                            </span>
-                          )}
-                        </>
-                      ) : (
-                        <span
-                          className={`px-2 py-0.5 rounded-full text-[10px] font-semibold ${
-                            isDarkMode
-                              ? "bg-white/[0.06] text-slate-300"
-                              : "bg-slate-200/70 text-[#49637A]"
-                          }`}
-                        >
-                          {t("blocks_playing_ellipsis")}
-                        </span>
-                      )}
-                    </div>
+                    {showPinnedSelf && myEntry && (
+                      <div
+                        id="block-sync-room-results-pinned-you"
+                        className={`pt-1.5 border-t ${
+                          isDarkMode ? "border-white/10" : "border-slate-300/60"
+                        }`}
+                      >
+                        {renderRoomResultRow(myEntry, myIdx, true)}
+                      </div>
+                    )}
                   </div>
                 );
-              })
+              })()
             )}
           </div>
         </div>

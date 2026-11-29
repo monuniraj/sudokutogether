@@ -379,11 +379,34 @@ export const GameOverModal: React.FC<GameOverModalProps> = ({
   const myPlayerIndex = useMemo(() => results.findIndex(p => p.isMe), [results]);
   const myPlayer = useMemo(() => (myPlayerIndex >= 0 ? results[myPlayerIndex] : null), [results, myPlayerIndex]);
   const myRankNum = myPlayerIndex >= 0 ? myPlayerIndex + 1 : null;
+  const [visibleLimit, setVisibleLimit] = useState<number>(10);
+
+  useEffect(() => {
+    if (!isOpen || endGameStep !== 1) {
+      setVisibleLimit(10);
+    }
+  }, [isOpen, endGameStep, roomCode]);
+
+  const cappedTotalResults = Math.min(50, results.length);
+  const effectiveVisibleLimit = Math.min(visibleLimit, 50);
+  const visibleResults = useMemo(
+    () => results.slice(0, effectiveVisibleLimit),
+    [results, effectiveVisibleLimit]
+  );
+  const isMyPlayerOutsideSlice = Boolean(
+    isMultiplayerCompetitive && myPlayer && myPlayerIndex >= visibleResults.length
+  );
 
   const checkStickyAnchor = () => {
     const container = scrollContainerRef.current;
     if (!container || !isMultiplayerCompetitive) {
       setStickyAnchor('none');
+      return;
+    }
+
+    if (isMyPlayerOutsideSlice) {
+      // User rank is outside the currently visible slice (e.g. #40 while Top 10 is shown) -> Pin footer cleanly
+      setStickyAnchor('bottom');
       return;
     }
 
@@ -395,7 +418,6 @@ export const GameOverModal: React.FC<GameOverModalProps> = ({
 
     const myCard = myCardRef.current;
     if (!myCard) {
-      // If user card is not in current DOM (e.g. beyond current loaded batch), pin as footer
       setStickyAnchor('bottom');
       return;
     }
@@ -427,16 +449,25 @@ export const GameOverModal: React.FC<GameOverModalProps> = ({
     });
     resizeObserver.observe(container);
     return () => resizeObserver.disconnect();
-  }, [isOpen, endGameStep, results.length]);
+  }, [isOpen, endGameStep, visibleResults.length, isMyPlayerOutsideSlice]);
+
+  const handleExpandStandings = () => {
+    if (effectiveVisibleLimit < cappedTotalResults) {
+      setVisibleLimit((prev) => Math.min(50, prev + 10));
+      return;
+    }
+    if (visibleResults.length < 50 && onLoadMoreStandings && hasMoreStandings && !isLoadingMoreStandings) {
+      setVisibleLimit((prev) => Math.min(50, prev + 10));
+      onLoadMoreStandings();
+    }
+  };
 
   const handleListScroll = (e: React.UIEvent<HTMLDivElement>) => {
     checkStickyAnchor();
 
-    if (onLoadMoreStandings && hasMoreStandings && !isLoadingMoreStandings) {
-      const { scrollTop, scrollHeight, clientHeight } = e.currentTarget;
-      if (scrollHeight - scrollTop - clientHeight < 120) {
-        onLoadMoreStandings();
-      }
+    const { scrollTop, scrollHeight, clientHeight } = e.currentTarget;
+    if (scrollHeight - scrollTop - clientHeight < 120) {
+      handleExpandStandings();
     }
   };
 
@@ -713,7 +744,7 @@ export const GameOverModal: React.FC<GameOverModalProps> = ({
                 onScroll={handleListScroll}
                 className="max-h-[48vh] sm:max-h-[52vh] overflow-y-auto overscroll-contain p-1.5 custom-scrollbar flex flex-col gap-2.5"
               >
-              {results.map((player, idx) => {
+              {visibleResults.map((player, idx) => {
                 const isPending = !!player.isPending;
                 const isWinner = Boolean(player.isWon && !player.failed && !player.isAbandoned && !isPending);
                 const isPodium1 = isMultiplayerCompetitive && isWinner && idx === 0;
@@ -1019,6 +1050,29 @@ export const GameOverModal: React.FC<GameOverModalProps> = ({
                 );
               })}
 
+              {/* Load More (+10 up to 50 max) */}
+              {((effectiveVisibleLimit < cappedTotalResults) || (visibleResults.length < 50 && hasMoreStandings && Boolean(onLoadMoreStandings))) && !isLoadingMoreStandings && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    playClickSound();
+                    handleExpandStandings();
+                  }}
+                  className={`w-full py-2 px-3 rounded-xl border-none cursor-pointer text-[11px] font-sans font-bold uppercase tracking-wider transition-colors shrink-0 ${
+                    darkMode
+                      ? "bg-white/[0.06] hover:bg-white/[0.11] text-zinc-200"
+                      : "bg-black/[0.04] hover:bg-black/[0.08] text-stone-700"
+                  }`}
+                >
+                  {t("loadMoreStandings", {
+                    count:
+                      effectiveVisibleLimit < cappedTotalResults
+                        ? Math.min(10, cappedTotalResults - effectiveVisibleLimit)
+                        : 10,
+                  })}
+                </button>
+              )}
+
               {/* Loading indicator for on-demand pagination */}
               {isLoadingMoreStandings && (
                 <div className="flex items-center justify-center py-2 text-xs text-stone-400 dark:text-zinc-500 gap-1.5 select-none shrink-0">
@@ -1029,15 +1083,15 @@ export const GameOverModal: React.FC<GameOverModalProps> = ({
               )}
             </div>
 
-            {/* Sticky Footer Anchor (Case A: User rank is below current scroll viewport) */}
+            {/* Pinned / Sticky Footer Anchor (when outside rendered slice OR scrolled above) */}
             <AnimatePresence>
-              {stickyAnchor === 'bottom' && myPlayer && (
+              {(stickyAnchor === 'bottom' || isMyPlayerOutsideSlice) && myPlayer && (
                 <motion.div
                   initial={{ opacity: 0, y: 10 }}
                   animate={{ opacity: 1, y: 0 }}
                   exit={{ opacity: 0, y: 10 }}
                   transition={{ duration: 0.2 }}
-                  className="pointer-events-none absolute bottom-1 left-1.5 right-1.5 z-20"
+                  className={`${isMyPlayerOutsideSlice ? "pt-1.5 shrink-0" : "pointer-events-none absolute bottom-1 left-1.5 right-1.5 z-20"}`}
                 >
                   {renderStickySelfAnchor('bottom')}
                 </motion.div>

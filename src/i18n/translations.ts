@@ -171,6 +171,7 @@ export type TranslationKey =
   | "joiningText"
   | "joinGameAction"
   | "continueSolvingAction"
+  | "loadMoreStandings"
   | "multiplayerUnavailable"
   | "youAreOffline"
   | "offlineNoticeSub"
@@ -1079,6 +1080,7 @@ export const translations: Record<Language, Record<TranslationKey, string>> = {
     joiningText: "Joining...",
     joinGameAction: "Join Game",
     continueSolvingAction: "Continue Solving",
+    loadMoreStandings: "Load more (+{count})",
     multiplayerUnavailable: "Multiplayer Unavailable",
     youAreOffline: "You're Offline",
     offlineNoticeSub: "Please connect to the internet to play multiplayer.",
@@ -1977,6 +1979,7 @@ export const translations: Record<Language, Record<TranslationKey, string>> = {
     joiningText: "शामिल हो रहे हैं...",
     joinGameAction: "खेल में शामिल हों",
     continueSolvingAction: "सॉल्व जारी रखें",
+    loadMoreStandings: "Aur dekhein (+{count})",
     multiplayerUnavailable: "मल्टीप्लेयर अनुपलब्ध",
     youAreOffline: "आप ऑफ़लाइन हैं",
     offlineNoticeSub: "मल्टीप्लेयर खेलने के लिए कृपया इंटरनेट से जुड़ें।",
@@ -2875,6 +2878,7 @@ export const translations: Record<Language, Record<TranslationKey, string>> = {
     joiningText: "Beitreten...",
     joinGameAction: "Spiel beitreten",
     continueSolvingAction: "Weiterspielen",
+    loadMoreStandings: "Mehr laden (+{count})",
     multiplayerUnavailable: "Multiplayer nicht verfügbar",
     youAreOffline: "Du bist offline",
     offlineNoticeSub: "Bitte verbinde dich mit dem Internet.",
@@ -3773,6 +3777,7 @@ export const translations: Record<Language, Record<TranslationKey, string>> = {
     joiningText: "参加中...",
     joinGameAction: "対戦に参加",
     continueSolvingAction: "プレイを続ける",
+    loadMoreStandings: "さらに表示 (+{count})",
     multiplayerUnavailable: "マルチ対戦利用不可",
     youAreOffline: "オフラインです",
     offlineNoticeSub: "対戦するにはインターネットに接続してください。",
@@ -4671,6 +4676,7 @@ export const translations: Record<Language, Record<TranslationKey, string>> = {
     joiningText: "참가 중...",
     joinGameAction: "게임 참가",
     continueSolvingAction: "계속 풀기",
+    loadMoreStandings: "더 보기 (+{count})",
     multiplayerUnavailable: "멀티플레이어 이용 불가",
     youAreOffline: "오프라인 상태입니다",
     offlineNoticeSub: "멀티플레이어를 이용하려면 인터넷에 연결하세요.",
@@ -5569,6 +5575,7 @@ export const translations: Record<Language, Record<TranslationKey, string>> = {
     joiningText: "Entrando...",
     joinGameAction: "Entrar al juego",
     continueSolvingAction: "Seguir jugando",
+    loadMoreStandings: "Cargar más (+{count})",
     multiplayerUnavailable: "Multijugador no disponible",
     youAreOffline: "Estás desconectado",
     offlineNoticeSub: "Conéctate a internet para jugar en multijugador.",
@@ -6467,6 +6474,7 @@ export const translations: Record<Language, Record<TranslationKey, string>> = {
     joiningText: "Connexion...",
     joinGameAction: "Rejoindre",
     continueSolvingAction: "Continuer la partie",
+    loadMoreStandings: "Charger plus (+{count})",
     multiplayerUnavailable: "Multijoueur indisponible",
     youAreOffline: "Vous êtes hors ligne",
     offlineNoticeSub: "Connectez-vous à internet pour le multijoueur.",
@@ -7365,6 +7373,7 @@ export const translations: Record<Language, Record<TranslationKey, string>> = {
     joiningText: "Ingresso...",
     joinGameAction: "Entra in gioco",
     continueSolvingAction: "Continua a risolvere",
+    loadMoreStandings: "Carica altri (+{count})",
     multiplayerUnavailable: "Multigiocatore non disponibile",
     youAreOffline: "Sei offline",
     offlineNoticeSub: "Connettiti a internet per il multigiocatore.",
@@ -8263,6 +8272,7 @@ export const translations: Record<Language, Record<TranslationKey, string>> = {
     joiningText: "Entrando...",
     joinGameAction: "Entrar no Jogo",
     continueSolvingAction: "Continuar resolvendo",
+    loadMoreStandings: "Carregar mais (+{count})",
     multiplayerUnavailable: "Multijogador Indisponível",
     youAreOffline: "Você está offline",
     offlineNoticeSub: "Conecte-se à internet para jogar multijogador.",

@@ -3806,8 +3806,12 @@ export default function App() {
   const [showHistoryChallengeModal, setShowHistoryChallengeModal] = useState<boolean>(false);
   const [historyChallengeGame, setHistoryChallengeGame] = useState<CompletedGame | null>(null);
   const [viewingRankingsGame, setViewingRankingsGame] = useState<CompletedGame | null>(null);
+  const [viewingRankingsLimit, setViewingRankingsLimit] = useState<number>(10);
   const [historyRankings, setHistoryRankings] = useState<any[]>([]);
   const [isLoadingHistoryRankings, setIsLoadingHistoryRankings] = useState<boolean>(false);
+  useEffect(() => {
+    setViewingRankingsLimit(10);
+  }, [viewingRankingsGame?.id]);
   const [notificationResultModal, setNotificationResultModal] = useState<{
     roomCode: string;
     seed: number;
@@ -30008,7 +30012,7 @@ export default function App() {
                         return a.mistakes - b.mistakes;
                       });
 
-                      return results.map((player, idx) => {
+                      const renderRankingRow = (player: any, idx: number, isPinnedFooter = false) => {
                         const isPending = !!player.isPending;
                         const positionStr = idx === 0 ? "1st" : idx === 1 ? "2nd" : idx === 2 ? "3rd" : `${idx + 1}th`;
                         const timeStr = isPending
@@ -30031,7 +30035,7 @@ export default function App() {
 
                         return (
                           <div
-                            key={player.id}
+                            key={isPinnedFooter ? `pinned-${player.id}` : player.id}
                             className={`flex items-center justify-between p-3 rounded-2xl transition-all ${player.isMe
                               ? (darkMode ? "bg-[#1e1b4b]/60 border border-indigo-900/50 shadow-md" : "bg-[#EEF2FF] border border-[#C7D2FE] shadow-[0_4px_12px_rgba(99,102,241,0.05)]")
                               : (darkMode ? "bg-zinc-800/40 border border-zinc-800/60" : "bg-stone-50 border border-stone-200/50")
@@ -30039,7 +30043,7 @@ export default function App() {
                           >
                             <div className="flex items-center gap-2.5 min-w-0 flex-1 pr-2">
                               {/* Rank Badge */}
-                              <span className={`font-mono text-xs sm:text-sm font-black w-7 text-center shrink-0 flex items-center justify-center ${isPending ? "text-amber-500 animate-pulse" : idx === 0 ? "text-amber-500" : idx === 1 ? "text-slate-400" : idx === 2 ? "text-amber-700" : darkMode ? "text-zinc-500" : "text-stone-400"
+                              <span className={`font-mono text-xs sm:text-sm font-black w-7 text-center shrink-0 tabular-nums flex items-center justify-center ${isPending ? "text-amber-500 animate-pulse" : idx === 0 ? "text-amber-500" : idx === 1 ? "text-slate-400" : idx === 2 ? "text-amber-700" : darkMode ? "text-zinc-500" : "text-stone-400"
                                 }`}>
                                 {isPending ? (
                                   <Clock className="w-3.5 h-3.5 text-amber-500 animate-spin" />
@@ -30065,11 +30069,11 @@ export default function App() {
                                   </span>
                                   {player.isMe && (
                                     <span className="text-[9px] bg-[#F3E8FF] text-[#6B21A8] dark:bg-purple-950/60 dark:text-purple-300 font-bold px-2 py-0.5 rounded-full uppercase tracking-wider shrink-0">
-                                      YOU
+                                      {t("youBadge")}
                                     </span>
                                   )}
                                 </div>
-                                <span className={`font-sans text-[10px] sm:text-[10.5px] mt-0.5 tracking-tight font-medium ${darkMode ? "text-zinc-400" : "text-stone-500"}`}>
+                                <span className={`font-sans text-[10px] sm:text-[10.5px] mt-0.5 tracking-tight font-medium tabular-nums ${darkMode ? "text-zinc-400" : "text-stone-500"}`}>
                                   {timeStr}  •  {errorsStr}  •  {hintsStr}  •  <span className={`font-bold ${player.failed ? "text-rose-500" : !isPending ? "text-emerald-600 dark:text-emerald-400" : "text-amber-500"}`}>{statusStr}</span>
                                 </span>
                               </div>
@@ -30104,7 +30108,46 @@ export default function App() {
                             )}
                           </div>
                         );
-                      });
+                      };
+
+                      const cappedTotal = Math.min(50, results.length);
+                      const visibleResults = results.slice(0, Math.min(viewingRankingsLimit, 50));
+                      const myIdx = results.findIndex((p) => p.isMe);
+                      const myEntry = myIdx >= 0 ? results[myIdx] : null;
+                      const showPinnedSelf = Boolean(myEntry && myIdx >= visibleResults.length);
+                      const remainingLoad = Math.min(10, Math.max(0, cappedTotal - visibleResults.length));
+
+                      return (
+                        <>
+                          {visibleResults.map((player, idx) => renderRankingRow(player, idx, false))}
+                          {remainingLoad > 0 && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                playClickSound();
+                                setViewingRankingsLimit((prev) => Math.min(50, prev + 10));
+                              }}
+                              className={`w-full py-2 px-3 rounded-xl border-none text-[11px] font-bold uppercase tracking-wider cursor-pointer transition-colors ${
+                                darkMode
+                                  ? "bg-white/[0.06] hover:bg-white/[0.11] text-zinc-200"
+                                  : "bg-stone-100 hover:bg-stone-200 text-stone-700"
+                              }`}
+                            >
+                              {t("loadMoreStandings", { count: remainingLoad })}
+                            </button>
+                          )}
+                          {showPinnedSelf && myEntry && (
+                            <div
+                              id="viewing-rankings-pinned-you"
+                              className={`sticky bottom-0 pt-1.5 border-t backdrop-blur-sm ${
+                                darkMode ? "border-zinc-800 bg-zinc-950/90" : "border-stone-200 bg-white/95"
+                              }`}
+                            >
+                              {renderRankingRow(myEntry, myIdx, true)}
+                            </div>
+                          )}
+                        </>
+                      );
                     })()}
                   </div>
                 </>

@@ -138,70 +138,144 @@ export const MemoryMultiplayerModal: React.FC<MemoryMultiplayerModalProps> = ({
     }
   };
 
-  const renderStandingsList = (rows: MemoryRoomStandingEntry[], isLoadingFlag?: boolean) => (
-    <div className="flex flex-col gap-2 max-h-60 overflow-y-auto pr-1">
-      {isLoadingFlag ? (
-        <div className={`p-4 rounded-2xl text-center text-xs font-semibold ${mutedTextCls}`}>
-          Loading room standings...
+  const [visibleLimit, setVisibleLimit] = useState<number>(10);
+  const [isMyRowOutOfView, setIsMyRowOutOfView] = useState(false);
+  const standingsScrollRef = useRef<HTMLDivElement | null>(null);
+  const myRowRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    setVisibleLimit(10);
+  }, [isOpen, activeRoom?.roomCode, resultsState?.roomCode]);
+
+  const evaluateStandingsRowVisibility = () => {
+    const container = standingsScrollRef.current;
+    const myRow = myRowRef.current;
+    if (!container) {
+      setIsMyRowOutOfView(false);
+      return;
+    }
+    if (!myRow) {
+      setIsMyRowOutOfView(true);
+      return;
+    }
+    const cRect = container.getBoundingClientRect();
+    const rRect = myRow.getBoundingClientRect();
+    setIsMyRowOutOfView(rRect.bottom < cRect.top + 6 || rRect.top > cRect.bottom - 6);
+  };
+
+  useEffect(() => {
+    if (!isOpen) return;
+    const raf = window.requestAnimationFrame(evaluateStandingsRowVisibility);
+    return () => window.cancelAnimationFrame(raf);
+  }, [isOpen, standings, resultsState?.standings, visibleLimit]);
+
+  const renderStandingRow = (row: MemoryRoomStandingEntry, idx: number, isPinnedFooter = false) => (
+    <div
+      key={isPinnedFooter ? `pinned-${row.id}` : row.id}
+      ref={!isPinnedFooter && row.isSelf ? myRowRef : undefined}
+      className={`px-3 py-2.5 rounded-2xl flex items-center justify-between gap-2 ${
+        row.isSelf
+          ? darkMode
+            ? "bg-[#2C2446] ring-1 ring-[#A78BFA]/45"
+            : "bg-[#EFEAFF] ring-1 ring-[#7C3AED]/30"
+          : darkMode
+            ? "bg-[#252038]"
+            : "bg-[#F6F3FD]"
+      }`}
+    >
+      <div className="flex items-center gap-2.5 min-w-0">
+        <span
+          className={`w-6 h-6 rounded-full text-[11px] font-black tabular-nums flex items-center justify-center shrink-0 ${
+            idx === 0 && row.completed
+              ? darkMode
+                ? "bg-amber-400/20 text-amber-300"
+                : "bg-amber-100 text-amber-800"
+              : darkMode
+                ? "bg-white/10 text-slate-300"
+                : "bg-white text-[#5B21B6]"
+          }`}
+        >
+          {idx === 0 && row.completed ? <Crown className="w-3.5 h-3.5" /> : `#${idx + 1}`}
+        </span>
+        <div className="min-w-0">
+          <p className="text-xs font-bold truncate">
+            {row.name}
+            {row.isSelf ? " (You)" : ""}
+          </p>
+          <p className={`text-[10px] font-semibold tabular-nums ${mutedTextCls}`}>
+            {row.completed
+              ? `${row.moves}m · ${row.accuracyPct}% · ${row.elapsedSeconds}s`
+              : row.left
+                ? t("leftStatus", { seconds: "" }).replace(/\(\s*s?\)/i, "").trim() || "Left"
+                : "Playing..."}
+          </p>
         </div>
-      ) : rows.length === 0 ? (
-        <div className={`p-4 rounded-2xl text-center text-xs font-semibold ${mutedTextCls}`}>
-          Waiting for players to submit results...
-        </div>
-      ) : (
-        rows.map((row, idx) => (
-          <div
-            key={row.id}
-            className={`px-3 py-2.5 rounded-2xl flex items-center justify-between gap-2 ${
-              row.isSelf
-                ? darkMode
-                  ? "bg-[#2C2446] ring-1 ring-[#A78BFA]/45"
-                  : "bg-[#EFEAFF] ring-1 ring-[#7C3AED]/30"
-                : darkMode
-                  ? "bg-[#252038]"
-                  : "bg-[#F6F3FD]"
-            }`}
-          >
-            <div className="flex items-center gap-2.5 min-w-0">
-              <span
-                className={`w-6 h-6 rounded-full text-[11px] font-black flex items-center justify-center shrink-0 ${
-                  idx === 0 && row.completed
-                    ? darkMode
-                      ? "bg-amber-400/20 text-amber-300"
-                      : "bg-amber-100 text-amber-800"
-                    : darkMode
-                      ? "bg-white/10 text-slate-300"
-                      : "bg-white text-[#5B21B6]"
-                }`}
-              >
-                {idx === 0 && row.completed ? <Crown className="w-3.5 h-3.5" /> : idx + 1}
-              </span>
-              <div className="min-w-0">
-                <p className="text-xs font-bold truncate">
-                  {row.name}
-                  {row.isSelf ? " (You)" : ""}
-                </p>
-                <p className={`text-[10px] font-semibold tabular-nums ${mutedTextCls}`}>
-                  {row.completed
-                    ? `${row.moves}m · ${row.accuracyPct}% · ${row.elapsedSeconds}s`
-                    : row.left
-                      ? t("leftStatus", { seconds: "" }).replace(/\(\s*s?\)/i, "").trim() || "Left"
-                      : "Playing..."}
-                </p>
-              </div>
-            </div>
-            <span className="font-black text-sm tabular-nums shrink-0">
-              {row.completed ? (
-                row.score.toLocaleString()
-              ) : (
-                <Clock className="w-4 h-4 opacity-50" />
-              )}
-            </span>
-          </div>
-        ))
-      )}
+      </div>
+      <span className="font-black text-sm tabular-nums shrink-0">
+        {row.completed ? (
+          row.score.toLocaleString()
+        ) : (
+          <Clock className="w-4 h-4 opacity-50" />
+        )}
+      </span>
     </div>
   );
+
+  const renderStandingsList = (rows: MemoryRoomStandingEntry[], isLoadingFlag?: boolean) => {
+    const cappedTotal = Math.min(50, rows.length);
+    const effectiveLimit = Math.min(visibleLimit, 50);
+    const visibleRows = rows.slice(0, effectiveLimit);
+    const myIdx = rows.findIndex((r) => r.isSelf);
+    const myEntry = myIdx >= 0 ? rows[myIdx] : null;
+    const isMyInVisible = myIdx >= 0 && myIdx < visibleRows.length;
+    const showPinnedSelf = Boolean(myEntry && (!isMyInVisible || isMyRowOutOfView));
+    const remainingLoad = Math.min(10, Math.max(0, cappedTotal - visibleRows.length));
+
+    return (
+      <div className="flex flex-col gap-2">
+        <div
+          ref={standingsScrollRef}
+          onScroll={evaluateStandingsRowVisibility}
+          className="flex flex-col gap-2 max-h-60 overflow-y-auto px-0.5 py-0.5"
+        >
+          {isLoadingFlag ? (
+            <div className={`p-4 rounded-2xl text-center text-xs font-semibold ${mutedTextCls}`}>
+              Loading room standings...
+            </div>
+          ) : rows.length === 0 ? (
+            <div className={`p-4 rounded-2xl text-center text-xs font-semibold ${mutedTextCls}`}>
+              Waiting for players to submit results...
+            </div>
+          ) : (
+            <>
+              {visibleRows.map((row, idx) => renderStandingRow(row, idx, false))}
+              {remainingLoad > 0 && (
+                <button
+                  type="button"
+                  onClick={() => setVisibleLimit((prev) => Math.min(50, prev + 10))}
+                  className={`w-full py-2 px-3 rounded-2xl border-0 text-[11px] font-bold uppercase tracking-wider cursor-pointer transition-colors ${
+                    darkMode
+                      ? "bg-white/[0.06] hover:bg-white/[0.11] text-slate-200"
+                      : "bg-[#EFEAFF]/70 hover:bg-[#EFEAFF] text-[#4C1D95]"
+                  }`}
+                >
+                  {t("loadMoreStandings", { count: remainingLoad })}
+                </button>
+              )}
+            </>
+          )}
+        </div>
+        {showPinnedSelf && myEntry && (
+          <div
+            id="memory-mp-pinned-you"
+            className={`pt-1.5 border-t ${darkMode ? "border-white/10" : "border-[#DDD6FE]/70"}`}
+          >
+            {renderStandingRow(myEntry, myIdx, true)}
+          </div>
+        )}
+      </div>
+    );
+  };
 
   return (
     <MoModal

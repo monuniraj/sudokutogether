@@ -196,6 +196,39 @@ export const BlockSyncEndGameModal: React.FC<BlockSyncEndGameModalProps> = ({
   const [copiedRoomCode, setCopiedRoomCode] = useState<boolean>(false);
   const [detailsVisible, setDetailsVisible] = useState<boolean>(instantReveal);
   const [isExiting, setIsExiting] = useState<boolean>(false);
+  const [standingsVisibleLimit, setStandingsVisibleLimit] = useState<number>(10);
+  const [isMyStandingOutOfView, setIsMyStandingOutOfView] = useState<boolean>(false);
+
+  const standingsScrollRef = useRef<HTMLDivElement | null>(null);
+  const myStandingRowRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    setStandingsVisibleLimit(10);
+  }, [roomCode, finalScore, reviewMode]);
+
+  const evaluateBlockMyStandingVisibility = useCallback(() => {
+    const container = standingsScrollRef.current;
+    const myRow = myStandingRowRef.current;
+    if (!container) {
+      setIsMyStandingOutOfView(false);
+      return;
+    }
+    if (!myRow) {
+      setIsMyStandingOutOfView(true);
+      return;
+    }
+    const cRect = container.getBoundingClientRect();
+    const rRect = myRow.getBoundingClientRect();
+    setIsMyStandingOutOfView(rRect.bottom < cRect.top + 6 || rRect.top > cRect.bottom - 6);
+  }, []);
+
+  useEffect(() => {
+    if (!detailsVisible) return;
+    const raf = window.requestAnimationFrame(() => {
+      evaluateBlockMyStandingVisibility();
+    });
+    return () => window.cancelAnimationFrame(raf);
+  }, [detailsVisible, standings, standingsVisibleLimit, evaluateBlockMyStandingVisibility]);
 
   const timersRef = useRef<Set<number>>(new Set());
   const rafRef = useRef<number | null>(null);
@@ -1024,11 +1057,17 @@ export const BlockSyncEndGameModal: React.FC<BlockSyncEndGameModalProps> = ({
           </div>
 
           {hasMultiplayerStandings ? (
-            <div
-              id="block-sync-standings-list"
-              className="max-h-[156px] overflow-y-auto overscroll-contain px-2.5 pb-3.5 space-y-1.5"
-            >
-              {standings.map((entry, idx) => {
+            (() => {
+              const cappedTotal = Math.min(50, standings.length);
+              const effectiveLimit = Math.min(standingsVisibleLimit, 50);
+              const visibleStandings = standings.slice(0, effectiveLimit);
+              const myIdx = standings.findIndex((e) => e.isSelf);
+              const myEntry = myIdx >= 0 ? standings[myIdx] : null;
+              const isMyInVisible = myIdx >= 0 && myIdx < visibleStandings.length;
+              const showPinnedSelf = Boolean(myEntry && (!isMyInVisible || isMyStandingOutOfView));
+              const remainingLoad = Math.min(10, Math.max(0, cappedTotal - visibleStandings.length));
+
+              const renderStandingRow = (entry: BlockSyncRoomStandingEntry, idx: number, isPinnedFooter = false) => {
                 const isCompletedRow = !entry.statusLabel;
                 const podiumTier = isCompletedRow && idx < 3 ? idx + 1 : 0;
                 const rowThemeClass =
@@ -1054,7 +1093,8 @@ export const BlockSyncEndGameModal: React.FC<BlockSyncEndGameModalProps> = ({
 
                 return (
                   <div
-                    key={entry.id}
+                    key={isPinnedFooter ? `pinned-${entry.id}` : entry.id}
+                    ref={!isPinnedFooter && entry.isSelf ? myStandingRowRef : undefined}
                     style={{
                       transitionDelay:
                         detailsVisible && !instantReveal
@@ -1132,8 +1172,44 @@ export const BlockSyncEndGameModal: React.FC<BlockSyncEndGameModalProps> = ({
                     </span>
                   </div>
                 );
-              })}
-            </div>
+              };
+
+              return (
+                <div className="flex flex-col pb-3.5">
+                  <div
+                    id="block-sync-standings-list"
+                    ref={standingsScrollRef}
+                    onScroll={evaluateBlockMyStandingVisibility}
+                    className="max-h-[156px] overflow-y-auto overscroll-contain px-2.5 space-y-1.5"
+                  >
+                    {visibleStandings.map((entry, idx) => renderStandingRow(entry, idx, false))}
+                    {remainingLoad > 0 && (
+                      <button
+                        type="button"
+                        onClick={() => setStandingsVisibleLimit((prev) => Math.min(50, prev + 10))}
+                        className={`w-full py-1.5 px-3 rounded-xl border-0 text-[11px] font-bold uppercase tracking-wider cursor-pointer transition-colors ${
+                          darkMode
+                            ? "bg-white/[0.06] hover:bg-white/[0.11] text-slate-200"
+                            : "bg-slate-200/70 hover:bg-slate-300/70 text-[#223447]"
+                        }`}
+                      >
+                        {t("loadMoreStandings", { count: remainingLoad })}
+                      </button>
+                    )}
+                  </div>
+                  {showPinnedSelf && myEntry && (
+                    <div
+                      id="block-sync-standings-pinned-you"
+                      className={`mx-2.5 mt-1.5 pt-1.5 border-t ${
+                        darkMode ? "border-white/10" : "border-slate-300/60"
+                      }`}
+                    >
+                      {renderStandingRow(myEntry, myIdx, true)}
+                    </div>
+                  )}
+                </div>
+              );
+            })()
           ) : isFirstSoloRecord ? (
             <div id="block-sync-first-record-card" className="px-3.5 pb-3.5 pt-1">
               <div

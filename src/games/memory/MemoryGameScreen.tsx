@@ -2551,27 +2551,36 @@ export const MemoryGameScreen: React.FC<MemoryGameScreenProps> = ({
                       {roomSubmissionState?.submitting && <span>{t("memory_syncing")}</span>}
                     </div>
                     <div className="flex flex-col gap-1.5 max-h-28 overflow-y-auto pr-1">
-                      {displayStandings.slice(0, 4).map((row, idx) => (
-                        <div
-                          key={row.id}
-                          className={`px-3 py-2 rounded-xl flex items-center justify-between text-xs ${row.isSelf
-                            ? darkMode
-                              ? "bg-[#2D254A] text-[#EDE9FE]"
-                              : "bg-[#EFEAFF] text-[#4C1D95]"
-                            : darkMode
-                              ? "bg-[#252038]"
-                              : "bg-[#F6F3FD]"
-                            }`}
-                        >
-                          <span className="font-bold truncate">
-                            #{idx + 1} {row.name}
-                            {row.isSelf ? " (You)" : ""}
-                          </span>
-                          <span className="font-black tabular-nums shrink-0">
-                            {row.completed ? row.score.toLocaleString() : "Playing..."}
-                          </span>
-                        </div>
-                      ))}
+                      {(() => {
+                        const ranked = displayStandings.map((row, idx) => ({ row, rank: idx + 1 }));
+                        const topFour = ranked.slice(0, 4);
+                        const selfItem = ranked.find((item) => item.row.isSelf);
+                        const compactRows =
+                          selfItem && selfItem.rank > 4
+                            ? [...ranked.slice(0, 3), selfItem]
+                            : topFour;
+                        return compactRows.map(({ row, rank }) => (
+                          <div
+                            key={row.id}
+                            className={`px-3 py-2 rounded-xl flex items-center justify-between text-xs ${row.isSelf
+                              ? darkMode
+                                ? "bg-[#2D254A] text-[#EDE9FE]"
+                                : "bg-[#EFEAFF] text-[#4C1D95]"
+                              : darkMode
+                                ? "bg-[#252038]"
+                                : "bg-[#F6F3FD]"
+                              }`}
+                          >
+                            <span className="font-bold truncate tabular-nums">
+                              #{rank} {row.name}
+                              {row.isSelf ? " (You)" : ""}
+                            </span>
+                            <span className="font-black tabular-nums shrink-0">
+                              {row.completed ? row.score.toLocaleString() : "Playing..."}
+                            </span>
+                          </div>
+                        ));
+                      })()}
                     </div>
                   </div>
                 );

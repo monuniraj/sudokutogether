@@ -162,13 +162,18 @@ export const DailyResultModal: React.FC<DailyResultModalProps> = ({
     isOfflineOrError: false,
   });
   const [isMyRowOutOfView, setIsMyRowOutOfView] = useState(false);
+  const [roomVisibleLimit, setRoomVisibleLimit] = useState<number>(10);
+  const [isRoomMyRowOutOfView, setIsRoomMyRowOutOfView] = useState(false);
 
   const scrollContainerRef = useRef<HTMLDivElement | null>(null);
   const myRowRef = useRef<HTMLDivElement | null>(null);
+  const roomScrollContainerRef = useRef<HTMLDivElement | null>(null);
+  const roomMyRowRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
     if (!isOpen) return;
     setActiveLeaderboardTab(roomRaceData?.participants?.length ? "room" : "global");
+    setRoomVisibleLimit(10);
   }, [isOpen, roomRaceData?.roomCode]);
 
   const effectiveLeaderboardTab: "room" | "global" =
@@ -259,6 +264,24 @@ export const DailyResultModal: React.FC<DailyResultModalProps> = ({
     setIsMyRowOutOfView(outOfView);
   }, []);
 
+  const evaluateRoomRowVisibility = useCallback(() => {
+    const container = roomScrollContainerRef.current;
+    const myRow = roomMyRowRef.current;
+    if (!container) {
+      setIsRoomMyRowOutOfView(false);
+      return;
+    }
+    if (!myRow) {
+      setIsRoomMyRowOutOfView(true);
+      return;
+    }
+    const cRect = container.getBoundingClientRect();
+    const rRect = myRow.getBoundingClientRect();
+    const outOfView =
+      rRect.bottom < cRect.top + 6 || rRect.top > cRect.bottom - 6;
+    setIsRoomMyRowOutOfView(outOfView);
+  }, []);
+
   useEffect(() => {
     if (!isOpen || effectiveLeaderboardTab !== "global") return;
     const raf = window.requestAnimationFrame(() => {
@@ -266,6 +289,14 @@ export const DailyResultModal: React.FC<DailyResultModalProps> = ({
     });
     return () => window.cancelAnimationFrame(raf);
   }, [isOpen, leaderboard, effectiveLeaderboardTab, evaluateUserRowVisibility]);
+
+  useEffect(() => {
+    if (!isOpen || effectiveLeaderboardTab !== "room") return;
+    const raf = window.requestAnimationFrame(() => {
+      evaluateRoomRowVisibility();
+    });
+    return () => window.cancelAnimationFrame(raf);
+  }, [isOpen, sortedRoomParticipants, roomVisibleLimit, effectiveLeaderboardTab, evaluateRoomRowVisibility]);
 
   const handleShareChallenge = useCallback(async () => {
     const formattedTime = formatDurationMMSS(elapsedTime);
@@ -670,16 +701,34 @@ export const DailyResultModal: React.FC<DailyResultModalProps> = ({
           )}
 
           {effectiveLeaderboardTab === "room" && hasRoomRace ? (
-            <div className="max-h-[190px] overflow-y-auto p-1.5 flex flex-col gap-1 [scrollbar-width:thin] [&::-webkit-scrollbar]:w-1.5 [&::-webkit-scrollbar-thumb]:rounded-full [&::-webkit-scrollbar-thumb]:bg-zinc-500/35">
-              {sortedRoomParticipants.map((p, idx) => {
+            (() => {
+              const cappedRoomTotal = Math.min(50, sortedRoomParticipants.length);
+              const effectiveRoomLimit = Math.min(roomVisibleLimit, 50);
+              const visibleRoomParticipants = sortedRoomParticipants.slice(0, effectiveRoomLimit);
+              const myRoomIndex = sortedRoomParticipants.findIndex((p) => p.isCurrentUser);
+              const myRoomEntry = myRoomIndex >= 0 ? sortedRoomParticipants[myRoomIndex] : null;
+              const isMyRoomInSlice = myRoomIndex >= 0 && myRoomIndex < visibleRoomParticipants.length;
+              const showPinnedRoomYou = Boolean(
+                myRoomEntry && (!isMyRoomInSlice || isRoomMyRowOutOfView)
+              );
+              const remainingRoomLoadCount = Math.min(
+                10,
+                Math.max(0, cappedRoomTotal - visibleRoomParticipants.length)
+              );
+              const renderRoomRow = (
+                p: (typeof sortedRoomParticipants)[number],
+                rankIdx: number,
+                isPinnedFooter = false
+              ) => {
                 const isWonRow =
                   Boolean(p.isWon) && !p.isFailed && p.timeSec !== null;
-                const wonRank = idx + 1;
+                const wonRank = rankIdx + 1;
                 const isTopThree = isWonRow && wonRank <= 3;
 
                 return (
                   <div
-                    key={p.uid || `${p.displayName}-${idx}`}
+                    key={isPinnedFooter ? `pinned-${p.uid || p.displayName}` : p.uid || `${p.displayName}-${rankIdx}`}
+                    ref={!isPinnedFooter && p.isCurrentUser ? roomMyRowRef : undefined}
                     className={`min-w-0 flex items-center justify-between gap-1.5 py-2 px-3 rounded-xl border-0 shadow-none text-xs transition-colors ${
                       p.isCurrentUser
                         ? darkMode
@@ -693,7 +742,7 @@ export const DailyResultModal: React.FC<DailyResultModalProps> = ({
                     {/* Left: Rank + Name + Badges */}
                     <div className="flex items-center gap-1.5 min-w-0 flex-1">
                       <span
-                        className={`min-w-[30px] h-6 px-1.5 rounded-lg font-mono font-black text-[11px] inline-flex items-center justify-center gap-0.5 shrink-0 border-0 shadow-none ${
+                        className={`min-w-[30px] h-6 px-1.5 rounded-lg font-mono font-black text-[11px] tabular-nums inline-flex items-center justify-center gap-0.5 shrink-0 border-0 shadow-none ${
                           isWonRow
                             ? getRankBadgeClasses(wonRank, darkMode)
                             : p.isFailed
@@ -750,7 +799,7 @@ export const DailyResultModal: React.FC<DailyResultModalProps> = ({
                     </div>
 
                     {/* Right: Time / Solving / Failed */}
-                    <div className="shrink-0 font-mono text-[11px] font-bold whitespace-nowrap">
+                    <div className="shrink-0 font-mono text-[11px] font-bold tabular-nums whitespace-nowrap">
                       {p.isFailed ? (
                         <span
                           className={
@@ -775,8 +824,43 @@ export const DailyResultModal: React.FC<DailyResultModalProps> = ({
                     </div>
                   </div>
                 );
-              })}
-            </div>
+              };
+
+              return (
+                <div className="flex flex-col">
+                  <div
+                    ref={roomScrollContainerRef}
+                    onScroll={evaluateRoomRowVisibility}
+                    className="max-h-[190px] overflow-y-auto p-1.5 flex flex-col gap-1 [scrollbar-width:thin] [&::-webkit-scrollbar]:w-1.5 [&::-webkit-scrollbar-thumb]:rounded-full [&::-webkit-scrollbar-thumb]:bg-zinc-500/35"
+                  >
+                    {visibleRoomParticipants.map((p, idx) => renderRoomRow(p, idx, false))}
+                    {remainingRoomLoadCount > 0 && (
+                      <button
+                        type="button"
+                        onClick={() => setRoomVisibleLimit((prev) => Math.min(50, prev + 10))}
+                        className={`w-full py-1.5 px-2.5 rounded-xl border-0 text-[11px] font-bold uppercase tracking-wider cursor-pointer transition-colors ${
+                          darkMode
+                            ? "bg-white/[0.06] hover:bg-white/[0.11] text-zinc-200"
+                            : "bg-black/[0.04] hover:bg-black/[0.08] text-stone-700"
+                        }`}
+                      >
+                        {t("loadMoreStandings", { count: remainingRoomLoadCount })}
+                      </button>
+                    )}
+                  </div>
+                  {showPinnedRoomYou && myRoomEntry && (
+                    <div
+                      id="daily-room-race-pinned-you"
+                      className={`px-1.5 pb-1.5 pt-1 border-t ${
+                        darkMode ? "border-zinc-800/70" : "border-stone-200/70"
+                      }`}
+                    >
+                      {renderRoomRow(myRoomEntry, myRoomIndex, true)}
+                    </div>
+                  )}
+                </div>
+              );
+            })()
           ) : (
             <>
               {/* Guest / Offline Fallback Card */}
