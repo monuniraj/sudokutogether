@@ -165,7 +165,9 @@ export const BlockSyncConfettiRain: React.FC<BlockSyncConfettiRainProps> = ({
       }
 
       const elapsedMs = now - startAt;
-      if (isMilestone && elapsedMs >= 3200) {
+      const milestoneSafetyFadeStartMs = 5600;
+      const milestoneSafetyCeilingMs = 7000;
+      if (isMilestone && elapsedMs >= milestoneSafetyCeilingMs && flakes.length === 0) {
         ctx.clearRect(0, 0, viewportW, viewportH);
         return;
       }
@@ -173,8 +175,13 @@ export const BlockSyncConfettiRain: React.FC<BlockSyncConfettiRainProps> = ({
       lastAt = now;
       const dt = Math.min(33, Math.max(0, rawDtMs)) / 1000;
       const milestoneAlphaFade =
-        isMilestone && elapsedMs > 2400
-          ? Math.max(0, 1 - (elapsedMs - 2400) / 800)
+        isMilestone && elapsedMs > milestoneSafetyFadeStartMs
+          ? Math.max(
+              0,
+              1 -
+                (elapsedMs - milestoneSafetyFadeStartMs) /
+                  (milestoneSafetyCeilingMs - milestoneSafetyFadeStartMs)
+            )
           : 1;
 
       // Stream remaining particles continuously across the emitter window
@@ -199,9 +206,9 @@ export const BlockSyncConfettiRain: React.FC<BlockSyncConfettiRainProps> = ({
       ctx.clearRect(0, 0, viewportW, viewportH);
 
       const elapsedSec = elapsedMs / 1000;
-      const bottomExitY = viewportH + 12;
-      const bottomFadeStartY = viewportH * 0.75;
-      const bottomFadeSpan = Math.max(1, viewportH - bottomFadeStartY);
+      const bottomExitY = viewportH + 18;
+      const bottomFadeStartY = viewportH * 0.76;
+      const bottomFadeSpan = Math.max(1, bottomExitY - bottomFadeStartY);
 
       for (let i = flakes.length - 1; i >= 0; i -= 1) {
         const f = flakes[i];
@@ -212,7 +219,7 @@ export const BlockSyncConfettiRain: React.FC<BlockSyncConfettiRainProps> = ({
         f.rotZ += f.rotZSpeed * dt;
         f.phaseX += f.phaseXSpeed * dt;
 
-        if (f.y > bottomExitY) {
+        if (f.y > bottomExitY || (isMilestone && elapsedMs >= milestoneSafetyCeilingMs && milestoneAlphaFade <= 0.005)) {
           flakes.splice(i, 1);
           continue;
         }
@@ -221,10 +228,12 @@ export const BlockSyncConfettiRain: React.FC<BlockSyncConfettiRainProps> = ({
         const perspectiveScale = 1 + fallProgress * 0.22 * f.z;
         const cosFlip = Math.cos(f.phaseX);
         const absFlip = Math.abs(cosFlip);
-        const edgeFade =
-          f.y > bottomFadeStartY
-            ? Math.max(0, (viewportH - f.y) / bottomFadeSpan)
-            : 1;
+        let edgeFade = 1;
+        if (f.y > bottomFadeStartY) {
+          const rawProgress = Math.max(0, Math.min(1, (bottomExitY - f.y) / bottomFadeSpan));
+          const smooth = rawProgress * rawProgress * (3 - 2 * rawProgress);
+          edgeFade = smooth * rawProgress;
+        }
 
         ctx.save();
         ctx.translate(f.x, f.y);

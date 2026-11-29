@@ -642,6 +642,7 @@ export type TranslationKey =
   | "blocks_new_personal_best_desc"
   | "blocks_recorded_solo_run"
   | "blocks_this_run"
+  | "blocks_now_badge"
   | "blocks_prior_best"
   | "blocks_current_run"
   | "blocks_prior_record"
@@ -1540,6 +1541,7 @@ export const translations: Record<Language, Record<TranslationKey, string>> = {
     blocks_new_personal_best_desc: "Set a new personal best",
     blocks_recorded_solo_run: "Recorded solo run",
     blocks_this_run: "This Run",
+    blocks_now_badge: "Now",
     blocks_prior_best: "Prior Best",
     blocks_current_run: "Current Run",
     blocks_prior_record: "Prior record",
@@ -2429,6 +2431,7 @@ export const translations: Record<Language, Record<TranslationKey, string>> = {
     blocks_new_personal_best_desc: "नया व्यक्तिगत रिकॉर्ड बनाया",
     blocks_recorded_solo_run: "सोलो मैच दर्ज",
     blocks_this_run: "यह पारी",
+    blocks_now_badge: "अभी",
     blocks_prior_best: "पिछला बेस्ट",
     blocks_current_run: "मौजूदा पारी",
     blocks_prior_record: "पिछला रिकॉर्ड",
@@ -3318,6 +3321,7 @@ export const translations: Record<Language, Record<TranslationKey, string>> = {
     blocks_new_personal_best_desc: "Neuer persönlicher Rekord",
     blocks_recorded_solo_run: "Gespeicherter Solo-Lauf",
     blocks_this_run: "Dieser Lauf",
+    blocks_now_badge: "Jetzt",
     blocks_prior_best: "Vorheriger Rekord",
     blocks_current_run: "Aktueller Lauf",
     blocks_prior_record: "Früherer Rekord",
@@ -4207,6 +4211,7 @@ export const translations: Record<Language, Record<TranslationKey, string>> = {
     blocks_new_personal_best_desc: "自己ベストを更新",
     blocks_recorded_solo_run: "記録済みのソロプレイ",
     blocks_this_run: "今回",
+    blocks_now_badge: "今回",
     blocks_prior_best: "前回のベスト",
     blocks_current_run: "現在のプレイ",
     blocks_prior_record: "過去の記録",
@@ -5096,6 +5101,7 @@ export const translations: Record<Language, Record<TranslationKey, string>> = {
     blocks_new_personal_best_desc: "개인 최고 기록 경신",
     blocks_recorded_solo_run: "저장된 솔로 기록",
     blocks_this_run: "이번 판",
+    blocks_now_badge: "이번",
     blocks_prior_best: "이전 최고",
     blocks_current_run: "현재 기록",
     blocks_prior_record: "이전 기록",
@@ -5985,6 +5991,7 @@ export const translations: Record<Language, Record<TranslationKey, string>> = {
     blocks_new_personal_best_desc: "Nuevo récord personal",
     blocks_recorded_solo_run: "Partida guardada",
     blocks_this_run: "Esta partida",
+    blocks_now_badge: "Ahora",
     blocks_prior_best: "Récord previo",
     blocks_current_run: "Partida actual",
     blocks_prior_record: "Marca previa",
@@ -6874,6 +6881,7 @@ export const translations: Record<Language, Record<TranslationKey, string>> = {
     blocks_new_personal_best_desc: "Nouveau record personnel",
     blocks_recorded_solo_run: "Partie solo enregistrée",
     blocks_this_run: "Cette partie",
+    blocks_now_badge: "Actuel",
     blocks_prior_best: "Ancien record",
     blocks_current_run: "Partie actuelle",
     blocks_prior_record: "Ancien score",
@@ -7763,6 +7771,7 @@ export const translations: Record<Language, Record<TranslationKey, string>> = {
     blocks_new_personal_best_desc: "Nuovo record personale",
     blocks_recorded_solo_run: "Partita registrata",
     blocks_this_run: "Questa partita",
+    blocks_now_badge: "Ora",
     blocks_prior_best: "Record prec.",
     blocks_current_run: "Partita attuale",
     blocks_prior_record: "Record prec.",
@@ -8652,6 +8661,7 @@ export const translations: Record<Language, Record<TranslationKey, string>> = {
     blocks_new_personal_best_desc: "Novo recorde pessoal",
     blocks_recorded_solo_run: "Partida solo salva",
     blocks_this_run: "Esta partida",
+    blocks_now_badge: "Agora",
     blocks_prior_best: "Recorde anterior",
     blocks_current_run: "Partida atual",
     blocks_prior_record: "Marca anterior",

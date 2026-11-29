@@ -1234,7 +1234,7 @@ export const BlockSyncEndGameModal: React.FC<BlockSyncEndGameModalProps> = ({
                             : "bg-sky-100 text-[#2E5E82]"
                         }`}
                       >
-                        Now
+                        {t("blocks_now_badge")}
                       </span>
                     )}
                   </div>

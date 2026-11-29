@@ -2946,7 +2946,7 @@ export const BlockSyncGame: React.FC<BlockSyncGameProps> = ({
       );
 
       const isCelebratoryFinale = Boolean(
-        vaultOutcome.isNewBest || willCelebratePodium || endReason === "time_up"
+        vaultOutcome.isNewBest || willCelebratePodium
       );
       const finaleHeadline = vaultOutcome.isNewBest
         ? tRef.current("blocks_new_record")
@@ -3014,7 +3014,7 @@ export const BlockSyncGame: React.FC<BlockSyncGameProps> = ({
       const triggerCelebrationMedia = () => {
         if (!finaleAudioPlayedRef.current) {
           finaleAudioPlayedRef.current = true;
-          if (vaultOutcome.isNewBest || (willCelebratePodium && selfOptimisticRank === 1) || endReason === "time_up") {
+          if (vaultOutcome.isNewBest || (willCelebratePodium && selfOptimisticRank === 1)) {
             playBlocksRoyalFanfare(soundOnRef.current);
             triggerBlockSyncHaptic(
               vaultOutcome.isNewBest || selfOptimisticRank === 1 ? "success-double" : "success"
@@ -3027,8 +3027,12 @@ export const BlockSyncGame: React.FC<BlockSyncGameProps> = ({
       };
 
       if (!isCelebratoryFinale) {
-        playOutOfMovesSighSound(soundOnRef.current);
-        triggerBlockSyncHaptic("warning");
+        if (endReason === "time_up") {
+          triggerBlockSyncHaptic("light");
+        } else {
+          playOutOfMovesSighSound(soundOnRef.current);
+          triggerBlockSyncHaptic("warning");
+        }
         setEndFinalePhase("beat4_modal");
         endFinalePhaseRef.current = "beat4_modal";
         finaleAudioPlayedRef.current = true;
@@ -3107,7 +3111,7 @@ export const BlockSyncGame: React.FC<BlockSyncGameProps> = ({
     const ctx = finaleContextRef.current;
     if (!finaleAudioPlayedRef.current && ctx.isCelebratory) {
       finaleAudioPlayedRef.current = true;
-      if (ctx.isNewBest || (ctx.tone === "podium" && ctx.selfRank === 1) || ctx.tone === "time_up") {
+      if (ctx.isNewBest || (ctx.tone === "podium" && ctx.selfRank === 1)) {
         playBlocksRoyalFanfare(soundOnRef.current);
         triggerBlockSyncHaptic(ctx.isNewBest || ctx.selfRank === 1 ? "success-double" : "success");
       } else if (ctx.tone === "podium" && ctx.selfRank) {

@@ -8920,7 +8920,34 @@ export default function App() {
     } else {
       document.documentElement.classList.remove("dark");
     }
-  }, [darkMode, isAuthHydrating, syncSettingsToCloud]);
+
+    document.documentElement.style.colorScheme = darkMode ? "dark" : "light";
+    try {
+      (window as any).MoLogicStatusBar?.setDarkMode?.(darkMode);
+    } catch { }
+
+    if (typeof document !== "undefined" && !document.getElementById("abc-victory-finale-overlay")) {
+      const surfaceHex =
+        currentScreen === "blocks"
+          ? darkMode
+            ? "#141A21"
+            : "#F4F8FB"
+          : currentScreen === "memory"
+            ? darkMode
+              ? "#13111C"
+              : "#F7F5FC"
+            : darkMode
+              ? "#121212"
+              : "#FDFBF7";
+      let meta = document.querySelector<HTMLMetaElement>('meta[name="theme-color"]');
+      if (!meta) {
+        meta = document.createElement("meta");
+        meta.name = "theme-color";
+        document.head.appendChild(meta);
+      }
+      meta.setAttribute("content", surfaceHex);
+    }
+  }, [darkMode, currentScreen, isAuthHydrating, syncSettingsToCloud]);
 
   useEffect(() => {
     localStorage.setItem("sudoku_soundEffects", String(soundEffects));
