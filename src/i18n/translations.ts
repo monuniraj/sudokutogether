@@ -409,6 +409,8 @@ export type TranslationKey =
   | "storageFullSavedToast"
   | "puzzleAddedSavedToast"
   | "numberAlreadyCompletedToast"
+  | "letterAlreadyCompletedToast"
+  | "shapeAlreadyCompletedToast"
   | "eraseExistingNumberToast"
   | "eraseNumberForNotesToast"
   | "tipSelectCellHintToast"
@@ -1327,6 +1329,8 @@ export const translations: Record<Language, Record<TranslationKey, string>> = {
     storageFullSavedToast: "Storage full. Please unsave an older match to save this one.",
     puzzleAddedSavedToast: "Added puzzle to Saved list!",
     numberAlreadyCompletedToast: "Number {val} is already completed.",
+    letterAlreadyCompletedToast: "Letter {val} is already completed.",
+    shapeAlreadyCompletedToast: "This shape is already completed.",
     eraseExistingNumberToast: "🔒 Erase the existing number first.",
     eraseNumberForNotesToast: "🔒 Erase the number first to add notes.",
     tipSelectCellHintToast: "💡 Tip: Select a cell first to receive hint.",
@@ -2204,6 +2208,8 @@ export const translations: Record<Language, Record<TranslationKey, string>> = {
     storageFullSavedToast: "स्टोरेज भर गया है। इसे सहेजने के लिए कृपया पुराना मैच हटाएँ।",
     puzzleAddedSavedToast: "सहेजी गई सूची में पहेली जोड़ दी गई!",
     numberAlreadyCompletedToast: "संख्या {val} पहले ही पूरी हो चुकी है।",
+    letterAlreadyCompletedToast: "अक्षर {val} पहले ही पूरा हो चुका है।",
+    shapeAlreadyCompletedToast: "यह आकार पहले ही पूरा हो चुका है।",
     eraseExistingNumberToast: "🔒 पहले मौजूदा संख्या मिटाएँ।",
     eraseNumberForNotesToast: "🔒 नोट्स जोड़ने के लिए पहले संख्या मिटाएँ।",
     tipSelectCellHintToast: "💡 सुझाव: संकेत पाने के लिए पहले कोई सेल चुनें।",
@@ -3081,6 +3087,8 @@ export const translations: Record<Language, Record<TranslationKey, string>> = {
     storageFullSavedToast: "Speicher voll. Bitte entferne ein älteres Spiel, um dieses zu speichern.",
     puzzleAddedSavedToast: "Rätsel zur Gespeichert-Liste hinzugefügt!",
     numberAlreadyCompletedToast: "Zahl {val} ist bereits vollständig.",
+    letterAlreadyCompletedToast: "Buchstabe {val} ist bereits vollständig.",
+    shapeAlreadyCompletedToast: "Diese Form ist bereits vollständig.",
     eraseExistingNumberToast: "🔒 Lösche zuerst die vorhandene Zahl.",
     eraseNumberForNotesToast: "🔒 Lösche die Zahl zuerst, um Notizen hinzuzufügen.",
     tipSelectCellHintToast: "💡 Tipp: Wähle zuerst ein Feld aus, um einen Hinweis zu erhalten.",
@@ -3958,6 +3966,8 @@ export const translations: Record<Language, Record<TranslationKey, string>> = {
     storageFullSavedToast: "保存容量がいっぱいです。古いパズルを削除してください。",
     puzzleAddedSavedToast: "パズルを保存リストに追加しました！",
     numberAlreadyCompletedToast: "数字 {val} は既に完了しています。",
+    letterAlreadyCompletedToast: "文字 {val} は既に完了しています。",
+    shapeAlreadyCompletedToast: "この形は既に完了しています。",
     eraseExistingNumberToast: "🔒 先に現在の数字を消去してください。",
     eraseNumberForNotesToast: "🔒 メモを追加するには先に数字を消去してください。",
     tipSelectCellHintToast: "💡 ヒント：マスを選択してからヒントを使ってください。",
@@ -4835,6 +4845,8 @@ export const translations: Record<Language, Record<TranslationKey, string>> = {
     storageFullSavedToast: "저장 공간이 가득 찼습니다. 이전 기록을 삭제해 주세요.",
     puzzleAddedSavedToast: "저장 목록에 퍼즐이 추가되었습니다!",
     numberAlreadyCompletedToast: "숫자 {val}은(는) 이미 모두 채워졌습니다.",
+    letterAlreadyCompletedToast: "글자 {val}은(는) 이미 모두 채워졌습니다.",
+    shapeAlreadyCompletedToast: "이 모양은 이미 모두 채워졌습니다.",
     eraseExistingNumberToast: "🔒 기존 숫자를 먼저 지워주세요.",
     eraseNumberForNotesToast: "🔒 메모를 추가하려면 먼저 숫자를 지워주세요.",
     tipSelectCellHintToast: "💡 힌트: 먼저 칸을 선택한 후 힌트를 눌러주세요.",
@@ -5712,6 +5724,8 @@ export const translations: Record<Language, Record<TranslationKey, string>> = {
     storageFullSavedToast: "Almacenamiento lleno. Elimina una partida anterior para guardar esta.",
     puzzleAddedSavedToast: "¡Puzle añadido a la lista de guardados!",
     numberAlreadyCompletedToast: "El número {val} ya está completado.",
+    letterAlreadyCompletedToast: "La letra {val} ya está completada.",
+    shapeAlreadyCompletedToast: "Esta figura ya está completada.",
     eraseExistingNumberToast: "🔒 Borra primero el número actual.",
     eraseNumberForNotesToast: "🔒 Borra primero el número para añadir notas.",
     tipSelectCellHintToast: "💡 Consejo: Selecciona primero una casilla para recibir la pista.",
@@ -6589,6 +6603,8 @@ export const translations: Record<Language, Record<TranslationKey, string>> = {
     storageFullSavedToast: "Mémoire pleine. Supprimez une ancienne partie pour enregistrer celle-ci.",
     puzzleAddedSavedToast: "Grille ajoutée aux parties enregistrées !",
     numberAlreadyCompletedToast: "Le chiffre {val} est déjà complété.",
+    letterAlreadyCompletedToast: "La lettre {val} est déjà complétée.",
+    shapeAlreadyCompletedToast: "Cette forme est déjà complétée.",
     eraseExistingNumberToast: "🔒 Effacez d'abord le chiffre existant.",
     eraseNumberForNotesToast: "🔒 Effacez d'abord le chiffre pour ajouter des notes.",
     tipSelectCellHintToast: "💡 Conseil : Sélectionnez d'abord une case pour recevoir un indice.",
@@ -7466,6 +7482,8 @@ export const translations: Record<Language, Record<TranslationKey, string>> = {
     storageFullSavedToast: "Memoria piena. Rimuovi una partita precedente per salvare questa.",
     puzzleAddedSavedToast: "Schema aggiunto ai salvati!",
     numberAlreadyCompletedToast: "Il numero {val} è già completato.",
+    letterAlreadyCompletedToast: "La lettera {val} è già completata.",
+    shapeAlreadyCompletedToast: "Questa forma è già completata.",
     eraseExistingNumberToast: "🔒 Cancella prima il numero esistente.",
     eraseNumberForNotesToast: "🔒 Cancella prima il numero per aggiungere annotazioni.",
     tipSelectCellHintToast: "💡 Suggerimento: Seleziona prima una casella per ricevere l'aiuto.",
@@ -8343,6 +8361,8 @@ export const translations: Record<Language, Record<TranslationKey, string>> = {
     storageFullSavedToast: "Armazenamento cheio. Remova uma partida anterior para salvar esta.",
     puzzleAddedSavedToast: "Quebra-cabeça adicionado aos Salvos!",
     numberAlreadyCompletedToast: "O número {val} já foi concluído.",
+    letterAlreadyCompletedToast: "A letra {val} já foi concluída.",
+    shapeAlreadyCompletedToast: "Esta forma já foi concluída.",
     eraseExistingNumberToast: "🔒 Apague o número existente primeiro.",
     eraseNumberForNotesToast: "🔒 Apague o número primeiro para adicionar anotações.",
     tipSelectCellHintToast: "💡 Dica: Selecione uma célula primeiro para receber a dica.",

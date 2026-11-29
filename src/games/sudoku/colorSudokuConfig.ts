@@ -17,6 +17,9 @@ export function resolveSudokuVariant(variant?: string | null): SudokuVariant {
 export interface ColorSudokuModePalette {
   shape: ColorSudokuShape;
   fill: string;
+  gradientTop: string;
+  gradientBottom: string;
+  topSpecular: string;
   border: string;
   bevel: string;
   lockDot: string;
@@ -32,127 +35,148 @@ export interface ColorSudokuSwatch {
   dark: ColorSudokuModePalette;
 }
 
+// Group 1 (1, 2, 3): Juicy Rose-Berry (was Red)
 const RED_LIGHT: Omit<ColorSudokuModePalette, "shape"> = {
-  fill: "#DC3B3B",
-  border: "#A32222",
-  bevel: "rgba(127, 29, 29, 0.34)",
-  lockDot: "rgba(255, 241, 242, 0.86)",
-  selectedRing: "#7F1D1D",
+  fill: "#F43F5E",
+  gradientTop: "#FB5672",
+  gradientBottom: "#E11D48",
+  topSpecular: "rgba(255, 255, 255, 0.44)",
+  border: "#9F1239",
+  bevel: "rgba(136, 19, 55, 0.34)",
+  lockDot: "rgba(255, 255, 255, 0.94)",
+  selectedRing: "#881337",
   selectedGlow: "none",
 };
 
 const RED_DARK: Omit<ColorSudokuModePalette, "shape"> = {
-  fill: "#D94444",
-  border: "#992424",
-  bevel: "rgba(95, 20, 20, 0.56)",
-  lockDot: "rgba(254, 226, 226, 0.88)",
-  selectedRing: "#FCA5A5",
-  selectedGlow: "0 0 10px rgba(252, 165, 165, 0.42)",
+  fill: "#F43F5E",
+  gradientTop: "#FB4E6B",
+  gradientBottom: "#E11D48",
+  topSpecular: "rgba(255, 255, 255, 0.26)",
+  border: "#881337",
+  bevel: "rgba(136, 19, 55, 0.56)",
+  lockDot: "rgba(255, 255, 255, 0.94)",
+  selectedRing: "#FDA4AF",
+  selectedGlow: "0 0 10px rgba(253, 164, 175, 0.44)",
 };
 
+// Group 3 (4, 5, 6): Rich Golden Amber (was Green)
 const GREEN_LIGHT: Omit<ColorSudokuModePalette, "shape"> = {
-  fill: "#1E9E5A",
-  border: "#116B3B",
-  bevel: "rgba(6, 78, 59, 0.36)",
-  lockDot: "rgba(236, 253, 245, 0.86)",
-  selectedRing: "#064E3B",
+  fill: "#F59E0B",
+  gradientTop: "#FBBF24",
+  gradientBottom: "#D97706",
+  topSpecular: "rgba(255, 255, 255, 0.48)",
+  border: "#92400E",
+  bevel: "rgba(120, 53, 15, 0.34)",
+  lockDot: "rgba(255, 255, 255, 0.96)",
+  selectedRing: "#78350F",
   selectedGlow: "none",
 };
 
 const GREEN_DARK: Omit<ColorSudokuModePalette, "shape"> = {
-  fill: "#22A660",
-  border: "#13683B",
-  bevel: "rgba(6, 62, 46, 0.58)",
-  lockDot: "rgba(209, 250, 229, 0.88)",
-  selectedRing: "#86EFAC",
-  selectedGlow: "0 0 10px rgba(134, 239, 172, 0.40)",
+  fill: "#F59E0B",
+  gradientTop: "#FBBF24",
+  gradientBottom: "#D97706",
+  topSpecular: "rgba(255, 255, 255, 0.28)",
+  border: "#78350F",
+  bevel: "rgba(120, 53, 15, 0.56)",
+  lockDot: "rgba(255, 255, 255, 0.96)",
+  selectedRing: "#FDE68A",
+  selectedGlow: "0 0 10px rgba(253, 230, 138, 0.42)",
 };
 
+// Group 2 (7, 8, 9): Vibrant Ocean Sky (was Blue)
 const BLUE_LIGHT: Omit<ColorSudokuModePalette, "shape"> = {
-  fill: "#2F66D6",
-  border: "#1C449E",
-  bevel: "rgba(30, 58, 138, 0.38)",
-  lockDot: "rgba(239, 246, 255, 0.88)",
-  selectedRing: "#1E3A8A",
+  fill: "#0EA5E9",
+  gradientTop: "#38BDF8",
+  gradientBottom: "#0284C7",
+  topSpecular: "rgba(255, 255, 255, 0.46)",
+  border: "#0369A1",
+  bevel: "rgba(7, 89, 133, 0.34)",
+  lockDot: "rgba(255, 255, 255, 0.94)",
+  selectedRing: "#075985",
   selectedGlow: "none",
 };
 
 const BLUE_DARK: Omit<ColorSudokuModePalette, "shape"> = {
-  fill: "#3B74E3",
-  border: "#1F4B9E",
-  bevel: "rgba(23, 45, 108, 0.58)",
-  lockDot: "rgba(219, 234, 254, 0.90)",
-  selectedRing: "#93C5FD",
-  selectedGlow: "0 0 10px rgba(147, 197, 253, 0.42)",
+  fill: "#0EA5E9",
+  gradientTop: "#38BDF8",
+  gradientBottom: "#0284C7",
+  topSpecular: "rgba(255, 255, 255, 0.26)",
+  border: "#075985",
+  bevel: "rgba(7, 89, 133, 0.56)",
+  lockDot: "rgba(255, 255, 255, 0.94)",
+  selectedRing: "#7DD3FC",
+  selectedGlow: "0 0 10px rgba(125, 211, 252, 0.44)",
 };
 
 /**
- * 3 Colors × 3 Shapes (9 Unique Symbols):
- * - 1, 2, 3 = Red (heart, circle, star)
- * - 4, 5, 6 = Green (heart, circle, star)
- * - 7, 8, 9 = Blue (heart, circle, star)
+ * 3 Colors × 3 Shapes (9 Unique Symbols — Mo Logic Option A):
+ * - 1, 2, 3 = Rose-Berry (heart, circle, star)
+ * - 4, 5, 6 = Golden Amber (heart, circle, star)
+ * - 7, 8, 9 = Ocean Sky (heart, circle, star)
  * Given clues have NO center dot; Player-placed & Keypad tiles carry the centered dot.
  */
 export const COLOR_SUDOKU_PALETTE: Record<number, ColorSudokuSwatch> = {
   1: {
     id: 1,
-    name: "Red Heart",
+    name: "Rose Heart",
     shape: "heart",
     light: { shape: "heart", ...RED_LIGHT },
     dark: { shape: "heart", ...RED_DARK },
   },
   2: {
     id: 2,
-    name: "Red Circle",
+    name: "Rose Circle",
     shape: "circle",
     light: { shape: "circle", ...RED_LIGHT },
     dark: { shape: "circle", ...RED_DARK },
   },
   3: {
     id: 3,
-    name: "Red Star",
+    name: "Rose Star",
     shape: "star",
     light: { shape: "star", ...RED_LIGHT },
     dark: { shape: "star", ...RED_DARK },
   },
   4: {
     id: 4,
-    name: "Green Heart",
+    name: "Amber Heart",
     shape: "heart",
     light: { shape: "heart", ...GREEN_LIGHT },
     dark: { shape: "heart", ...GREEN_DARK },
   },
   5: {
     id: 5,
-    name: "Green Circle",
+    name: "Amber Circle",
     shape: "circle",
     light: { shape: "circle", ...GREEN_LIGHT },
     dark: { shape: "circle", ...GREEN_DARK },
   },
   6: {
     id: 6,
-    name: "Green Star",
+    name: "Amber Star",
     shape: "star",
     light: { shape: "star", ...GREEN_LIGHT },
     dark: { shape: "star", ...GREEN_DARK },
   },
   7: {
     id: 7,
-    name: "Blue Heart",
+    name: "Sky Heart",
     shape: "heart",
     light: { shape: "heart", ...BLUE_LIGHT },
     dark: { shape: "heart", ...BLUE_DARK },
   },
   8: {
     id: 8,
-    name: "Blue Circle",
+    name: "Sky Circle",
     shape: "circle",
     light: { shape: "circle", ...BLUE_LIGHT },
     dark: { shape: "circle", ...BLUE_DARK },
   },
   9: {
     id: 9,
-    name: "Blue Star",
+    name: "Sky Star",
     shape: "star",
     light: { shape: "star", ...BLUE_LIGHT },
     dark: { shape: "star", ...BLUE_DARK },

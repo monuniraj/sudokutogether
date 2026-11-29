@@ -64,7 +64,7 @@ import {
 } from "./games/sudoku/colorSudokuConfig";
 import { ColorSudokuHomePreview } from "./games/sudoku/ColorSudokuHomePreview";
 import { AbcSudokuHomePreview } from "./games/sudoku/AbcSudokuHomePreview";
-import { getAbcEmbossedGivenStyle, getSudokuVariantTag } from "./games/sudoku/abcSudokuConfig";
+import { digitToAbcLetter, getAbcEmbossedGivenStyle, getSudokuVariantTag } from "./games/sudoku/abcSudokuConfig";
 import { AbcVictoryFinale } from "./games/sudoku/AbcVictoryFinale";
 import { HOST_GAME_ID } from "./config/moLogicHost";
 import {
@@ -20036,7 +20036,14 @@ export default function App() {
           }
         }
         if (count >= 9) {
-          showToast(t("numberAlreadyCompletedToast", { val: digitVal }));
+          const activeVar = resolveSudokuVariant(boardState?.variant);
+          showToast(
+            activeVar === "abc"
+              ? t("letterAlreadyCompletedToast", { val: digitToAbcLetter(digitVal) })
+              : activeVar === "color"
+                ? t("shapeAlreadyCompletedToast")
+                : t("numberAlreadyCompletedToast", { val: digitVal })
+          );
           return;
         }
 
@@ -25055,8 +25062,15 @@ export default function App() {
                             if (count >= 9) {
                               playClickSound();
                               triggerHapticTap(vibrations);
-                              showToast(t("numberAlreadyCompletedToast", { val: cell.value }));
-                              addLog(`ℹ️ Number ${cell.value} is completed (9/9).`);
+                              const activeVar = resolveSudokuVariant(boardState?.variant);
+                              showToast(
+                                activeVar === "abc"
+                                  ? t("letterAlreadyCompletedToast", { val: digitToAbcLetter(cell.value) })
+                                  : activeVar === "color"
+                                    ? t("shapeAlreadyCompletedToast")
+                                    : t("numberAlreadyCompletedToast", { val: cell.value })
+                              );
+                              addLog(`ℹ️ Symbol ${cell.value} is completed (9/9).`);
                               setLockedNum(null);
                               setActiveKeypadNum(null);
                               setBoardState(prev => prev ? { ...prev, selectedRow: r, selectedCol: c } : null);
@@ -25326,7 +25340,14 @@ export default function App() {
 
                     if (isNumberFirstInputMode) {
                       if (isCompleted) {
-                        showToast(t("numberAlreadyCompletedToast", { val: num }));
+                        const activeVar = resolveSudokuVariant(boardState?.variant);
+                        showToast(
+                          activeVar === "abc"
+                            ? t("letterAlreadyCompletedToast", { val: digitToAbcLetter(num) })
+                            : activeVar === "color"
+                              ? t("shapeAlreadyCompletedToast")
+                              : t("numberAlreadyCompletedToast", { val: num })
+                        );
                         return;
                       }
 

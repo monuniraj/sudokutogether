@@ -92,6 +92,7 @@ export const ColorSudokuTile: React.FC<ColorSudokuTileProps> = ({
 }) => {
   const isPageHidden = usePageVisibilityPaused();
   const baseId = useId();
+  const svgBaseFillId = `${baseId}-fill`;
   const svgGradId = `${baseId}-bevel`;
   const svgShimmerId = `${baseId}-shimmer`;
   const svgClipId = `${baseId}-clip`;
@@ -154,18 +155,16 @@ export const ColorSudokuTile: React.FC<ColorSudokuTileProps> = ({
       palette.shape === "star" ? CHUBBY_STAR_PATH : CHUBBY_HEART_PATH;
     const dotY = palette.shape === "star" ? 53 : 51;
 
-    let filterStr = isOriginalClue
-      ? ""
-      : darkMode
-        ? "drop-shadow(0 2px 3px rgba(0, 0, 0, 0.44))"
-        : "drop-shadow(0 2px 3px rgba(15, 23, 42, 0.16))";
-    if (isTileSelected && darkMode && palette.selectedGlow !== "none") {
-      filterStr = filterStr
-        ? `${filterStr} drop-shadow(0 0 6px ${palette.selectedRing})`
-        : `drop-shadow(0 0 6px ${palette.selectedRing})`;
-    } else if (isTileSelected && !darkMode) {
-      filterStr =
-        "drop-shadow(0 4px 7px rgba(15, 23, 42, 0.22)) drop-shadow(0 1px 2px rgba(15, 23, 42, 0.12))";
+    let filterStr = "";
+    if (darkMode) {
+      filterStr = isOriginalClue
+        ? ""
+        : "drop-shadow(0 2px 3px rgba(0, 0, 0, 0.44))";
+      if (isTileSelected && palette.selectedGlow !== "none") {
+        filterStr = filterStr
+          ? `${filterStr} drop-shadow(0 0 6px ${palette.selectedRing})`
+          : `drop-shadow(0 0 6px ${palette.selectedRing})`;
+      }
     }
 
     const svgSizeClass =
@@ -200,22 +199,20 @@ export const ColorSudokuTile: React.FC<ColorSudokuTileProps> = ({
           className="relative w-full h-full flex items-center justify-center transform-gpu"
         >
           <svg
-            viewBox="0 0 100 100"
+            viewBox="-3 -3 106 106"
+            shapeRendering="geometricPrecision"
             className="w-full h-full overflow-visible"
             style={filterStr ? { filter: filterStr } : undefined}
           >
             <defs>
+              <linearGradient id={svgBaseFillId} x1="0" y1="0" x2="0" y2="1">
+                <stop offset="0%" stopColor={palette.gradientTop} />
+                <stop offset="100%" stopColor={palette.gradientBottom} />
+              </linearGradient>
               {!isOriginalClue && (
                 <linearGradient id={svgGradId} x1="0" y1="0" x2="0" y2="1">
-                  <stop
-                    offset="0%"
-                    stopColor={
-                      darkMode
-                        ? "rgba(255,255,255,0.28)"
-                        : "rgba(255,255,255,0.52)"
-                    }
-                  />
-                  <stop offset="38%" stopColor="rgba(255,255,255,0)" />
+                  <stop offset="0%" stopColor={palette.topSpecular} />
+                  <stop offset="42%" stopColor="rgba(255,255,255,0)" />
                   <stop offset="100%" stopColor={palette.bevel} />
                 </linearGradient>
               )}
@@ -264,8 +261,23 @@ export const ColorSudokuTile: React.FC<ColorSudokuTileProps> = ({
               />
             )}
 
-            {/* Base Fill */}
-            <path d={svgPath} fill={palette.fill} stroke="none" />
+            {/* Light Mode: razor-sharp SVG vector contact shadow (avoids CSS drop-shadow raster blur) */}
+            {!darkMode && (!isOriginalClue || isTileSelected) && (
+              <path
+                d={svgPath}
+                transform="translate(0, 2.2)"
+                fill={
+                  isTileSelected
+                    ? "rgba(15, 23, 42, 0.14)"
+                    : "rgba(15, 23, 42, 0.09)"
+                }
+                stroke="none"
+                className="pointer-events-none"
+              />
+            )}
+
+            {/* Base Gradient Fill */}
+            <path d={svgPath} fill={`url(#${svgBaseFillId})`} stroke="none" />
 
             {!isOriginalClue && (
               <path
@@ -276,14 +288,14 @@ export const ColorSudokuTile: React.FC<ColorSudokuTileProps> = ({
               />
             )}
 
-            {/* Light Mode: Crisp white inner enamel highlight inset cleanly inside dark outer border */}
+            {/* Light Mode: Bold crisp white inner border calibrated identically to selected Circle */}
             {isTileSelected && !darkMode && !hasError && (
               <path
                 d={svgPath}
                 clipPath={`url(#${svgClipId})`}
                 fill="none"
-                stroke="rgba(255, 255, 255, 0.88)"
-                strokeWidth="9.6"
+                stroke="rgba(255, 255, 255, 0.96)"
+                strokeWidth="13.2"
                 strokeLinejoin="round"
                 className="pointer-events-none"
               />
@@ -302,7 +314,7 @@ export const ColorSudokuTile: React.FC<ColorSudokuTileProps> = ({
                       ? "#5EEAD4"
                       : palette.border
               }
-              strokeWidth={isTileSelected ? (darkMode ? "5.8" : "4.4") : "4"}
+              strokeWidth={isTileSelected ? (darkMode ? "5.8" : "4.8") : "4.2"}
               strokeLinejoin="round"
             />
 
@@ -358,23 +370,19 @@ export const ColorSudokuTile: React.FC<ColorSudokuTileProps> = ({
   const tileBoxShadow = (() => {
     const parts: string[] = [];
     if (isTileSelected && !darkMode && !hasError) {
-      parts.push("inset 0 0 0 1.5px rgba(255, 255, 255, 0.88)");
+      parts.push("inset 0 0 0 1.65px rgba(255, 255, 255, 0.96)");
     }
     if (!isOriginalClue) {
-      const topSpec = darkMode
-        ? "rgba(255, 255, 255, 0.28)"
-        : "rgba(255, 255, 255, 0.62)";
-      parts.push(`inset 0 2px 3px ${topSpec}`);
+      parts.push(`inset 0 2px 3px ${palette.topSpecular}`);
       parts.push(`inset 0 -3px 4px ${palette.bevel}`);
     }
     if (isTileSelected && !darkMode) {
-      parts.push("0 4px 8px rgba(15, 23, 42, 0.20)");
-      parts.push("0 1px 2px rgba(15, 23, 42, 0.12)");
+      parts.push("0 2px 2px rgba(15, 23, 42, 0.14)");
     } else if (!isTileSelected && !isOriginalClue) {
       parts.push(
         darkMode
           ? "0 3px 8px rgba(0, 0, 0, 0.44)"
-          : "0 3px 7px rgba(15, 23, 42, 0.14)"
+          : "0 1.5px 2px rgba(15, 23, 42, 0.12)"
       );
     }
     return parts.length > 0 ? parts.join(", ") : undefined;
@@ -405,6 +413,7 @@ export const ColorSudokuTile: React.FC<ColorSudokuTileProps> = ({
         }
         style={{
           backgroundColor: palette.fill,
+          background: `linear-gradient(180deg, ${palette.gradientTop} 0%, ${palette.gradientBottom} 100%)`,
           borderColor: hasError
             ? "#F43F5E"
             : isTileSelected

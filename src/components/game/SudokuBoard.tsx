@@ -636,14 +636,16 @@ export const SudokuBoard: React.FC<SudokuBoardProps> = React.memo(({
       } else if (isSelected && cell.value === 0) {
         cellBgStyle = {
           backgroundColor: colorTrayTheme.activeEmptyBg,
-          boxShadow: `${slotShadow}, inset 0 0 0 2px ${colorTrayTheme.activeEmptyBorder}`,
+          boxShadow: darkMode
+            ? `${slotShadow}, inset 0 0 0 2px ${colorTrayTheme.activeEmptyBorder}`
+            : `inset 0 0 0 2px ${colorTrayTheme.activeEmptyBorder}`,
         };
       } else if (isCrosshairSocket) {
         cellBgStyle = {
           backgroundColor: colorTrayTheme.crosshairBg,
           boxShadow: darkMode
             ? `${slotShadow}, inset 0 0 0 1.25px ${colorTrayTheme.crosshairBorder}`
-            : `${slotShadow}, inset 0 1px 0 rgba(255, 255, 255, 0.65), inset 0 0 0 1px ${colorTrayTheme.crosshairBorder}`,
+            : `inset 0 0 0 1px ${colorTrayTheme.crosshairBorder}`,
         };
       } else {
         cellBgStyle = {

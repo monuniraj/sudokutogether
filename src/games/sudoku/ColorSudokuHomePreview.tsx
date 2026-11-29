@@ -142,13 +142,13 @@ export const ColorSudokuHomePreview: React.FC<ColorSudokuHomePreviewProps> = ({
                           : slotBg;
 
                     const palette = val > 0 ? getColorSudokuSwatch(val, darkMode) : null;
-                    const topSpec = darkMode
-                      ? "rgba(255, 255, 255, 0.28)"
-                      : "rgba(255, 255, 255, 0.62)";
+                    const gradId = `hp-grad-${idx}`;
+                    const clipId = `hp-clip-${idx}`;
 
                     const renderSvgSymbol = (svgPath: string, dotY: number) => (
                       <svg
-                        viewBox="0 0 100 100"
+                        viewBox="-3 -3 106 106"
+                        shapeRendering="geometricPrecision"
                         className={`w-[86%] h-[86%] overflow-visible transform-gpu opacity-100 ${
                           isTileSelected ? "scale-[1.24]" : "scale-100"
                         }`}
@@ -158,20 +158,33 @@ export const ColorSudokuHomePreview: React.FC<ColorSudokuHomePreviewProps> = ({
                             : undefined
                         }
                       >
+                        <defs>
+                          <linearGradient id={gradId} x1="0" y1="0" x2="0" y2="1">
+                            <stop offset="0%" stopColor={palette!.gradientTop} />
+                            <stop offset="100%" stopColor={palette!.gradientBottom} />
+                          </linearGradient>
+                          {isTileSelected && !darkMode && (
+                            <clipPath id={clipId}>
+                              <path d={svgPath} />
+                            </clipPath>
+                          )}
+                        </defs>
+                        <path d={svgPath} fill={`url(#${gradId})`} stroke="none" />
                         {isTileSelected && !darkMode && (
                           <path
                             d={svgPath}
+                            clipPath={`url(#${clipId})`}
                             fill="none"
-                            stroke="#FAF8F5"
-                            strokeWidth="12"
+                            stroke="rgba(255, 255, 255, 0.96)"
+                            strokeWidth="13.2"
                             strokeLinejoin="round"
                           />
                         )}
                         <path
                           d={svgPath}
-                          fill={palette!.fill}
+                          fill="none"
                           stroke={isTileSelected ? palette!.selectedRing : palette!.border}
-                          strokeWidth={isTileSelected ? "7.5" : "5"}
+                          strokeWidth={isTileSelected ? "5.2" : "4.5"}
                           strokeLinejoin="round"
                         />
                         {isPlaced && (
@@ -187,9 +200,13 @@ export const ColorSudokuHomePreview: React.FC<ColorSudokuHomePreviewProps> = ({
                           backgroundColor: cellBg,
                           boxShadow:
                             isActive && val === 0
-                              ? `${miniSlotShadow}, inset 0 0 0 1.5px ${trayTheme.activeEmptyBorder}`
+                              ? darkMode
+                                ? `${miniSlotShadow}, inset 0 0 0 1.5px ${trayTheme.activeEmptyBorder}`
+                                : `inset 0 0 0 1.5px ${trayTheme.activeEmptyBorder}`
                               : isCrosshairSocket
-                                ? `${miniSlotShadow}, inset 0 0 0 1px ${trayTheme.crosshairBorder}`
+                                ? darkMode
+                                  ? `${miniSlotShadow}, inset 0 0 0 1px ${trayTheme.crosshairBorder}`
+                                  : `inset 0 0 0 1px ${trayTheme.crosshairBorder}`
                                 : miniSlotShadow,
                         }}
                         className={`relative flex items-center justify-center p-[1.5px] sm:p-[2px] rounded-[3px] leading-none select-none overflow-visible ${
@@ -208,12 +225,20 @@ export const ColorSudokuHomePreview: React.FC<ColorSudokuHomePreviewProps> = ({
                               }`}
                               style={{
                                 backgroundColor: palette.fill,
+                                background: `linear-gradient(180deg, ${palette.gradientTop} 0%, ${palette.gradientBottom} 100%)`,
                                 borderColor: isTileSelected
                                   ? palette.selectedRing
                                   : palette.border,
-                                boxShadow: isPlaced
-                                  ? `inset 0 1px 1.5px ${topSpec}, inset 0 -1.5px 2px ${palette.bevel}`
-                                  : undefined,
+                                boxShadow: [
+                                  isTileSelected && !darkMode
+                                    ? "inset 0 0 0 1.3px rgba(255, 255, 255, 0.96)"
+                                    : null,
+                                  isPlaced
+                                    ? `inset 0 1px 1.5px ${palette.topSpecular}, inset 0 -1.5px 2px ${palette.bevel}`
+                                    : null,
+                                ]
+                                  .filter(Boolean)
+                                  .join(", ") || undefined,
                               }}
                             >
                               {isPlaced && (
@@ -235,12 +260,10 @@ export const ColorSudokuHomePreview: React.FC<ColorSudokuHomePreviewProps> = ({
         )}
       </div>
 
-      {/* 3 Floating Player-Placed Chips (7: Blue Heart, 3: Red Star, 2: Red Circle) */}
+      {/* 3 Floating Player-Placed Chips (7: Sky Heart, 3: Rose Star, 2: Rose Circle) */}
       {FLOATING_CHIPS.map((chip) => {
         const swatch = getColorSudokuSwatch(chip.val, darkMode);
-        const topSpec = darkMode
-          ? "rgba(255, 255, 255, 0.28)"
-          : "rgba(255, 255, 255, 0.62)";
+        const chipGradId = `hp-chip-grad-${chip.val}`;
 
         if (swatch.shape === "heart" || swatch.shape === "star") {
           const path =
@@ -258,17 +281,24 @@ export const ColorSudokuHomePreview: React.FC<ColorSudokuHomePreviewProps> = ({
               }}
             >
               <svg
-                viewBox="0 0 100 100"
+                viewBox="-3 -3 106 106"
+                shapeRendering="geometricPrecision"
                 className="w-full h-full overflow-visible"
                 style={{
                   filter: darkMode
                     ? "drop-shadow(0 8px 14px rgba(0,0,0,0.55))"
-                    : "drop-shadow(0 8px 14px rgba(15,23,42,0.20))",
+                    : "drop-shadow(0 6px 10px rgba(15,23,42,0.16))",
                 }}
               >
+                <defs>
+                  <linearGradient id={chipGradId} x1="0" y1="0" x2="0" y2="1">
+                    <stop offset="0%" stopColor={swatch.gradientTop} />
+                    <stop offset="100%" stopColor={swatch.gradientBottom} />
+                  </linearGradient>
+                </defs>
                 <path
                   d={path}
-                  fill={swatch.fill}
+                  fill={`url(#${chipGradId})`}
                   stroke={swatch.border}
                   strokeWidth="4.5"
                   strokeLinejoin="round"
@@ -286,10 +316,11 @@ export const ColorSudokuHomePreview: React.FC<ColorSudokuHomePreviewProps> = ({
             className={`home-3d-float-anim pointer-events-none absolute ${chip.posCls} ${chip.sizeCls} border rounded-full flex items-center justify-center`}
             style={{
               backgroundColor: swatch.fill,
+              background: `linear-gradient(180deg, ${swatch.gradientTop} 0%, ${swatch.gradientBottom} 100%)`,
               borderColor: swatch.border,
               boxShadow: darkMode
-                ? `0 10px 22px rgba(0, 0, 0, 0.56), inset 0 2px 3px ${topSpec}, inset 0 -3px 4px ${swatch.bevel}`
-                : `0 10px 22px rgba(15, 23, 42, 0.18), inset 0 2px 3px ${topSpec}, inset 0 -3px 4px ${swatch.bevel}`,
+                ? `0 10px 22px rgba(0, 0, 0, 0.56), inset 0 2px 3px ${swatch.topSpecular}, inset 0 -3px 4px ${swatch.bevel}`
+                : `0 8px 16px rgba(15, 23, 42, 0.16), inset 0 2px 3px ${swatch.topSpecular}, inset 0 -3px 4px ${swatch.bevel}`,
               animation: chip.anim,
               animationPlayState: animState,
             }}
