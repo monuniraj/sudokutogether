@@ -303,7 +303,7 @@ export function useFriendPresence(
 
     const currentId = userId || getStoredUserId();
 
-    // Filter unique valid friend IDs, excluding self and dummy IDs
+    // Filter unique valid friend IDs, excluding self and dummy IDs, capped at 50 listeners max
     const uniqueIds = Array.from(
       new Set(
         trackedFriendIds.filter(
@@ -314,7 +314,7 @@ export function useFriendPresence(
             id !== "me"
         )
       )
-    );
+    ).slice(0, 50);
     const unsubs: Array<() => void> = [];
 
     uniqueIds.forEach((friendId) => {

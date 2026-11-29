@@ -725,6 +725,7 @@ interface CompletedGame {
   gameMode?: string;
   seed?: number;
   participants?: any[];
+  totalPlayers?: number;
   userId?: string;
   playerName?: string;
   strictMistakeLimit?: boolean;
@@ -4177,6 +4178,43 @@ export default function App() {
 
   // Standardized formatMatchTimestamp and formatInviteTimestamp are imported from ./utils/formatTimestamp
 
+  const capParticipantsForVault = (
+    list: any[] | undefined,
+    extraSelfIds?: Set<string>
+  ): any[] | undefined => {
+    if (!Array.isArray(list) || list.length <= 4) return list;
+    const sorted = [...list].sort((a, b) => {
+      const aWon = a?.isWon === true ? 0 : 1;
+      const bWon = b?.isWon === true ? 0 : 1;
+      if (aWon !== bWon) return aWon - bWon;
+      const aTime = typeof a?.timeSec === "number" ? a.timeSec : Number.POSITIVE_INFINITY;
+      const bTime = typeof b?.timeSec === "number" ? b.timeSec : Number.POSITIVE_INFINITY;
+      if (aTime !== bTime) return aTime - bTime;
+      return (Number(a?.mistakes) || 0) - (Number(b?.mistakes) || 0);
+    });
+    const picked: any[] = [];
+    const seenKeys = new Set<string>();
+    const addEntry = (entry: any) => {
+      if (!entry) return;
+      const key = String(entry.userId || entry.id || entry.playerName || picked.length);
+      if (seenKeys.has(key)) return;
+      seenKeys.add(key);
+      picked.push(entry);
+    };
+    sorted.slice(0, 3).forEach(addEntry);
+    const selfEntry = sorted.find((p) => {
+      if (p?.isCurrentUser) return true;
+      if (userProfile?.id && (p?.userId === userProfile.id || p?.id === userProfile.id)) return true;
+      if (authUser?.uid && (p?.userId === authUser.uid || p?.id === authUser.uid)) return true;
+      if (extraSelfIds) {
+        return Boolean((p?.userId && extraSelfIds.has(p.userId)) || (p?.id && extraSelfIds.has(p.id)));
+      }
+      return false;
+    });
+    if (selfEntry) addEntry(selfEntry);
+    return picked.slice(0, 4);
+  };
+
   const resolveParticipantsForSave = (game: CompletedGame): any[] | undefined => {
     const seed = game.seed || (game.id ? getSeedFromId(game.id) : undefined);
     const cached = getCachedLeaderboard(game.id)
@@ -6278,6 +6316,16 @@ export default function App() {
             || (finalTotalWins > cloudWins);
 
           if (needsCloudSyncUp) {
+            const cappedCompletedForCloud = reconciledCompleted.map((g) => {
+              if (Array.isArray(g.participants) && g.participants.length > 4) {
+                return {
+                  ...g,
+                  totalPlayers: g.totalPlayers ?? g.participants.length,
+                  participants: capParticipantsForVault(g.participants),
+                };
+              }
+              return g;
+            });
             setDoc(userDocRef, {
               stats: {
                 totalGamesPlayed: finalTotalGames,
@@ -6287,7 +6335,7 @@ export default function App() {
               totalGamesPlayed: finalTotalGames,
               totalWinsCount: finalTotalWins,
               winStreak: finalWinStreak,
-              completedGames: reconciledCompleted,
+              completedGames: cappedCompletedForCloud,
               bestTimes: resolvedBestTimes,
               updatedAt: serverTimestamp()
             }, { merge: true }).catch(syncErr => {
@@ -6377,7 +6425,13 @@ export default function App() {
 
           // 3. Existing friends list: strictly from cloud/user drawer (never touch guest drawer!)
           try {
-            const pastPlayersSnap = await getDocs(collection(db, "users", uid, "past_players"));
+            const pastPlayersSnap = await getDocs(
+              query(
+                collection(db, "users", uid, "past_players"),
+                orderBy("timestamp", "desc"),
+                limit(50)
+              )
+            );
             let loadedPlayers: Array<{
               id: string;
               authUid?: string;
@@ -9174,8 +9228,8 @@ export default function App() {
       });
     };
 
-    // 2. पक्की सिंगल-आईडी क्वेरी
-    const q = query(invitesCol, where("toUserId", "==", activeId), where("status", "==", "pending"));
+    // 2. पक्की सिंगल-आईडी क्वेरी (bounded to 50)
+    const q = query(invitesCol, where("toUserId", "==", activeId), where("status", "==", "pending"), limit(50));
     const unsubscribe = onSnapshot(q, handleSnapshot, (err) => {
       console.warn("[Firestore] Incoming invites listener notice:", err);
     });
@@ -9746,6 +9800,10 @@ export default function App() {
       return true;
     });
     if (filteredOpponents.length === 0) return;
+    if (filteredOpponents.length > 10) {
+      console.log(`[Multiplayer] Skipping automatic past_players Firestore writes for viral room (${filteredOpponents.length} > 10 opponents).`);
+      return;
+    }
 
     console.log("[Multiplayer] Saving opponents to past players:", filteredOpponents);
 
@@ -16386,10 +16444,11 @@ export default function App() {
       playDefeatSound();
     }
 
-    // Check if duplicate record exists or update with participants
+    // Check if duplicate record exists or update with participants (capped to Top 3 + Self for 1MiB vault guard)
     const pName = getActiveDisplayName();
     const isMultiplayerMatch = challengeMode || Boolean(activeGameId) || Boolean(rematchGameId);
-    const resolvedParts = isMultiplayerMatch ? (resolveParticipantsForSave({ id: finalGameId, seed: gameSeed } as CompletedGame) || []) : [];
+    const rawResolvedParts = isMultiplayerMatch ? (resolveParticipantsForSave({ id: finalGameId, seed: gameSeed } as CompletedGame) || []) : [];
+    const resolvedParts = capParticipantsForVault(rawResolvedParts) || [];
 
     const authUser = auth.currentUser;
     const isGuest = !authUser || authUser.isAnonymous || userProfile?.isSynced === false;
@@ -16413,6 +16472,7 @@ export default function App() {
       userId: userProfile?.id || "GUEST_ANON",
       playerName: pName,
       participants: resolvedParts,
+      ...(rawResolvedParts.length > 0 ? { totalPlayers: rawResolvedParts.length } : {}),
       strictMistakeLimit: isStrictMistakeSetting && !isUnlimitedMistakes && !isCustomIncreasedAbove3
     };
 
@@ -16426,13 +16486,15 @@ export default function App() {
       const existsIndex = existingHistory.findIndex(r => r.id === finalGameId);
       let updatedHistory: CompletedGame[];
       if (existsIndex !== -1) {
+        const existingRec = existingHistory[existsIndex];
+        const existingTotal = existingRec.totalPlayers || (existingRec.participants?.length || 0);
+        const keepNewParts = rawResolvedParts.length > existingTotal || resolvedParts.length > (existingRec.participants?.length || 0);
         updatedHistory = [...existingHistory];
         updatedHistory[existsIndex] = {
-          ...updatedHistory[existsIndex],
+          ...existingRec,
           ...completedGameRecord,
-          participants: resolvedParts.length > (updatedHistory[existsIndex].participants?.length || 0)
-            ? resolvedParts
-            : updatedHistory[existsIndex].participants
+          participants: keepNewParts ? resolvedParts : existingRec.participants,
+          ...(rawResolvedParts.length > 0 ? { totalPlayers: Math.max(rawResolvedParts.length, existingTotal) } : existingRec.totalPlayers ? { totalPlayers: existingRec.totalPlayers } : {})
         };
       } else {
         updatedHistory = [completedGameRecord, ...existingHistory].slice(0, 50);
@@ -17684,20 +17746,8 @@ export default function App() {
           );
         }
 
-        await setDoc(
-          doc(db, "rooms", roomCode),
-          {
-            status: "active",
-            gameType: "blocks",
-            updatedAt: serverTimestamp(),
-            lastCompletedUid: effectiveUserId,
-            lastCompletedBy: displayName,
-            lastCompletedScore: payload.score,
-            lastCompletedAt: serverTimestamp(),
-            expiresAt: 0,
-          },
-          { merge: true }
-        );
+        // Root /rooms/{roomCode} write removed: onChallengeCompleted triggers on /rooms/{roomCode}/players/{uid},
+        // avoiding non-host PERMISSION_DENIED errors (non-allowlisted keys) and 1 write/sec root doc contention.
 
         // Sync room participants (including Guest_* accounts) into shared Recent Players pipeline
         try {
@@ -17983,17 +18033,18 @@ export default function App() {
       });
       saveOpponentsToPastPlayers(opponents);
 
-      // Also enrich completedGames if the active game is already saved in history
+      // Also enrich completedGames if the active game is already saved in history (capped to Top 3 + Self)
       if (results.length > 0) {
+        const cappedResults = capParticipantsForVault(results) || results;
         const isGuest = !authUser || authUser.isAnonymous || userProfile?.isSynced === false;
         const activeUid = isGuest ? "guest" : authUser.uid;
         updateVault((prevVault) => {
           const index = prevVault.completedGames.findIndex(g => g.id === activeGameId || (challengeSeed && g.seed === challengeSeed));
           if (index === -1) return prevVault;
           const updated = [...prevVault.completedGames];
-          const currentCount = Array.isArray(updated[index].participants) ? updated[index].participants.length : 0;
-          if (results.length >= currentCount) {
-            updated[index] = { ...updated[index], participants: results };
+          const existingTotal = updated[index].totalPlayers || (Array.isArray(updated[index].participants) ? updated[index].participants.length : 0);
+          if (results.length >= existingTotal) {
+            updated[index] = { ...updated[index], participants: cappedResults, totalPlayers: results.length };
             return {
               ...prevVault,
               completedGames: updated
@@ -18005,9 +18056,9 @@ export default function App() {
           const index = prev.findIndex(g => g.id === activeGameId || (challengeSeed && g.seed === challengeSeed));
           if (index === -1) return prev;
           const updated = [...prev];
-          const currentCount = Array.isArray(updated[index].participants) ? updated[index].participants.length : 0;
-          if (results.length >= currentCount) {
-            updated[index] = { ...updated[index], participants: results };
+          const existingTotal = updated[index].totalPlayers || (Array.isArray(updated[index].participants) ? updated[index].participants.length : 0);
+          if (results.length >= existingTotal) {
+            updated[index] = { ...updated[index], participants: cappedResults, totalPlayers: results.length };
           }
           return updated;
         });

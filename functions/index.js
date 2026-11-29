@@ -389,19 +389,32 @@ exports.onInviteCreated = onDocumentCreated("invites/{inviteId}", async (event) 
  */
 async function processChallengeCompleted(roomCode, finisherUid, finisherName) {
   try {
-    const recipientUids = new Set();
+    // 0. Server-side viral fan-out guard BEFORE reading players, invites, or users
+    const playersCol = db.collection("rooms").doc(roomCode).collection("players");
+    const completedCountSnap = await playersCol
+      .where("status", "in", ["completed", "won", "victory", "mistake_game_over", "failed"])
+      .count()
+      .get();
+    const finishCount = Number(completedCountSnap.data().count || 0);
 
-    // 1. Check room document
+    if (finishCount >= 12) {
+      console.log(`[onChallengeCompleted] Room ${roomCode} reached ${finishCount} completions (>=12). Hard-capping fan-out (0 reads, 0 pushes).`);
+      return null;
+    }
+
+    // 1. Check room document (needed for metadata and hostId)
+    const recipientUids = new Set();
     let isMemory = false;
     let isBlocks = false;
     let blocksMode = "classic";
     let memoryMode = "classic";
     let memoryGridSize = "4x4";
     let sudokuVariant = "";
+    let hostId = "";
     const roomDoc = await db.collection("rooms").doc(roomCode).get();
     if (roomDoc.exists) {
       const roomData = roomDoc.data() || {};
-      const hostId = roomData.hostId || roomData.creatorId || roomData.createdBy || roomData.userId;
+      hostId = roomData.hostId || roomData.creatorId || roomData.createdBy || roomData.userId || "";
       if (hostId && hostId !== finisherUid) recipientUids.add(hostId);
       isMemory = roomData.gameType === "memory";
       isBlocks = !isMemory && roomData.gameType === "blocks";
@@ -413,8 +426,64 @@ async function processChallengeCompleted(roomCode, finisherUid, finisherName) {
       }
     }
 
-    // 2. Check players in /rooms/{roomCode}/players
-    const playersSnap = await db.collection("rooms").doc(roomCode).collection("players").get();
+    // Step 2 of 3-step viral cap: at exactly 11 finishes, send ONE silent host-only summary (no OS push fan-out)
+    if (finishCount === 11) {
+      if (!hostId || hostId === finisherUid) {
+        console.log(`[onChallengeCompleted] Room ${roomCode} hit 11 completions; no eligible host for summary.`);
+        return null;
+      }
+      const hostDoc = await db.collection("users").doc(hostId).get();
+      if (!hostDoc.exists) return null;
+      const hostData = hostDoc.data() || {};
+      if (hostData.notificationsEnabled === false) return null;
+      const hostTokens = extractTokens(hostData);
+      if (hostTokens.length === 0) return null;
+
+      const summaryText = `10+ players completed Room #${roomCode}`;
+      const summaryMessage = {
+        tokens: hostTokens,
+        data: {
+          type: "challenge_completed",
+          silent: "true",
+          suppressPush: "true",
+          summary: "true",
+          roomCode: String(roomCode),
+          finisherName: "10+ players",
+          completedByUid: String(finisherUid),
+          finisherUid: String(finisherUid),
+          recipientUid: String(hostId),
+          ...(isMemory
+            ? {
+                gameType: "memory",
+                memoryMode: memoryMode,
+                memoryGridSize: memoryGridSize
+              }
+            : isBlocks
+              ? {
+                  gameType: "blocks",
+                  blocksMode: String(blocksMode)
+                }
+              : {
+                  ...(sudokuVariant ? { sudokuVariant } : {})
+                }),
+          title: summaryText,
+          body: summaryText,
+          lang: resolveLanguage(hostData.language || hostData.lang || hostData.locale)
+        },
+        android: {
+          priority: "normal",
+          ttl: 604800 * 1000
+        }
+      };
+
+      const summaryResponse = await messaging.sendEachForMulticast(summaryMessage);
+      console.log(`[onChallengeCompleted] Sent 10+ silent host summary for room ${roomCode} to ${hostId}. Success: ${summaryResponse.successCount}`);
+      await pruneBadTokens(hostId, hostTokens, summaryResponse);
+      return null;
+    }
+
+    // 2. Check players in /rooms/{roomCode}/players (bounded to 20)
+    const playersSnap = await playersCol.limit(20).get();
     playersSnap.docs.forEach((docSnap) => {
       if (docSnap.id && docSnap.id !== finisherUid) recipientUids.add(docSnap.id);
       const data = docSnap.data();
@@ -422,20 +491,27 @@ async function processChallengeCompleted(roomCode, finisherUid, finisherName) {
       if (pId && pId !== finisherUid) recipientUids.add(pId);
     });
 
-    // 3. Query invites associated with this roomCode
-    const invitesSnap = await db.collection("invites").where("roomCode", "==", roomCode).get();
+    // 3. Query invites associated with this roomCode (bounded to 20)
+    const invitesSnap = await db.collection("invites").where("roomCode", "==", roomCode).limit(20).get();
     invitesSnap.docs.forEach((docSnap) => {
       const inv = docSnap.data();
       if (inv.fromUserId && inv.fromUserId !== finisherUid) recipientUids.add(inv.fromUserId);
       if (inv.toUserId && inv.toUserId !== finisherUid) recipientUids.add(inv.toUserId);
     });
 
-    if (recipientUids.size === 0) {
+    const cappedRecipients = Array.from(recipientUids)
+      .filter((id) => Boolean(id) && id !== finisherUid)
+      .slice(0, 20);
+
+    if (cappedRecipients.length === 0) {
       console.log(`[onChallengeCompleted] No opponents or initiators found for room ${roomCode}`);
       return null;
     }
 
-    for (const recipientId of recipientUids) {
+    // Finishes 6..10 suppress OS Push banners (silent in-app Bell update only)
+    const isSilentBellOnly = finishCount >= 6 && finishCount <= 10;
+
+    for (const recipientId of cappedRecipients) {
       if (!recipientId || recipientId === finisherUid) {
         console.log(`[onChallengeCompleted] Suppressed self-notification: finisher ${finisherUid} === recipient ${recipientId}`);
         continue;
@@ -469,70 +545,82 @@ async function processChallengeCompleted(roomCode, finisherUid, finisherName) {
           ? t.blocksCompleteBody(cleanFinisher)
           : t.duelCompleteBody(cleanFinisher);
 
-      const message = {
-        tokens: tokens,
-        notification: {
-          title: notifTitle,
-          body: notifBody
-        },
-        data: {
-          type: "challenge_completed",
-          roomCode: String(roomCode),
-          finisherName: cleanFinisher,
-          completedByUid: String(finisherUid),
-          finisherUid: String(finisherUid),
-          recipientUid: String(recipientId),
-          ...(isMemory
+      const commonData = {
+        type: "challenge_completed",
+        ...(isSilentBellOnly ? { silent: "true", suppressPush: "true" } : {}),
+        roomCode: String(roomCode),
+        finisherName: cleanFinisher,
+        completedByUid: String(finisherUid),
+        finisherUid: String(finisherUid),
+        recipientUid: String(recipientId),
+        ...(isMemory
+          ? {
+              gameType: "memory",
+              memoryMode: memoryMode,
+              memoryGridSize: memoryGridSize
+            }
+          : isBlocks
             ? {
-                gameType: "memory",
-                memoryMode: memoryMode,
-                memoryGridSize: memoryGridSize
+                gameType: "blocks",
+                blocksMode: String(blocksMode)
               }
-            : isBlocks
-              ? {
-                  gameType: "blocks",
-                  blocksMode: String(blocksMode)
-                }
-              : {
-                  ...(sudokuVariant ? { sudokuVariant } : {})
-                }),
-          title: notifTitle,
-          body: notifBody,
-          lang: targetLang
-        },
-        android: {
-          priority: "high",
-          ttl: 604800 * 1000, // 7 days in milliseconds
-          notification: {
-            channelId: "sudoku_duels",
-            sound: "default",
-            defaultSound: true,
-            defaultVibrateTimings: true,
-            priority: "max",
-            visibility: "public",
-            tag: (isMemory ? "memory_result_" : isBlocks ? "blocks_result_" : "sudoku_result_") + roomCode
-          }
-        },
-        webpush: {
-          headers: {
-            Urgency: "high"
-          },
-          notification: {
-            icon: "/pwa-192x192.png",
-            badge: "/favicon-48x48.png",
-            vibrate: [200, 100, 200],
-            renotify: true,
-            requireInteraction: false,
-            tag: (isMemory ? "memory-result-" : isBlocks ? "blocks-result-" : "sudoku-result-") + roomCode
-          },
-          fcmOptions: {
-            link: `/?room=${encodeURIComponent(roomCode)}&view=results`
-          }
-        }
+            : {
+                ...(sudokuVariant ? { sudokuVariant } : {})
+              }),
+        title: notifTitle,
+        body: notifBody,
+        lang: targetLang
       };
 
+      const message = isSilentBellOnly
+        ? {
+            tokens: tokens,
+            data: commonData,
+            android: {
+              priority: "normal",
+              ttl: 604800 * 1000
+            }
+          }
+        : {
+            tokens: tokens,
+            notification: {
+              title: notifTitle,
+              body: notifBody
+            },
+            data: commonData,
+            android: {
+              priority: "high",
+              ttl: 604800 * 1000, // 7 days in milliseconds
+              notification: {
+                channelId: "sudoku_duels",
+                sound: "default",
+                defaultSound: true,
+                defaultVibrateTimings: true,
+                priority: "max",
+                visibility: "public",
+                tag: (isMemory ? "memory_result_" : isBlocks ? "blocks_result_" : "sudoku_result_") + roomCode
+              }
+            },
+            webpush: {
+              headers: {
+                Urgency: "high"
+              },
+              notification: {
+                icon: "/pwa-192x192.png",
+                badge: "/favicon-48x48.png",
+                vibrate: [200, 100, 200],
+                renotify: true,
+                requireInteraction: false,
+                tag: (isMemory ? "memory-result-" : isBlocks ? "blocks-result-" : "sudoku-result-") + roomCode
+              },
+              fcmOptions: {
+                link: `/?room=${encodeURIComponent(roomCode)}&view=results`
+              }
+            }
+          };
+
       const response = await messaging.sendEachForMulticast(message);
-      console.log(`[onChallengeCompleted] Sent results ping to user ${recipientId}. Success: ${response.successCount}, Failures: ${response.failureCount}`);
+      console.log(`[onChallengeCompleted] Sent ${isSilentBellOnly ? "silent bell" : "results"} ping to user ${recipientId}. Success: ${response.successCount}, Failures: ${response.failureCount}`);
       await pruneBadTokens(recipientId, tokens, response);
     }
   } catch (err) {

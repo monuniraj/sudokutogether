@@ -1,6 +1,7 @@
 import {
   collection,
   doc,
+  getCountFromServer,
   getDoc,
   getDocs,
   limit,
@@ -8,6 +9,7 @@ import {
   query,
   serverTimestamp,
   setDoc,
+  where,
 } from "firebase/firestore";
 import { auth, db } from "../../firebase";
 import { getOrCreateGuestIdentity } from "../../utils/storageEngine";
@@ -42,6 +44,91 @@ export interface SubmitMemoryDailyResult {
   saved: boolean;
   alreadySubmitted: boolean;
   entries: MemoryDailyLeaderboardEntry[];
+}
+
+export interface MemoryDailySelfStanding {
+  dateKey: string;
+  userEntry: MemoryDailyLeaderboardEntry | null;
+  userRank: number | null;
+}
+
+const selfStandingCache = new Map<string, MemoryDailySelfStanding>();
+let latestSelfStanding: MemoryDailySelfStanding | null = null;
+
+export function getCachedMemoryDailySelfStanding(
+  dateKey?: string
+): MemoryDailySelfStanding | null {
+  const cleanDate = String(dateKey || "").trim();
+  const selfAuthUid = auth.currentUser?.uid || null;
+  if (cleanDate && selfAuthUid) {
+    const exact = selfStandingCache.get(`${cleanDate}:${selfAuthUid}`);
+    if (exact) return exact;
+  }
+  if (!cleanDate && latestSelfStanding) {
+    return latestSelfStanding;
+  }
+  if (cleanDate && latestSelfStanding && latestSelfStanding.dateKey === cleanDate) {
+    return latestSelfStanding;
+  }
+  return null;
+}
+
+/**
+ * Fetches the active user's own Memory Daily completion doc and computes their rank
+ * using a single getDoc + getCountFromServer(score > userEntry.score).
+ */
+export async function fetchMemoryDailySelfStanding(
+  dateKey: string
+): Promise<MemoryDailySelfStanding> {
+  const cleanDate = String(dateKey || "").trim();
+  const selfAuthUid = auth.currentUser?.uid || null;
+  if (!cleanDate || !selfAuthUid || (typeof navigator !== "undefined" && !navigator.onLine)) {
+    return { dateKey: cleanDate, userEntry: null, userRank: null };
+  }
+
+  try {
+    const selfGuestId = getOrCreateGuestIdentity().id;
+    const colRef = collection(db, "memory_daily_challenges", cleanDate, "completions");
+    const userDocRef = doc(colRef, selfAuthUid);
+    const userSnap = await getDoc(userDocRef);
+    if (!userSnap.exists() || !userSnap.data()) {
+      const emptyStanding: MemoryDailySelfStanding = {
+        dateKey: cleanDate,
+        userEntry: null,
+        userRank: null,
+      };
+      selfStandingCache.set(`${cleanDate}:${selfAuthUid}`, emptyStanding);
+      latestSelfStanding = emptyStanding;
+      return emptyStanding;
+    }
+
+    const userEntry = mapCompletionDoc(
+      userSnap.id,
+      userSnap.data() as Record<string, any>,
+      selfAuthUid,
+      selfGuestId
+    );
+    let userRank: number | null = null;
+    try {
+      const higherCountSnap = await getCountFromServer(
+        query(colRef, where("score", ">", userEntry.score))
+      );
+      userRank = (higherCountSnap.data().count || 0) + 1;
+    } catch {
+      userRank = 21;
+    }
+
+    const standing: MemoryDailySelfStanding = {
+      dateKey: cleanDate,
+      userEntry,
+      userRank,
+    };
+    selfStandingCache.set(`${cleanDate}:${selfAuthUid}`, standing);
+    latestSelfStanding = standing;
+    return standing;
+  } catch {
+    return { dateKey: cleanDate, userEntry: null, userRank: null };
+  }
 }
 
 function compareDailyEntries(
@@ -115,7 +202,7 @@ export async function fetchMemoryDailyTop20(
       ),
     ]);
   } catch {
-    // Fallback if composite index is missing: fetch top 50 by score (or raw col) and sort deterministically
+    // Bounded fallback if composite index is missing: fetch top 50 by score (never unbounded col scan)
     try {
       docsSnap = await Promise.race([
         getDocs(query(colRef, orderBy("score", "desc"), limit(50))),
@@ -124,16 +211,7 @@ export async function fetchMemoryDailyTop20(
         ),
       ]);
     } catch {
-      try {
-        docsSnap = await Promise.race([
-          getDocs(colRef),
-          new Promise<never>((_, reject) =>
-            setTimeout(() => reject(new Error("daily-top20-raw-timeout")), 3500)
-          ),
-        ]);
-      } catch {
-        return [];
-      }
+      return [];
     }
   }
 
@@ -144,7 +222,44 @@ export async function fetchMemoryDailyTop20(
     entries.push(mapCompletionDoc(docSnap.id, data, selfAuthUid, selfGuestId));
   });
 
-  return entries.sort(compareDailyEntries).slice(0, 20);
+  const sortedTop20 = entries.sort(compareDailyEntries).slice(0, 20);
+  const selfIdx = sortedTop20.findIndex((e) => e.isSelf);
+  if (selfIdx !== -1 && selfAuthUid) {
+    const inTopStanding: MemoryDailySelfStanding = {
+      dateKey: cleanDate,
+      userEntry: sortedTop20[selfIdx],
+      userRank: selfIdx + 1,
+    };
+    selfStandingCache.set(`${cleanDate}:${selfAuthUid}`, inTopStanding);
+    latestSelfStanding = inTopStanding;
+  } else if (selfAuthUid) {
+    await Promise.race([
+      fetchMemoryDailySelfStanding(cleanDate),
+      new Promise<void>((resolve) => setTimeout(resolve, 2500)),
+    ]);
+  }
+
+  return sortedTop20;
+}
+
+export async function fetchMemoryDailyLeaderboardWithRank(dateKey: string): Promise<{
+  entries: MemoryDailyLeaderboardEntry[];
+  userEntry: MemoryDailyLeaderboardEntry | null;
+  userRank: number | null;
+}> {
+  const entries = await fetchMemoryDailyTop20(dateKey);
+  const selfIdx = entries.findIndex((e) => e.isSelf);
+  if (selfIdx !== -1) {
+    return { entries, userEntry: entries[selfIdx], userRank: selfIdx + 1 };
+  }
+  const standing =
+    getCachedMemoryDailySelfStanding(dateKey) ||
+    (await fetchMemoryDailySelfStanding(dateKey));
+  return {
+    entries,
+    userEntry: standing.userEntry,
+    userRank: standing.userRank,
+  };
 }
 
 /**

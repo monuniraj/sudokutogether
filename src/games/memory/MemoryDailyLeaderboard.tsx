@@ -1,12 +1,19 @@
-import React from "react";
+import React, { useEffect, useState } from "react";
 import { Trophy } from "lucide-react";
 import { useTranslation } from "../../i18n/useTranslation";
-import type { MemoryDailyLeaderboardEntry } from "./memoryDailyCloud";
+import {
+  fetchMemoryDailySelfStanding,
+  getCachedMemoryDailySelfStanding,
+  type MemoryDailyLeaderboardEntry,
+} from "./memoryDailyCloud";
 
 export interface MemoryDailyLeaderboardProps {
   entries: MemoryDailyLeaderboardEntry[];
   loading?: boolean;
   darkMode: boolean;
+  dateKey?: string;
+  userEntry?: MemoryDailyLeaderboardEntry | null;
+  userRank?: number | null;
 }
 
 function formatLeaderboardMMSS(totalSec: number): string {
@@ -20,8 +27,57 @@ export const MemoryDailyLeaderboard: React.FC<MemoryDailyLeaderboardProps> = ({
   entries,
   loading = false,
   darkMode,
+  dateKey,
+  userEntry: userEntryProp,
+  userRank: userRankProp,
 }) => {
   const { t } = useTranslation();
+  const hasSelfInTop20 = entries.some((entry) => entry.isSelf);
+  const [resolvedStanding, setResolvedStanding] = useState<{
+    userEntry: MemoryDailyLeaderboardEntry | null;
+    userRank: number | null;
+  }>(() => {
+    const cached = getCachedMemoryDailySelfStanding(dateKey);
+    return {
+      userEntry: cached?.userEntry ?? null,
+      userRank: cached?.userRank ?? null,
+    };
+  });
+
+  useEffect(() => {
+    if (userEntryProp !== undefined || hasSelfInTop20) return;
+    const cached = getCachedMemoryDailySelfStanding(dateKey);
+    if (cached) {
+      setResolvedStanding({
+        userEntry: cached.userEntry,
+        userRank: cached.userRank,
+      });
+      return;
+    }
+    if (!dateKey) return;
+    let cancelled = false;
+    void fetchMemoryDailySelfStanding(dateKey).then((standing) => {
+      if (!cancelled) {
+        setResolvedStanding({
+          userEntry: standing.userEntry,
+          userRank: standing.userRank,
+        });
+      }
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [entries, dateKey, userEntryProp, hasSelfInTop20]);
+
+  const effectiveUserEntry =
+    userEntryProp !== undefined ? userEntryProp : resolvedStanding.userEntry;
+  const effectiveUserRank =
+    userRankProp !== undefined ? userRankProp : resolvedStanding.userRank;
+  const showPinnedSelfFooter =
+    !hasSelfInTop20 &&
+    Boolean(effectiveUserEntry) &&
+    typeof effectiveUserRank === "number" &&
+    effectiveUserRank > 20;
 
   return (
     <div
@@ -112,6 +168,48 @@ export const MemoryDailyLeaderboard: React.FC<MemoryDailyLeaderboardProps> = ({
               </div>
             </div>
           ))}
+        </div>
+      )}
+
+      {showPinnedSelfFooter && effectiveUserEntry && (
+        <div
+          id="memory-daily-pinned-you"
+          className={`pt-1.5 border-t ${
+            darkMode ? "border-[#3B2F63]/70" : "border-[#DDD6FE]/70"
+          }`}
+        >
+          <div
+            className={`px-3 py-2 rounded-xl border-0 flex items-center justify-between gap-2 text-xs ${
+              darkMode
+                ? "bg-[#312654] text-[#EDE9FE]"
+                : "bg-[#EAE3FF] text-[#4C1D95]"
+            }`}
+          >
+            <div className="flex items-center gap-2 min-w-0">
+              <span
+                className={`min-w-[1.6rem] text-[11px] font-black tabular-nums shrink-0 ${
+                  darkMode ? "text-[#C4B5FD]" : "text-[#7C3AED]"
+                }`}
+              >
+                #{effectiveUserRank}
+              </span>
+              <span className="font-bold truncate">
+                {effectiveUserEntry.name} (You)
+              </span>
+            </div>
+
+            <div className="flex items-center gap-2 shrink-0 text-right tabular-nums">
+              <span className="text-[10px] opacity-75 hidden xs:inline sm:inline">
+                {effectiveUserEntry.moves}m · {formatLeaderboardMMSS(effectiveUserEntry.elapsedSeconds)} · {effectiveUserEntry.accuracyPct}%
+              </span>
+              <span className="text-[10px] opacity-75 sm:hidden">
+                {effectiveUserEntry.moves}m·{effectiveUserEntry.elapsedSeconds}s·{effectiveUserEntry.accuracyPct}%
+              </span>
+              <span className="font-black text-xs min-w-[3.2rem]">
+                {effectiveUserEntry.score.toLocaleString()}
+              </span>
+            </div>
+          </div>
         </div>
       )}
     </div>

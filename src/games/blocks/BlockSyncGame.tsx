@@ -2904,9 +2904,18 @@ export const BlockSyncGame: React.FC<BlockSyncGameProps> = ({
       if (!matchRecordedForCurrentRunRef.current) {
         matchRecordedForCurrentRunRef.current = true;
         const percentile = calculateBlockSyncPercentile(finalScore).higherThanPercent;
+        const cappedStandingRows = (() => {
+          if (!activeRoom || mergedStandingsForHistory.length === 0) return [];
+          const picked = [...mergedStandingsForHistory.slice(0, 3)];
+          const selfRow = mergedStandingsForHistory.find((entry) => entry.isSelf);
+          if (selfRow && !picked.some((entry) => entry.id === selfRow.id || entry.isSelf)) {
+            picked.push(selfRow);
+          }
+          return picked.slice(0, 4);
+        })();
         const mappedStandings: BlocksMatchStandingEntry[] | undefined =
-          activeRoom && mergedStandingsForHistory.length > 0
-            ? mergedStandingsForHistory.map((entry) => ({
+          cappedStandingRows.length > 0
+            ? cappedStandingRows.map((entry) => ({
               uid: entry.id,
               name: entry.name,
               score: entry.score,

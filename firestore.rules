@@ -34,8 +34,9 @@ service cloud.firestore {
     // 1. CHALLENGE LEADERBOARDS (/challenge_results)
     // =========================================================================
     match /challenge_results/{challengeId}/participants/{userId} {
-      // Anyone can read public leaderboard standings
-      allow read: if true;
+      // Anyone can read public leaderboard standings (bounded list reads prevent unbounded scans)
+      allow get: if true;
+      allow list: if request.query.limit != null && request.query.limit <= 50;
 
       // Deletion is strictly prohibited to prevent griefing
       allow delete: if false;
@@ -197,7 +198,10 @@ service cloud.firestore {
 
       // Player status inside room
       match /players/{playerId} {
-        allow read: if isAuthenticated();
+        allow get: if isAuthenticated();
+        allow list: if isAuthenticated()
+                    && request.query.limit != null
+                    && request.query.limit <= 50;
 
         // Players can ONLY write and update their own participant record
         allow create, update: if isOwner(playerId)
@@ -211,19 +215,15 @@ service cloud.firestore {
       }
     }
 
-    // User presence broadcast
-    match /presence/{userId} {
-      allow read: if true;
-      allow create, update: if isValidString(userId, 1, 100);
-      allow delete: if request.auth != null && request.auth.uid == userId;
-    }
-
     // =========================================================================
     // 6. GLOBAL DAILY LEADERBOARDS (/daily_challenges & /memory_daily_challenges)
     // =========================================================================
     match /daily_challenges/{dateKey}/completions/{uid} {
-      // Public leaderboard: anyone can read global daily completion standings
-      allow read: if true;
+      // Public leaderboard: anyone can read global daily completion standings.
+      // Note: getCountFromServer(where(...)) evaluates allow list with request.query.limit == null;
+      // allowing (limit == null || limit <= 50) keeps rank aggregations working while blocking > 50 list queries.
+      allow get: if true;
+      allow list: if request.query.limit == null || request.query.limit <= 50;
 
       // Write-once creation: only the authenticated user may create their own entry once
       allow create: if request.auth != null && request.auth.uid == uid;
@@ -233,7 +233,8 @@ service cloud.firestore {
     }
 
     match /memory_daily_challenges/{dateKey}/completions/{uid} {
-      allow read: if true;
+      allow get: if true;
+      allow list: if request.query.limit == null || request.query.limit <= 50;
       allow create: if request.auth != null && request.auth.uid == uid;
       allow update, delete: if false;
     }
