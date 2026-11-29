@@ -16,6 +16,7 @@ import {
   Users,
   Waves,
   X,
+  Zap,
 } from "lucide-react";
 import { getGridColumnsForConfig } from "./cardPacks";
 import {
@@ -36,6 +37,7 @@ import { submitMemoryRoomResult } from "./memoryMultiplayer";
 import {
   getMostRecentPendingMemoryRoom,
   hasSeenMemoryTutorial,
+  loadMemoryVault,
   markMemoryTutorialSeen,
 } from "./memoryStorage";
 import { getOrCreateGuestIdentity } from "../../utils/storageEngine";
@@ -45,8 +47,10 @@ import type {
   MemoryCardItem,
   MemoryFlashChipState,
   MemoryMode,
+  MemoryModeBestRecord,
   MemoryRoomConfig,
   MemoryRoomStandingEntry,
+  MemoryRunStats,
 } from "./memoryTypes";
 import { getPastelHaloBackground, MemoryVectorIcon } from "./MemoryVectorIcon";
 import { getFlashWaveMultiplier, useMemoryEngine } from "./useMemoryEngine";
@@ -429,6 +433,195 @@ function formatTimerMMSS(totalSec: number): string {
   return `${String(mins).padStart(2, "0")}:${String(secs).padStart(2, "0")}`;
 }
 
+type MemoryPercentileAnchor = readonly [number, number];
+
+const CLASSIC_PERCENTILE_ANCHORS: Record<
+  "4x4" | "4x5" | "4x6",
+  { top30Sec: number; anchors: readonly MemoryPercentileAnchor[] }
+> = {
+  "4x4": {
+    top30Sec: 26,
+    anchors: [
+      [15, 99],
+      [20, 92],
+      [26, 76],
+      [32, 70],
+      [45, 48],
+      [65, 22],
+      [95, 10],
+    ],
+  },
+  "4x5": {
+    top30Sec: 36,
+    anchors: [
+      [21, 99],
+      [28, 92],
+      [36, 76],
+      [44, 70],
+      [60, 48],
+      [85, 22],
+      [120, 10],
+    ],
+  },
+  "4x6": {
+    top30Sec: 48,
+    anchors: [
+      [28, 99],
+      [38, 92],
+      [48, 76],
+      [58, 70],
+      [80, 48],
+      [112, 22],
+      [150, 10],
+    ],
+  },
+};
+
+const SMART_PERCENTILE_ANCHORS: Record<
+  "4x4" | "4x5" | "4x6",
+  { top30Sec: number; anchors: readonly MemoryPercentileAnchor[] }
+> = {
+  "4x4": {
+    top30Sec: 30,
+    anchors: [
+      [17, 99],
+      [23, 92],
+      [30, 76],
+      [38, 70],
+      [52, 48],
+      [75, 22],
+      [105, 10],
+    ],
+  },
+  "4x5": {
+    top30Sec: 42,
+    anchors: [
+      [24, 99],
+      [32, 92],
+      [42, 76],
+      [52, 70],
+      [72, 48],
+      [98, 22],
+      [135, 10],
+    ],
+  },
+  "4x6": {
+    top30Sec: 56,
+    anchors: [
+      [32, 99],
+      [44, 92],
+      [56, 76],
+      [68, 70],
+      [92, 48],
+      [125, 22],
+      [170, 10],
+    ],
+  },
+};
+
+function interpolateAscendingRatioPct(
+  ratio: number,
+  anchors: readonly MemoryPercentileAnchor[]
+): number {
+  if (ratio >= anchors[0][0]) return anchors[0][1];
+  for (let i = 0; i < anchors.length - 1; i += 1) {
+    const [hiX, hiY] = anchors[i];
+    const [loX, loY] = anchors[i + 1];
+    if (ratio >= loX) {
+      const span = hiX - loX;
+      const t = span > 0 ? (ratio - loX) / span : 0;
+      return Math.round(loY + t * (hiY - loY));
+    }
+  }
+  return anchors[anchors.length - 1][1];
+}
+
+function interpolateDescendingTimePct(
+  elapsedSec: number,
+  anchors: readonly MemoryPercentileAnchor[]
+): number {
+  if (elapsedSec <= anchors[0][0]) return anchors[0][1];
+  for (let i = 0; i < anchors.length - 1; i += 1) {
+    const [fastX, fastY] = anchors[i];
+    const [slowX, slowY] = anchors[i + 1];
+    if (elapsedSec <= slowX) {
+      const span = slowX - fastX;
+      const t = span > 0 ? (elapsedSec - fastX) / span : 0;
+      return Math.round(fastY + t * (slowY - fastY));
+    }
+  }
+  return anchors[anchors.length - 1][1];
+}
+
+interface MemoryPercentileInsight {
+  kind: "faster" | "better" | "target";
+  pct: number;
+  top30TimeSec?: number;
+  top30ScoreTarget?: number;
+}
+
+function computeMemoryPercentileInsight(summary: MemoryRunStats): MemoryPercentileInsight {
+  if (summary.mode === "flash") {
+    const maxScore = summary.maxPossibleScore || summary.totalPairs * 540;
+    const scoreRatio = maxScore > 0 ? summary.score / maxScore : summary.accuracyPct / 100;
+    const rawPct = interpolateAscendingRatioPct(scoreRatio, [
+      [0.95, 98],
+      [0.82, 90],
+      [0.65, 76],
+      [0.56, 70],
+      [0.42, 48],
+      [0.25, 22],
+      [0.1, 10],
+    ]);
+    const flashPct = Math.min(
+      99,
+      Math.max(10, rawPct + ((summary.flashMissedCount ?? 0) === 0 ? 2 : 0))
+    );
+    if (flashPct >= 70) {
+      return { kind: "better", pct: flashPct };
+    }
+    return {
+      kind: "target",
+      pct: flashPct,
+      top30ScoreTarget: Math.max(360, Math.round(maxScore * 0.65)),
+    };
+  }
+
+  const sizeKey: "4x4" | "4x5" | "4x6" =
+    summary.gridSize === "4x5" ? "4x5" : summary.gridSize === "6x6" ? "4x6" : "4x4";
+  const curve =
+    summary.mode === "smart"
+      ? SMART_PERCENTILE_ANCHORS[sizeKey]
+      : CLASSIC_PERCENTILE_ANCHORS[sizeKey];
+
+  const baseSpeedPct = interpolateDescendingTimePct(
+    Math.max(1, summary.elapsedSeconds),
+    curve.anchors
+  );
+  const baseAccPct = interpolateAscendingRatioPct(summary.accuracyPct, [
+    [98, 96],
+    [88, 86],
+    [78, 74],
+    [72, 70],
+    [58, 48],
+    [42, 22],
+    [20, 10],
+  ]);
+
+  const perfectBoost = summary.accuracyPct >= 100 ? 2 : 0;
+  const speedPct = Math.min(99, Math.max(10, baseSpeedPct + perfectBoost));
+  const qualityPct = Math.min(99, Math.max(10, baseAccPct + perfectBoost));
+  const bestPct = Math.max(speedPct, qualityPct);
+
+  if (bestPct < 70) {
+    return { kind: "target", pct: bestPct, top30TimeSec: curve.top30Sec };
+  }
+  if (speedPct >= qualityPct) {
+    return { kind: "faster", pct: speedPct };
+  }
+  return { kind: "better", pct: qualityPct };
+}
+
 export const MemoryGameScreen: React.FC<MemoryGameScreenProps> = ({
   uid = null,
   config,
@@ -493,6 +686,12 @@ export const MemoryGameScreen: React.FC<MemoryGameScreenProps> = ({
   finalePhaseRef.current = finalePhase;
   const submittedRoomRunKeyRef = useRef<string | null>(null);
   const submittedDailyRunKeyRef = useRef<string | null>(null);
+  const preRunBestRecordRef = useRef<MemoryModeBestRecord | null>(null);
+  useEffect(() => {
+    const configKey = `${config.mode}:${String(config.gridSize)}`;
+    const snapshot = loadMemoryVault(uid);
+    preRunBestRecordRef.current = snapshot.bestByConfig[configKey] ?? null;
+  }, [uid, config.mode, config.gridSize, config.seed]);
   const [visibleLeaderboardRows, setVisibleLeaderboardRows] = useState<number>(10);
   const [showVictoryLeaderboardModal, setShowVictoryLeaderboardModal] = useState<boolean>(false);
 
@@ -923,14 +1122,19 @@ export const MemoryGameScreen: React.FC<MemoryGameScreenProps> = ({
 
   const rearrangedPairGroups = useMemo(() => {
     if (config.mode === "flash") {
-      const flashPairs: Array<{ key: string; tiles: typeof engine.tiles }> = [];
-      for (let i = 0; i < engine.tiles.length; i += 2) {
-        flashPairs.push({
-          key: `flash-pair-${i}`,
-          tiles: engine.tiles.slice(i, i + 2),
-        });
-      }
-      return flashPairs;
+      // One paired [Icon + Name] capsule per Flash tile, matching Smart mode structure
+      return engine.tiles.map((tile) => ({
+        key: tile.uid,
+        isMissed: Boolean(tile.isMissed),
+        tiles: [
+          tile,
+          {
+            ...tile,
+            uid: `${tile.uid}-label`,
+            kind: "label" as const,
+          },
+        ],
+      }));
     }
 
     const pairMap = new Map<string, typeof engine.tiles>();
@@ -948,15 +1152,21 @@ export const MemoryGameScreen: React.FC<MemoryGameScreenProps> = ({
         const iconTile = pairTiles.find((t) => t.kind === "icon");
         const labelTile = pairTiles.find((t) => t.kind === "label");
         if (iconTile && labelTile) {
-          return { key: pairId, tiles: [iconTile, labelTile] };
+          return { key: pairId, isMissed: false, tiles: [iconTile, labelTile] };
         }
       }
-      return { key: pairId, tiles: pairTiles };
+      return { key: pairId, isMissed: false, tiles: pairTiles };
     });
   }, [config.mode, engine.tiles]);
 
   const victoryPairCols =
-    engine.tiles.length >= 24 ? 3 : 2;
+    config.mode === "flash"
+      ? engine.tiles.length >= 10
+        ? 3
+        : 2
+      : engine.tiles.length >= 24
+        ? 3
+        : 2;
   const rowCount = Math.max(1, Math.ceil(engine.tiles.length / Math.max(1, cols)));
 
   // Row-by-row Memorize preview cascade ("thap-thap-thap" on open, "thap-thap" on settle)
@@ -1204,8 +1414,8 @@ export const MemoryGameScreen: React.FC<MemoryGameScreenProps> = ({
           <span
             style={{
               fontSize: isVictoryStageActive
-                ? engine.tiles.length >= 24
-                  ? "clamp(7.5px, 1.8vw, 9.5px)"
+                ? victoryPairCols >= 3
+                  ? "clamp(7px, 1.75vw, 9.5px)"
                   : "clamp(8.5px, 2.2vw, 11px)"
                 : isLegacyThirtySixGrid
                   ? "clamp(9.5px, 2.35vw, 12px)"
@@ -1261,18 +1471,27 @@ export const MemoryGameScreen: React.FC<MemoryGameScreenProps> = ({
   const isWinFinaleActive = Boolean(
     engine.isComplete && !engine.isTimeUp && engine.runSummary
   );
+  const isTimeUpStageActive = Boolean(
+    engine.isComplete &&
+    engine.isTimeUp &&
+    engine.runSummary &&
+    finalePhase === "beat4_modal"
+  );
+  const isEndGameCanvasActive = Boolean(isVictoryStageActive || isTimeUpStageActive);
   const isCleanCanvas =
-    isWinFinaleActive &&
-    (finalePhase === "beat2_cross_dissolve" ||
-      finalePhase === "beat3_crest" ||
-      finalePhase === "beat4_modal");
+    isTimeUpStageActive ||
+    (isWinFinaleActive &&
+      (finalePhase === "beat2_cross_dissolve" ||
+        finalePhase === "beat3_crest" ||
+        finalePhase === "beat4_modal"));
   const isShowDissolvingPlayOverlay =
     isWinFinaleActive && finalePhase === "beat2_cross_dissolve" && !reducedMotion;
   const showGameplayContainer =
-    !isWinFinaleActive ||
-    finalePhase === "idle" ||
-    finalePhase === "beat1_settle" ||
-    finalePhase === "beat2_cross_dissolve";
+    !isTimeUpStageActive &&
+    (!isWinFinaleActive ||
+      finalePhase === "idle" ||
+      finalePhase === "beat1_settle" ||
+      finalePhase === "beat2_cross_dissolve");
   const canTapToSkipFinale =
     isWinFinaleActive &&
     (finalePhase === "beat1_settle" || finalePhase === "beat2_cross_dissolve");
@@ -1354,11 +1573,13 @@ export const MemoryGameScreen: React.FC<MemoryGameScreenProps> = ({
       ? t("memory_new_record")
       : `${t("memory_board_cleared").toUpperCase()}!`;
   const victoryBoardMaxWidthCls =
-    engine.tiles.length >= 24
-      ? "max-w-[min(92vw,372px,40dvh)]"
-      : engine.tiles.length === 20
-        ? "max-w-[min(84vw,292px,31dvh)]"
-        : "max-w-[min(88vw,348px,38dvh)]";
+    config.mode === "flash" && engine.tiles.length >= 10
+      ? "max-w-[min(92vw,372px,38dvh)]"
+      : engine.tiles.length >= 24
+        ? "max-w-[min(92vw,372px,40dvh)]"
+        : engine.tiles.length === 20
+          ? "max-w-[min(84vw,292px,31dvh)]"
+          : "max-w-[min(88vw,348px,38dvh)]";
   const activeBoardMaxWidthCls = isVictoryStageActive
     ? victoryBoardMaxWidthCls
     : engine.tiles.length >= 28 && !isLegacyThirtySixGrid
@@ -1375,8 +1596,8 @@ export const MemoryGameScreen: React.FC<MemoryGameScreenProps> = ({
       onPointerDown={() => {
         if (keyboardNavActive) setKeyboardNavActive(false);
       }}
-      className={`relative flex-1 min-h-0 h-full w-full overflow-y-auto overscroll-y-contain flex flex-col items-center px-3 sm:px-5 ${isVictoryStageActive
-        ? "pt-[calc(80px+env(safe-area-inset-top,0px))] pb-4"
+      className={`relative flex-1 min-h-0 h-full w-full overflow-y-auto overscroll-y-contain flex flex-col items-center px-3 sm:px-5 ${isEndGameCanvasActive
+        ? "pt-[calc(80px+env(safe-area-inset-top,0px))] pb-2"
         : "pt-[calc(70px+env(safe-area-inset-top,0px))] pb-[max(16px,env(safe-area-inset-bottom,0px))]"
         } select-none transition-colors duration-500 ${isCleanCanvas
           ? darkMode
@@ -1485,8 +1706,8 @@ export const MemoryGameScreen: React.FC<MemoryGameScreenProps> = ({
       )}
 
       <div
-        className={`relative z-10 w-full max-w-[440px] flex-1 min-h-0 flex flex-col items-center ${isVictoryStageActive
-          ? "justify-between gap-2 py-1"
+        className={`relative z-10 w-full max-w-[440px] flex-1 min-h-0 flex flex-col items-center ${isEndGameCanvasActive
+          ? "justify-between gap-2 pt-1"
           : "justify-center gap-3 py-2"
           }`}
       >
@@ -1729,7 +1950,7 @@ export const MemoryGameScreen: React.FC<MemoryGameScreenProps> = ({
                       )}
                       <span aria-hidden="true">·</span>
                       <strong className={darkMode ? "text-[#C4B5FD]" : "text-[#6D28D9]"}>
-                        {engine.score.toLocaleString()} pts
+                        {t("memory_score_colon", { score: engine.score.toLocaleString() })}
                       </strong>
                     </span>
                   )}
@@ -2058,6 +2279,7 @@ export const MemoryGameScreen: React.FC<MemoryGameScreenProps> = ({
         {isVictoryStageActive && (
           <motion.div
             key="victory-board"
+            data-endgame-zone="board"
             initial={reducedMotion ? { opacity: 0 } : { opacity: 0, y: 34, scale: 0.92 }}
             animate={{ opacity: 1, y: 0, scale: 1 }}
             transition={
@@ -2085,24 +2307,51 @@ export const MemoryGameScreen: React.FC<MemoryGameScreenProps> = ({
                 {rearrangedPairGroups.map((pairGroup) => (
                   <div
                     key={pairGroup.key}
-                    className={`relative rounded-2xl p-1 border-2 overflow-hidden ${darkMode
-                      ? "border-[#34D399] bg-[#34D399]/[0.12]"
-                      : "border-[#10B981] bg-[#10B981]/[0.07]"
-                      }`}
+                    className={`relative rounded-2xl p-1 border-2 overflow-hidden ${
+                      pairGroup.isMissed
+                        ? darkMode
+                          ? "border-rose-400/75 bg-rose-500/[0.14]"
+                          : "border-rose-400 bg-rose-50/90"
+                        : darkMode
+                          ? "border-[#34D399] bg-[#34D399]/[0.12]"
+                          : "border-[#10B981] bg-[#10B981]/[0.07]"
+                    }`}
                   >
-                    <div className="relative grid grid-cols-2 gap-1 items-center">
+                    {pairGroup.isMissed && (
+                      <span
+                        aria-label={t("memory_flash_missed")}
+                        className="absolute top-1 right-1 z-10 w-3.5 h-3.5 rounded-full flex items-center justify-center bg-rose-500 text-white"
+                      >
+                        <X className="w-2.5 h-2.5 stroke-[3]" />
+                      </span>
+                    )}
+                    <div
+                      className={`relative grid grid-cols-2 gap-1 items-center ${
+                        pairGroup.isMissed ? "opacity-80" : ""
+                      }`}
+                    >
                       <span
                         aria-hidden="true"
-                        className={`pointer-events-none absolute top-1 bottom-1 left-1/2 -translate-x-1/2 w-[1px] ${darkMode ? "bg-[#34D399]/30" : "bg-[#10B981]/30"
-                          }`}
+                        className={`pointer-events-none absolute top-1 bottom-1 left-1/2 -translate-x-1/2 w-[1px] ${
+                          pairGroup.isMissed
+                            ? "bg-rose-400/35"
+                            : darkMode
+                              ? "bg-[#34D399]/30"
+                              : "bg-[#10B981]/30"
+                        }`}
                       />
                       {pairGroup.tiles.map((tile) => (
                         <div
                           key={tile.uid}
-                          className={`relative w-full aspect-square rounded-[20%] flex items-center justify-center overflow-hidden ${darkMode
-                            ? "bg-[#182928] shadow-[inset_0_1px_0_rgba(255,255,255,0.2)]"
-                            : "bg-white/95 shadow-[inset_0_1px_0_rgba(255,255,255,0.9)]"
-                            }`}
+                          className={`relative w-full aspect-square rounded-[20%] flex items-center justify-center overflow-hidden ${
+                            pairGroup.isMissed
+                              ? darkMode
+                                ? "bg-[#2A1922] shadow-[inset_0_1px_0_rgba(255,255,255,0.14)]"
+                                : "bg-rose-50/90 shadow-[inset_0_1px_0_rgba(255,255,255,0.85)]"
+                              : darkMode
+                                ? "bg-[#182928] shadow-[inset_0_1px_0_rgba(255,255,255,0.2)]"
+                                : "bg-white/95 shadow-[inset_0_1px_0_rgba(255,255,255,0.9)]"
+                          }`}
                         >
                           {renderTileFace(tile.item, tile.kind)}
                         </div>
@@ -2115,9 +2364,50 @@ export const MemoryGameScreen: React.FC<MemoryGameScreenProps> = ({
           </motion.div>
         )}
 
-        {/* Bottom Zone — Two-Tier Non-Overlapping Victory Dock (Dead-Center Hero + Pinned Bottom Controls) */}
+        {/* Bottom Zone — Two-Tier Non-Overlapping Victory Dock */}
         {isVictoryStageActive && engine.runSummary && (() => {
           const summary = engine.runSummary;
+          const insight = computeMemoryPercentileInsight(summary);
+          const preBest = preRunBestRecordRef.current;
+          const postVaultSnapshot = loadMemoryVault(uid);
+          const dailyStreakCount = config.isDaily ? Math.max(1, postVaultSnapshot.dailyStreak || 1) : 0;
+
+          const modeWord = (
+            summary.mode === "smart"
+              ? t("memory_mode_smart")
+              : summary.mode === "flash"
+                ? t("memory_mode_flash")
+                : t("memory_mode_classic")
+          ).toUpperCase();
+          const sizeWord =
+            summary.mode === "flash"
+              ? t("memory_tiles_suffix", { count: summary.gridSize }).toUpperCase()
+              : String(summary.gridSize).replace("x", "×");
+          const isPerfectFlash = summary.mode === "flash" && (summary.flashMissedCount ?? 0) === 0;
+          const isFlawlessClassic = summary.mode !== "flash" && summary.accuracyPct >= 100;
+          const achievementTag = isPerfectFlash
+            ? t("memory_perfect_badge").toUpperCase()
+            : isFlawlessClassic
+              ? t("memory_flawless_badge").toUpperCase()
+              : null;
+
+          let nearMissText: string | null = null;
+          if (summary.mode === "flash" && (summary.flashMissedCount ?? 0) === 1) {
+            nearMissText = t("memory_flash_one_off_hook");
+          } else if (preBest && preBest.gamesWon > 0 && !summary.isNewBest) {
+            const secDiff =
+              preBest.bestTimeSec !== null ? summary.elapsedSeconds - preBest.bestTimeSec : null;
+            if (secDiff !== null && secDiff > 0 && secDiff <= 5) {
+              nearMissText = t("memory_near_best_sec", { sec: secDiff });
+            } else if (
+              preBest.bestScore > 0 &&
+              summary.score >= preBest.bestScore * 0.85 &&
+              summary.score < preBest.bestScore
+            ) {
+              nearMissText = t("memory_near_best_close");
+            }
+          }
+
           return (
             <motion.section
               id="memory-victory-dock"
@@ -2130,43 +2420,88 @@ export const MemoryGameScreen: React.FC<MemoryGameScreenProps> = ({
                   : { duration: 0.4, delay: 0.13, ease: [0.16, 1, 0.3, 1] }
               }
               style={{ willChange: "transform, opacity" }}
-              className="relative z-20 w-full flex-1 min-h-0 flex flex-col justify-between gap-2 pt-1 pb-[max(12px,env(safe-area-inset-bottom,0px))]"
+              className="relative z-20 w-full flex-1 min-h-0 flex flex-col justify-between gap-2 pt-1 pb-[max(28px,calc(env(safe-area-inset-bottom)+22px))]"
             >
-              {/* Middle Hero Tier: Dead-Center Vertically Between Top Board & Bottom Controls */}
-              <div className="flex-1 flex flex-col items-center justify-center text-center my-auto py-1 gap-1">
+              {/* Centered Hero Score Cluster + Percentile Proof & Momentum Hooks */}
+              <div
+                data-endgame-zone="hero"
+                className="flex-1 flex flex-col items-center justify-center text-center py-[clamp(12px,3dvh,28px)] gap-[clamp(6px,1.5dvh,12px)]"
+              >
                 <div className="scale-90 sm:scale-100 -my-1">
                   <MemorySculptedGlint darkMode={darkMode} uidSuffix="dock" />
                 </div>
+
+                {/* Unified Mode · Grid · Achievement / New Best / Practice Pill */}
+                <div className="flex flex-wrap items-center justify-center gap-1.5">
+                  <span
+                    className={`px-2.5 py-0.5 rounded-full text-[10px] font-black uppercase tracking-wider ${
+                      darkMode ? "bg-[#262038] text-[#DDD6FE]" : "bg-[#EFEAFF] text-[#5B21B6]"
+                    }`}
+                  >
+                    {modeWord} · {sizeWord}
+                    {achievementTag ? ` · ${achievementTag}` : ""}
+                  </span>
+                  {summary.isNewBest && !summary.isExhibition && (
+                    <span
+                      className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-black uppercase tracking-wider ${
+                        darkMode ? "bg-amber-400/20 text-amber-300" : "bg-amber-100 text-amber-800"
+                      }`}
+                    >
+                      <Award className="w-3 h-3" />
+                      {t("memory_new_best")}
+                    </span>
+                  )}
+                  {summary.isExhibition && (
+                    <span
+                      className={`px-2.5 py-0.5 rounded-full text-[10px] font-bold ${
+                        darkMode ? "bg-white/10 text-slate-300" : "bg-slate-200/80 text-slate-700"
+                      }`}
+                    >
+                      {t("memory_practice_unranked")}
+                    </span>
+                  )}
+                </div>
+
                 <h2
-                  className={`text-lg sm:text-xl font-black uppercase tracking-[0.14em] bg-clip-text text-transparent ${darkMode
+                  className={`text-base sm:text-lg font-black uppercase tracking-[0.14em] bg-clip-text text-transparent leading-tight ${darkMode
                     ? "bg-gradient-to-r from-[#FDE047] via-[#DDD6FE] to-[#A78BFA]"
                     : "bg-gradient-to-r from-[#4338CA] via-[#7C3AED] to-[#D97706]"
                     }`}
                 >
                   {victoryHeadline}
                 </h2>
-                <div className="flex items-baseline justify-center gap-2">
-                  <p className="text-3xl sm:text-4xl font-black tabular-nums tracking-tight leading-none">
-                    {summary.score.toLocaleString()}
-                  </p>
-                  <span className="text-[10px] font-bold uppercase tracking-widest opacity-60">
-                    {summary.mode === "flash" && summary.maxPossibleScore
-                      ? `/ ${summary.maxPossibleScore.toLocaleString()} pts`
-                      : "pts"}
-                  </span>
-                </div>
-                {summary.mode === "flash" && (
-                  <span
-                    className={`mt-1 inline-flex items-center px-2.5 py-0.5 rounded-full text-[10px] font-bold tabular-nums ${
-                      darkMode ? "bg-[#A78BFA]/15 text-[#DDD6FE]" : "bg-[#EFEAFF] text-[#5B21B6]"
-                    }`}
-                  >
-                    {t("memory_correct_of_total", {
-                      correct: summary.flashCorrectCount ?? summary.matchedPairs,
-                      total: summary.flashTotalCount ?? summary.totalPairs,
-                    })}
-                  </span>
+
+                {summary.mode === "flash" ? (
+                  <div className="flex flex-col items-center gap-0.5">
+                    <p className="text-2xl sm:text-3xl font-black tabular-nums tracking-tight leading-none uppercase">
+                      {t("memory_correct_of_total", {
+                        correct: summary.flashCorrectCount ?? summary.matchedPairs,
+                        total: summary.flashTotalCount ?? summary.totalPairs,
+                      })}
+                    </p>
+                    <p
+                      className={`text-xs sm:text-sm font-extrabold tabular-nums tracking-wide ${
+                        darkMode ? "text-[#C4B5FD]" : "text-[#5B21B6]"
+                      }`}
+                    >
+                      {t("memory_score_colon", {
+                        score: `${summary.score.toLocaleString()}${
+                          summary.maxPossibleScore ? ` / ${summary.maxPossibleScore.toLocaleString()}` : ""
+                        }`,
+                      })}
+                    </p>
+                  </div>
+                ) : (
+                  <div className="flex flex-col items-center gap-0.5">
+                    <span className="text-[10px] font-black uppercase tracking-[0.16em] opacity-60 leading-none">
+                      {t("memory_score_label")}
+                    </span>
+                    <p className="text-3xl sm:text-4xl font-black tabular-nums tracking-tight leading-none">
+                      {summary.score.toLocaleString()}
+                    </p>
+                  </div>
                 )}
+
                 {activeRoom &&
                   roomSubmissionState &&
                   !roomSubmissionState.savedBetterScore &&
@@ -2182,10 +2517,88 @@ export const MemoryGameScreen: React.FC<MemoryGameScreenProps> = ({
                       })}
                     </span>
                   )}
+
+                {/* Comparative Percentile Strip + Near-Miss / Daily Streak Hook */}
+                <div
+                  data-endgame-zone="insight"
+                  className="w-full max-w-[340px] flex flex-col items-center gap-1 pt-0.5"
+                >
+                  {insight.kind === "faster" || insight.kind === "better" ? (
+                    <div
+                      id="memory-victory-percentile-pill"
+                      className={`w-full px-3 py-1.5 rounded-2xl flex items-center justify-center gap-1.5 text-xs font-extrabold ${
+                        darkMode
+                          ? "bg-[#252038]/90 text-[#EDE9FE] ring-1 ring-[#A78BFA]/25"
+                          : "bg-white/95 text-[#4C1D95] ring-1 ring-[#7C3AED]/15 shadow-[0_4px_12px_rgba(124,58,237,0.06)]"
+                      }`}
+                    >
+                      {insight.kind === "faster" ? (
+                        <Zap className={`w-3.5 h-3.5 shrink-0 ${darkMode ? "text-amber-300" : "text-amber-500"}`} />
+                      ) : (
+                        <Trophy className={`w-3.5 h-3.5 shrink-0 ${darkMode ? "text-amber-300" : "text-amber-500"}`} />
+                      )}
+                      <span className="truncate">
+                        {insight.kind === "faster"
+                          ? t("memory_faster_than_pct", { pct: insight.pct })
+                          : t("memory_better_than_pct", { pct: insight.pct })}
+                      </span>
+                    </div>
+                  ) : (
+                    <div
+                      id="memory-victory-percentile-pill"
+                      className={`w-full px-3 py-1.5 rounded-2xl flex items-center justify-center gap-2 text-xs font-bold ${
+                        darkMode
+                          ? "bg-[#252038]/90 text-slate-200 ring-1 ring-white/10"
+                          : "bg-white/95 text-[#4C3D6B] ring-1 ring-black/5 shadow-[0_4px_12px_rgba(124,58,237,0.05)]"
+                      }`}
+                    >
+                      <span
+                        className={`px-2 py-0.5 rounded-full text-[10px] font-black shrink-0 ${
+                          darkMode ? "bg-emerald-500/20 text-emerald-300" : "bg-emerald-100 text-emerald-800"
+                        }`}
+                      >
+                        {achievementTag || t("memory_solid_finish_badge")}
+                      </span>
+                      <span className="truncate">
+                        {insight.top30ScoreTarget
+                          ? t("memory_reach_top_30_score", {
+                              score: insight.top30ScoreTarget.toLocaleString(),
+                            })
+                          : t("memory_reach_top_30_time", {
+                              time: formatTimerMMSS(insight.top30TimeSec ?? 30),
+                            })}
+                      </span>
+                    </div>
+                  )}
+
+                  {(nearMissText || dailyStreakCount >= 1) && (
+                    <div className="flex flex-wrap items-center justify-center gap-1.5 text-[11px] font-bold">
+                      {dailyStreakCount >= 1 && (
+                        <span
+                          className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full ${
+                            darkMode
+                              ? "bg-amber-500/20 text-amber-200"
+                              : "bg-amber-100 text-amber-900"
+                          }`}
+                        >
+                          <Flame className="w-3 h-3 shrink-0" />
+                          {t("memory_day_streak_hook", { count: dailyStreakCount })}
+                        </span>
+                      )}
+                      {nearMissText && (
+                        <span
+                          className={darkMode ? "text-amber-300" : "text-amber-700"}
+                        >
+                          {nearMissText}
+                        </span>
+                      )}
+                    </div>
+                  )}
+                </div>
               </div>
 
-              {/* Bottom Controls Tier: 4-Column Stat Strip + Optional Leaderboard Pill CTA + Setup / Play Again */}
-              <div className="shrink-0 w-full flex flex-col gap-2.5">
+              {/* Bottom Controls Tier: 4-Column Stat Strip + Primary Play Again + Challenge/Setup Row */}
+              <div data-endgame-zone="dock" className="shrink-0 w-full flex flex-col gap-2">
                   {/* Single-Row 4-Column Compact Stat Strip */}
                   <div className="grid grid-cols-4 gap-1.5 w-full">
                     <div
@@ -2251,7 +2664,7 @@ export const MemoryGameScreen: React.FC<MemoryGameScreenProps> = ({
                         setShowVictoryLeaderboardModal(true);
                         playModalCue(true, soundEffects);
                       }}
-                      className={`w-full min-h-[40px] px-5 rounded-full border font-bold text-xs uppercase tracking-wider inline-flex items-center justify-center gap-2 cursor-pointer transition-all active:scale-[0.98] ${darkMode
+                      className={`w-full min-h-[38px] px-5 rounded-full border font-bold text-xs uppercase tracking-wider inline-flex items-center justify-center gap-2 cursor-pointer transition-all active:scale-[0.98] ${darkMode
                         ? "bg-[#A78BFA]/[0.18] hover:bg-[#A78BFA]/[0.25] border-[#A78BFA]/45 text-[#DDD6FE]"
                         : "bg-[#8B5CF6]/[0.14] hover:bg-[#8B5CF6]/[0.20] border-[#8B5CF6]/40 text-[#5B21B6]"
                         }`}
@@ -2261,33 +2674,272 @@ export const MemoryGameScreen: React.FC<MemoryGameScreenProps> = ({
                     </button>
                   )}
 
-                  <div className="grid grid-cols-2 gap-2.5 shrink-0">
+                  {/* Full-Width Primary CTA: PLAY AGAIN */}
+                  <button
+                    id="memory-victory-play-again-btn"
+                    type="button"
+                    onClick={onPlayAgain}
+                    className={`w-full min-h-[46px] px-5 rounded-2xl border-0 font-black text-xs sm:text-sm uppercase tracking-wider inline-flex items-center justify-center gap-2 cursor-pointer transition-all active:scale-[0.98] ${darkMode
+                      ? "bg-[#A78BFA] text-[#13111C] hover:bg-[#B8A2FF] shadow-[0_8px_22px_rgba(167,139,250,0.3)]"
+                      : "bg-[#7C3AED] text-white hover:bg-[#6D28D9] shadow-[0_8px_22px_rgba(124,58,237,0.28)]"
+                      }`}
+                  >
+                    <RotateCcw className="w-4 h-4" />
+                    <span>{activeRoom ? t("memory_replay_room") : t("memory_play_again")}</span>
+                  </button>
+
+                  {/* Secondary Row: Challenge a Friend + Setup */}
+                  <div className={`grid ${onOpenMultiplayer ? "grid-cols-2" : "grid-cols-1"} gap-2 shrink-0`}>
+                    {onOpenMultiplayer && (
+                      <button
+                        id="memory-victory-challenge-btn"
+                        type="button"
+                        onClick={onOpenMultiplayer}
+                        className={`min-h-[42px] px-3 rounded-2xl border-0 font-bold text-xs inline-flex items-center justify-center gap-1.5 cursor-pointer transition-all active:scale-[0.98] ${darkMode
+                          ? "bg-[#252C3F] text-[#DDD6FE] hover:bg-[#2E364D]"
+                          : "bg-white text-[#5B21B6] hover:bg-[#F3EEFF] shadow-[0_4px_12px_rgba(124,58,237,0.07)]"
+                          }`}
+                      >
+                        <Users className="w-3.5 h-3.5 shrink-0" />
+                        <span className="truncate">{t("memory_challenge_friend_btn")}</span>
+                      </button>
+                    )}
                     <button
                       id="memory-victory-setup-btn"
                       type="button"
                       onClick={onBackToMemoryHome}
-                      className={`min-h-[46px] px-4 rounded-2xl border-0 font-bold text-xs uppercase tracking-wider inline-flex items-center justify-center gap-1.5 cursor-pointer transition-all active:scale-[0.98] ${darkMode
-                        ? "bg-[#252C3F] text-slate-100 hover:bg-[#2E364D]"
+                      className={`min-h-[42px] px-3 rounded-2xl border-0 font-bold text-xs inline-flex items-center justify-center gap-1.5 cursor-pointer transition-all active:scale-[0.98] ${darkMode
+                        ? "bg-[#252C3F] text-slate-200 hover:bg-[#2E364D]"
                         : "bg-[#EFEAFF] text-[#5B21B6] hover:bg-[#E6DDFE]"
                         }`}
                     >
-                      <Home className="w-4 h-4" />
+                      <Home className="w-3.5 h-3.5 shrink-0" />
                       <span>{t("memory_setup_btn")}</span>
-                    </button>
-                    <button
-                      id="memory-victory-play-again-btn"
-                      type="button"
-                      onClick={onPlayAgain}
-                      className={`min-h-[46px] px-4 rounded-2xl border-0 font-bold text-xs uppercase tracking-wider inline-flex items-center justify-center gap-1.5 cursor-pointer transition-all active:scale-[0.98] ${darkMode
-                        ? "bg-[#A78BFA] text-[#13111C] hover:bg-[#B8A2FF] shadow-[0_8px_22px_rgba(167,139,250,0.3)]"
-                        : "bg-[#7C3AED] text-white hover:bg-[#6D28D9] shadow-[0_8px_22px_rgba(124,58,237,0.28)]"
-                        }`}
-                    >
-                      <RotateCcw className="w-4 h-4" />
-                      <span>{activeRoom ? t("memory_replay_room") : t("memory_play_again")}</span>
                     </button>
                   </div>
                 </div>
+            </motion.section>
+          );
+        })()}
+
+        {/* Unified Full-Canvas Time's Up End-Game View (Zero modal box, zero confetti) */}
+        {isTimeUpStageActive && engine.runSummary && (() => {
+          const summary = engine.runSummary;
+          const timeUpModeWord = (
+            summary.mode === "smart"
+              ? t("memory_mode_smart")
+              : summary.mode === "flash"
+                ? t("memory_mode_flash")
+                : t("memory_mode_classic")
+          ).toUpperCase();
+          const timeUpSizeWord =
+            summary.mode === "flash"
+              ? t("memory_tiles_suffix", { count: summary.gridSize }).toUpperCase()
+              : String(summary.gridSize).replace("x", "×");
+
+          return (
+            <motion.section
+              id="memory-times-up-stage"
+              aria-label={t("memory_time_expired")}
+              initial={reducedMotion ? { opacity: 0 } : { opacity: 0, y: 20 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ duration: reducedMotion ? 0.1 : 0.35, ease: [0.16, 1, 0.3, 1] }}
+              className="relative z-20 w-full flex-1 min-h-0 flex flex-col justify-between gap-3 pt-1 pb-[max(28px,calc(env(safe-area-inset-bottom)+22px))]"
+            >
+              {/* Top Utility Row: Mode/Size Pills + Top-Right [×] -> Home */}
+              <div className="w-full flex items-center justify-between gap-2 shrink-0">
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <span
+                    className={`px-2.5 py-1 rounded-full text-[10px] font-black uppercase tracking-wider ${
+                      darkMode ? "bg-rose-500/20 text-rose-200" : "bg-rose-100 text-rose-800"
+                    }`}
+                  >
+                    {t("memory_time_up_title")}
+                  </span>
+                  <span
+                    className={`px-2.5 py-1 rounded-full text-[10px] font-bold uppercase tracking-wider ${
+                      darkMode ? "bg-[#262038] text-[#DDD6FE]" : "bg-[#EFEAFF] text-[#5B21B6]"
+                    }`}
+                  >
+                    {timeUpModeWord} · {timeUpSizeWord}
+                  </span>
+                </div>
+                <button
+                  id="memory-summary-close-button"
+                  type="button"
+                  aria-label={t("close")}
+                  onClick={onBackToMemoryHome}
+                  className={`min-w-[44px] min-h-[44px] rounded-full border-0 flex items-center justify-center cursor-pointer transition-all active:scale-90 ${
+                    darkMode
+                      ? "bg-[#252C3F]/80 text-slate-200 hover:bg-[#2E364D]"
+                      : "bg-white text-[#4C3D6B] hover:bg-[#EFEAFF] shadow-sm"
+                  }`}
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+
+              {/* Centered Progress Summary & Plain Score */}
+              <div className="flex-1 flex flex-col items-center justify-center text-center py-[clamp(12px,3dvh,28px)] gap-2">
+                <div
+                  className={`w-14 h-14 rounded-3xl flex items-center justify-center ${
+                    darkMode ? "bg-rose-500/15 text-rose-300" : "bg-rose-100 text-rose-600"
+                  }`}
+                >
+                  <Clock className="w-7 h-7" />
+                </div>
+                <h2 className="text-2xl sm:text-3xl font-black tracking-tight">
+                  {t("memory_time_expired")}
+                </h2>
+                <p className="text-sm font-bold tabular-nums opacity-75">
+                  {summary.mode === "flash"
+                    ? t("memory_correct_of_total", {
+                        correct: summary.flashCorrectCount ?? summary.matchedPairs,
+                        total: summary.flashTotalCount ?? summary.totalPairs,
+                      })
+                    : t("memory_pairs_count", {
+                        count: `${summary.matchedPairs}/${summary.totalPairs}`,
+                      })}
+                </p>
+                <div className="flex flex-col items-center gap-0.5 pt-1">
+                  <span className="text-[10px] font-black uppercase tracking-[0.16em] opacity-60 leading-none">
+                    {t("memory_score_label")}
+                  </span>
+                  <p className="text-3xl sm:text-4xl font-black tabular-nums tracking-tight leading-none">
+                    {summary.score.toLocaleString()}
+                  </p>
+                </div>
+              </div>
+
+              {/* Bottom Dock: Stat Strip + Try Again + Challenge / Setup */}
+              <div className="shrink-0 w-full flex flex-col gap-2">
+                <div className="grid grid-cols-4 gap-1.5 w-full">
+                  <div
+                    className={`px-1.5 py-2 rounded-xl text-center ${
+                      darkMode
+                        ? "bg-[#1D2330] shadow-[inset_0_1px_0_rgba(255,255,255,0.08)]"
+                        : "bg-white shadow-[0_4px_12px_rgba(124,58,237,0.06)]"
+                    }`}
+                  >
+                    <span className="text-[9.5px] font-bold uppercase tracking-wider opacity-60 block truncate">
+                      {t("memory_moves_label")}
+                    </span>
+                    <span className="text-sm sm:text-base font-black tabular-nums">
+                      {summary.moves}
+                    </span>
+                  </div>
+                  <div
+                    className={`px-1.5 py-2 rounded-xl text-center ${
+                      darkMode
+                        ? "bg-[#1D2330] shadow-[inset_0_1px_0_rgba(255,255,255,0.08)]"
+                        : "bg-white shadow-[0_4px_12px_rgba(124,58,237,0.06)]"
+                    }`}
+                  >
+                    <span className="text-[9.5px] font-bold uppercase tracking-wider opacity-60 block truncate">
+                      {t("timeLabel")}
+                    </span>
+                    <span className="text-sm sm:text-base font-black tabular-nums">
+                      {formatTimerMMSS(summary.elapsedSeconds)}
+                    </span>
+                  </div>
+                  <div
+                    className={`px-1.5 py-2 rounded-xl text-center ${
+                      darkMode
+                        ? "bg-[#1D2330] shadow-[inset_0_1px_0_rgba(255,255,255,0.08)]"
+                        : "bg-white shadow-[0_4px_12px_rgba(124,58,237,0.06)]"
+                    }`}
+                  >
+                    <span className="text-[9.5px] font-bold uppercase tracking-wider opacity-60 block truncate">
+                      {t("memory_accuracy_label")}
+                    </span>
+                    <span className="text-sm sm:text-base font-black tabular-nums">
+                      {summary.accuracyPct}%
+                    </span>
+                  </div>
+                  <div
+                    className={`px-1.5 py-2 rounded-xl text-center ${
+                      darkMode
+                        ? "bg-[#1D2330] shadow-[inset_0_1px_0_rgba(255,255,255,0.08)]"
+                        : "bg-white shadow-[0_4px_12px_rgba(124,58,237,0.06)]"
+                    }`}
+                  >
+                    <span className="text-[9.5px] font-bold uppercase tracking-wider opacity-60 block truncate">
+                      {t("memory_max_streak")}
+                    </span>
+                    <span className="text-sm sm:text-base font-black tabular-nums">
+                      {summary.maxStreak}×
+                    </span>
+                  </div>
+                </div>
+
+                {activeRoom && onOpenRoomStandings && (
+                  <button
+                    type="button"
+                    onClick={() =>
+                      onOpenRoomStandings(
+                        activeRoom.roomCode,
+                        config.mode,
+                        config.gridSize,
+                        roomSubmissionState && roomSubmissionState.standings.length > 0
+                          ? roomSubmissionState.standings
+                          : roomStandings
+                      )
+                    }
+                    className={`w-full min-h-[38px] rounded-full border font-bold text-xs uppercase tracking-wider inline-flex items-center justify-center gap-1.5 cursor-pointer ${
+                      darkMode
+                        ? "bg-[#A78BFA]/[0.18] border-[#A78BFA]/45 text-[#DDD6FE]"
+                        : "bg-[#8B5CF6]/[0.14] border-[#8B5CF6]/40 text-[#5B21B6]"
+                    }`}
+                  >
+                    <Users className="w-4 h-4" />
+                    <span>{t("memory_view_leaderboard")}</span>
+                  </button>
+                )}
+
+                <button
+                  id="memory-times-up-try-again-btn"
+                  type="button"
+                  onClick={onPlayAgain}
+                  className={`w-full min-h-[46px] px-5 rounded-2xl border-0 font-black text-xs sm:text-sm uppercase tracking-wider inline-flex items-center justify-center gap-2 cursor-pointer transition-all active:scale-[0.98] ${
+                    darkMode
+                      ? "bg-[#A78BFA] text-[#13111C] hover:bg-[#B8A2FF] shadow-[0_8px_22px_rgba(167,139,250,0.3)]"
+                      : "bg-[#7C3AED] text-white hover:bg-[#6D28D9] shadow-[0_8px_22px_rgba(124,58,237,0.28)]"
+                  }`}
+                >
+                  <RotateCcw className="w-4 h-4" />
+                  <span>{t("memory_try_again")}</span>
+                </button>
+
+                <div className={`grid ${onOpenMultiplayer ? "grid-cols-2" : "grid-cols-1"} gap-2`}>
+                  {onOpenMultiplayer && (
+                    <button
+                      id="memory-times-up-challenge-btn"
+                      type="button"
+                      onClick={onOpenMultiplayer}
+                      className={`min-h-[42px] px-3 rounded-2xl border-0 font-bold text-xs inline-flex items-center justify-center gap-1.5 cursor-pointer transition-all active:scale-[0.98] ${
+                        darkMode
+                          ? "bg-[#252C3F] text-[#DDD6FE] hover:bg-[#2E364D]"
+                          : "bg-white text-[#5B21B6] hover:bg-[#F3EEFF] shadow-[0_4px_12px_rgba(124,58,237,0.07)]"
+                      }`}
+                    >
+                      <Users className="w-3.5 h-3.5 shrink-0" />
+                      <span className="truncate">{t("memory_challenge_friend_btn")}</span>
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    onClick={onBackToMemoryHome}
+                    className={`min-h-[42px] px-3 rounded-2xl border-0 font-bold text-xs inline-flex items-center justify-center gap-1.5 cursor-pointer transition-all active:scale-[0.98] ${
+                      darkMode
+                        ? "bg-[#252C3F] text-slate-200 hover:bg-[#2E364D]"
+                        : "bg-[#EFEAFF] text-[#5B21B6] hover:bg-[#E6DDFE]"
+                    }`}
+                  >
+                    <Home className="w-3.5 h-3.5 shrink-0" />
+                    <span>{t("memory_setup_btn")}</span>
+                  </button>
+                </div>
+              </div>
             </motion.section>
           );
         })()}
@@ -2526,299 +3178,6 @@ export const MemoryGameScreen: React.FC<MemoryGameScreenProps> = ({
         })()}
       </MoModal>
 
-      {/* Centered Time's Up Run Summary Modal (win runs use persistent Unified Victory Stage instead) */}
-      <MoModal
-        isOpen={Boolean(
-          engine.isComplete &&
-          engine.isTimeUp &&
-          engine.runSummary &&
-          finalePhase === "beat4_modal"
-        )}
-        closeOnBackdropClick={false}
-        variant="center"
-        dialogRef={summaryModalRef}
-        ariaLabel="Memory Sync Run Summary"
-        maxWidthClass="max-w-sm"
-        backdropClassName={
-          engine.isTimeUp
-            ? "bg-black/45 backdrop-blur-[2px]"
-            : darkMode
-              ? "bg-[#161B24]/45 backdrop-blur-[2px] transition-opacity duration-500"
-              : "bg-[#F6F7FB]/55 backdrop-blur-[2px] transition-opacity duration-500"
-        }
-        surfaceClassName="bg-transparent"
-        overflowClassName="overflow-visible"
-        boxShadow="none"
-      >
-        {engine.runSummary && (
-          <motion.div
-            initial={
-              reducedMotion
-                ? { opacity: 0 }
-                : { opacity: 0, scale: 0.95, y: 10 }
-            }
-            animate={{ opacity: 1, scale: 1, y: 0 }}
-            transition={
-              reducedMotion
-                ? { duration: 0.1 }
-                : { duration: 0.6, ease: [0.16, 1, 0.3, 1] }
-            }
-            style={{
-              boxShadow: darkMode
-                ? "0 18px 48px rgba(0,0,0,0.6)"
-                : "0 18px 48px rgba(30,27,75,0.16)",
-            }}
-            className={`max-h-[88dvh] flex-1 min-h-0 flex flex-col overflow-hidden rounded-3xl ${darkMode
-              ? "bg-[#1C1829] text-slate-100"
-              : "bg-white text-[#241B35]"
-              }`}
-          >
-            <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain p-5 flex flex-col gap-4">
-              <div className="flex items-start justify-between gap-2">
-                <div className="min-w-0">
-                  <p
-                    className={`text-[10px] font-bold uppercase tracking-widest ${darkMode ? "text-[#A78BFA]" : "text-[#7C3AED]"
-                      }`}
-                  >
-                    {engine.isTimeUp
-                      ? t("memory_time_up_title")
-                      : t("memory_complete_badge", {
-                        mode: (
-                          config.mode === "smart"
-                            ? t("memory_mode_smart")
-                            : config.mode === "flash"
-                              ? t("memory_mode_flash")
-                              : t("memory_mode_classic")
-                        ).toUpperCase(),
-                      })}
-                  </p>
-                  <h2 className="text-xl font-black tracking-tight mt-0.5">
-                    {engine.isTimeUp ? t("memory_time_expired") : t("memory_board_cleared")}
-                  </h2>
-                  {engine.runSummary.isExhibition && (
-                    <span
-                      id="memory-practice-replay-badge"
-                      className={`mt-1.5 inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-bold ${darkMode
-                        ? "bg-[#A78BFA]/18 text-[#DDD6FE]"
-                        : "bg-[#EFEAFF] text-[#5B21B6]"
-                        }`}
-                    >
-                      {t("memory_practice_unranked")}
-                    </span>
-                  )}
-                </div>
-                <div className="flex items-center gap-1.5 shrink-0">
-                  {engine.runSummary.isNewBest && !engine.runSummary.isExhibition && (
-                    <span
-                      id="memory-new-best-badge"
-                      className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-black ${darkMode
-                        ? "bg-amber-400/20 text-amber-300"
-                        : "bg-amber-100 text-amber-800"
-                        }`}
-                    >
-                      <Award className="w-3.5 h-3.5" />
-                      {t("memory_new_best")}
-                    </span>
-                  )}
-                  <button
-                    id="memory-summary-close-button"
-                    type="button"
-                    aria-label={t("close")}
-                    onClick={onBackToMemoryHome}
-                    className={`min-w-[44px] min-h-[44px] -mr-2 -mt-2 rounded-full border-0 flex items-center justify-center cursor-pointer transition-all active:scale-90 ${darkMode
-                      ? "text-slate-300 hover:bg-white/10"
-                      : "text-[#4C3D6B] hover:bg-[#EFEAFF]"
-                      }`}
-                  >
-                    <X className="w-4 h-4" />
-                  </button>
-                </div>
-              </div>
-
-              <div
-                className={`p-4 rounded-2xl text-center ${darkMode ? "bg-[#252038]" : "bg-[#F4EFFD]"
-                  }`}
-              >
-                <span className="text-[10px] font-bold uppercase tracking-widest opacity-65">
-                  {activeRoom ? t("memory_room_score", { code: activeRoom.roomCode }) : t("memory_final_score")}
-                </span>
-                <p className="text-3xl font-black tabular-nums mt-0.5">
-                  {engine.runSummary.mode === "flash" && engine.runSummary.maxPossibleScore
-                    ? `${engine.runSummary.score.toLocaleString()} / ${engine.runSummary.maxPossibleScore.toLocaleString()} pts`
-                    : engine.runSummary.score.toLocaleString()}
-                </p>
-                {engine.runSummary.mode === "flash" && (
-                  <p className="mt-1 text-xs font-bold tabular-nums opacity-75">
-                    {t("memory_correct_of_total", {
-                      correct: engine.runSummary.flashCorrectCount ?? engine.runSummary.matchedPairs,
-                      total: engine.runSummary.flashTotalCount ?? engine.runSummary.totalPairs,
-                    })}
-                  </p>
-                )}
-                {activeRoom &&
-                  roomSubmissionState &&
-                  !roomSubmissionState.savedBetterScore &&
-                  roomSubmissionState.previousBestScore !== null && (
-                    <span
-                      className={`mt-1.5 inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-bold ${darkMode
-                        ? "bg-white/10 text-[#DDD6FE]"
-                        : "bg-white text-[#5B21B6]"
-                        }`}
-                    >
-                      {t("memory_room_best_kept", { score: roomSubmissionState.previousBestScore.toLocaleString() })}
-                    </span>
-                  )}
-              </div>
-
-              {activeRoom && (() => {
-                const displayStandings =
-                  roomSubmissionState && roomSubmissionState.standings.length > 0
-                    ? roomSubmissionState.standings
-                    : roomStandings;
-                if (displayStandings.length === 0) return null;
-                return (
-                  <div className="flex flex-col gap-1.5">
-                    <div className="flex items-center justify-between text-[11px] font-bold uppercase tracking-wider opacity-70">
-                      <span>{t("memory_room_standings")}</span>
-                      {roomSubmissionState?.submitting && <span>{t("memory_syncing")}</span>}
-                    </div>
-                    <div className="flex flex-col gap-1.5 max-h-28 overflow-y-auto pr-1">
-                      {(() => {
-                        const ranked = displayStandings.map((row, idx) => ({ row, rank: idx + 1 }));
-                        const topFour = ranked.slice(0, 4);
-                        const selfItem = ranked.find((item) => item.row.isSelf);
-                        const compactRows =
-                          selfItem && selfItem.rank > 4
-                            ? [...ranked.slice(0, 3), selfItem]
-                            : topFour;
-                        return compactRows.map(({ row, rank }) => (
-                          <div
-                            key={row.id}
-                            className={`px-3 py-2 rounded-xl flex items-center justify-between text-xs ${row.isSelf
-                              ? darkMode
-                                ? "bg-[#2D254A] text-[#EDE9FE]"
-                                : "bg-[#EFEAFF] text-[#4C1D95]"
-                              : darkMode
-                                ? "bg-[#252038]"
-                                : "bg-[#F6F3FD]"
-                              }`}
-                          >
-                            <span className="font-bold truncate tabular-nums">
-                              #{rank} {row.name}
-                              {row.isSelf ? " (You)" : ""}
-                            </span>
-                            <span className="font-black tabular-nums shrink-0">
-                              {row.completed ? row.score.toLocaleString() : "Playing..."}
-                            </span>
-                          </div>
-                        ));
-                      })()}
-                    </div>
-                  </div>
-                );
-              })()}
-
-              <div className="grid grid-cols-2 gap-2.5 text-xs">
-                <div className={`p-3 rounded-2xl ${darkMode ? "bg-[#252038]" : "bg-[#F6F3FD]"}`}>
-                  <span className="opacity-65 font-semibold block">{t("memory_moves_label")}</span>
-                  <span className="text-base font-black tabular-nums">{engine.runSummary.moves}</span>
-                </div>
-                <div className={`p-3 rounded-2xl ${darkMode ? "bg-[#252038]" : "bg-[#F6F3FD]"}`}>
-                  <span className="opacity-65 font-semibold inline-flex items-center gap-1">
-                    <Clock className="w-3 h-3" /> {t("timeLabel")}
-                  </span>
-                  <span className="text-base font-black tabular-nums block">
-                    {formatTimerMMSS(engine.runSummary.elapsedSeconds)}
-                  </span>
-                </div>
-                <div className={`p-3 rounded-2xl ${darkMode ? "bg-[#252038]" : "bg-[#F6F3FD]"}`}>
-                  <span className="opacity-65 font-semibold inline-flex items-center gap-1">
-                    <Target className="w-3 h-3" /> {t("memory_accuracy_label")}
-                  </span>
-                  <span className="text-base font-black tabular-nums block">
-                    {engine.runSummary.accuracyPct}%
-                  </span>
-                </div>
-                <div className={`p-3 rounded-2xl ${darkMode ? "bg-[#252038]" : "bg-[#F6F3FD]"}`}>
-                  <span className="opacity-65 font-semibold inline-flex items-center gap-1">
-                    <Flame className="w-3 h-3" /> {t("memory_max_streak")}
-                  </span>
-                  <span className="text-base font-black tabular-nums block">
-                    {engine.runSummary.maxStreak}×
-                  </span>
-                </div>
-              </div>
-
-              {engine.runSummary.waveBreakdown && (
-                <div className="grid grid-cols-3 gap-2 text-center text-[11px]">
-                  <div className={`p-2 rounded-xl ${darkMode ? "bg-[#252038]" : "bg-[#F6F3FD]"}`}>
-                    <span className="opacity-65 block">Wave 1</span>
-                    <strong>{engine.runSummary.waveBreakdown.wave1}</strong>
-                  </div>
-                  <div className={`p-2 rounded-xl ${darkMode ? "bg-[#252038]" : "bg-[#F6F3FD]"}`}>
-                    <span className="opacity-65 block">Wave 2</span>
-                    <strong>{engine.runSummary.waveBreakdown.wave2}</strong>
-                  </div>
-                  <div className={`p-2 rounded-xl ${darkMode ? "bg-[#252038]" : "bg-[#F6F3FD]"}`}>
-                    <span className="opacity-65 block">Wave 3</span>
-                    <strong>{engine.runSummary.waveBreakdown.wave3}</strong>
-                  </div>
-                </div>
-              )}
-
-              {config.isDaily && !activeRoom && (
-                <MemoryDailyLeaderboard
-                  entries={dailyLeaderboard}
-                  loading={dailyLeaderboardLoading}
-                  darkMode={darkMode}
-                />
-              )}
-
-              {activeRoom && onOpenRoomStandings && (
-                <button
-                  type="button"
-                  onClick={() =>
-                    onOpenRoomStandings(
-                      activeRoom.roomCode,
-                      config.mode,
-                      config.gridSize,
-                      roomSubmissionState && roomSubmissionState.standings.length > 0
-                        ? roomSubmissionState.standings
-                        : roomStandings
-                    )
-                  }
-                  className={`w-full py-2.5 rounded-2xl border-0 font-bold text-xs uppercase tracking-wider inline-flex items-center justify-center gap-1.5 cursor-pointer ${darkMode ? "bg-[#2B2344] text-[#DDD6FE]" : "bg-[#EFEAFF] text-[#5B21B6]"
-                    }`}
-                >
-                  <Users className="w-4 h-4" />
-                  <span>{t("memory_view_leaderboard")}</span>
-                </button>
-              )}
-
-              <div className="grid grid-cols-2 gap-2.5 pt-1">
-                <button
-                  type="button"
-                  onClick={onBackToMemoryHome}
-                  className={`py-3 rounded-2xl border-0 font-bold text-xs uppercase tracking-wider inline-flex items-center justify-center gap-1.5 cursor-pointer ${darkMode ? "bg-[#262138] text-slate-200" : "bg-[#EFEAFF] text-[#5B21B6]"
-                    }`}
-                >
-                  <Home className="w-4 h-4" />
-                  <span>{t("memory_setup_btn")}</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={onPlayAgain}
-                  className={`py-3 rounded-2xl border-0 font-bold text-xs uppercase tracking-wider inline-flex items-center justify-center gap-1.5 cursor-pointer ${darkMode ? "bg-[#A78BFA] text-[#13111C]" : "bg-[#7C3AED] text-white"
-                    }`}
-                >
-                  <RotateCcw className="w-4 h-4" />
-                  <span>{activeRoom ? t("memory_replay_room") : t("memory_play_again")}</span>
-                </button>
-              </div>
-            </div>
-          </motion.div>
-        )}
-      </MoModal>
     </main >
   );
 };
