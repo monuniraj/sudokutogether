@@ -4107,6 +4107,8 @@ export default function App() {
       return 0;
     }
   });
+  const muteUntilRef = useRef<number>(Number(muteUntil) || 0);
+  muteUntilRef.current = Number(muteUntil) || 0;
 
   const [inviteQueue, setInviteQueue] = useState<Array<{
     id: string;
@@ -5397,6 +5399,13 @@ export default function App() {
     if (inGame) {
       console.log(`[Invite Guard] In-game suppressed intrusive invite banner from '${senderId}'. Routing quietly to Bell.`);
       triggerBellWiggle(true);
+      return;
+    }
+
+    // Global 15m / DND silent cooldown: park invite in Bell & glow Bell silently (zero toast, zero sound)
+    if (Date.now() < muteUntilRef.current) {
+      console.log(`[Invite Guard] Active cooldown mute window. Suppressed Live Toast & audio for '${senderId}'; parked quietly in Bell.`);
+      triggerBellWiggle(false);
       return;
     }
 
@@ -6706,11 +6715,9 @@ export default function App() {
           // Hydrate user's mute state
           try {
             const userMute = localStorage.getItem(getScopedKey("invite_mute_until", uid));
-            if (userMute) {
-              setMuteUntil(Number(userMute) || null);
-            } else {
-              setMuteUntil(null);
-            }
+            const hydratedMute = userMute ? Number(userMute) || 0 : 0;
+            muteUntilRef.current = hydratedMute;
+            setMuteUntil(hydratedMute);
           } catch { }
 
 
@@ -13133,7 +13140,7 @@ export default function App() {
 
   const toastTimeoutRef = useRef<any>(null);
 
-  const showToast = (msg: string, type: string = "info") => {
+  const showToast = (msg: string, type: string = "info", durationMs: number = 2000) => {
     if (toastTimeoutRef.current) {
       clearTimeout(toastTimeoutRef.current);
     }
@@ -13143,7 +13150,7 @@ export default function App() {
       setToastMessage(null);
       setToastType(null);
       toastTimeoutRef.current = null;
-    }, 2000);
+    }, durationMs);
   };
 
   // Sudoku state variables
@@ -14493,19 +14500,24 @@ export default function App() {
     });
   };
 
+  const activateFifteenMinuteInviteMute = useCallback(() => {
+    const silenceUntil = Date.now() + 15 * 60 * 1000;
+    muteUntilRef.current = silenceUntil;
+    setMuteUntil(silenceUntil);
+    try {
+      localStorage.setItem(getScopedKey("invite_mute_until"), String(silenceUntil));
+    } catch (e) { }
+  }, []);
+
   // Maybe Later / Home popup decline keeps invite in Bell & pauses popup interrupts for 15 minutes
   const handleMaybeLaterChallenge = () => {
     if (incomingChallengeId && incomingChallengeDetails) {
       parkIncomingChallengeInBell(incomingChallengeId, incomingChallengeDetails);
       addLog(`📥 Challenge ${incomingChallengeId} postponed to Pending folder. Visual alert indicator active.`);
-      showToast(t("savedPendingMuted1hToast"));
+      showToast(t("savedPendingMuted1hToast"), "info", 2800);
     }
 
-    const silenceUntil = Date.now() + 15 * 60 * 1000;
-    setMuteUntil(silenceUntil);
-    try {
-      localStorage.setItem(getScopedKey("invite_mute_until"), String(silenceUntil));
-    } catch (e) { }
+    activateFifteenMinuteInviteMute();
 
     setShowInviteModal(false);
   };
@@ -14519,6 +14531,7 @@ export default function App() {
     }
 
     const silenceUntil = Date.now() + 24 * 60 * 60 * 1000;
+    muteUntilRef.current = silenceUntil;
     setMuteUntil(silenceUntil);
     try {
       localStorage.setItem(getScopedKey("invite_mute_until"), String(silenceUntil));
@@ -33242,28 +33255,24 @@ export default function App() {
                   {/* Tier 2: Bottom Actions Row */}
                   <div className="flex items-center justify-between gap-3 w-full pt-1">
                     <button
-                      onClick={async (e) => {
+                      onClick={(e) => {
                         e.stopPropagation();
                         playClickSound();
-                        const senderId = activeInviteNotification?.fromUserId || activeInviteNotification?.senderId || activeInviteNotification?.fromName;
+                        const declinedToastInvite = activeInviteNotification;
+                        const senderId = declinedToastInvite?.fromUserId || declinedToastInvite?.senderId || declinedToastInvite?.fromName;
                         if (isActivelyInGame() && senderId) {
                           mutedSendersInGameRef.current.add(String(senderId).trim());
-                          if (activeInviteNotification?.fromName) {
-                            mutedSendersInGameRef.current.add(String(activeInviteNotification.fromName).trim());
+                          if (declinedToastInvite?.fromName) {
+                            mutedSendersInGameRef.current.add(String(declinedToastInvite.fromName).trim());
                           }
                           console.log(`[Invite Guard] In-game invite declined. Muted sender '${senderId}' for this match.`);
                         }
-                        try {
-                          await updateDoc(doc(db, "invites", activeInviteNotification.id), { status: "declined" });
-                        } catch (e) {
-                          console.error("Failed to decline invite in DB:", e);
+                        if (declinedToastInvite) {
+                          upsertBellChallenge(declinedToastInvite);
                         }
-                        setPendingChallenges(prev => {
-                          const updated = prev.filter(c => c.id !== activeInviteNotification.id && c.inviteId !== activeInviteNotification.id);
-                          persistPendingChallengesList(updated);
-                          return updated;
-                        });
+                        activateFifteenMinuteInviteMute();
                         setActiveInviteNotification(null);
+                        showToast(t("savedPendingMuted1hToast"), "info", 2800);
                       }}
                       className={`flex-1 py-2 px-3 rounded-xl font-medium text-xs sm:text-sm text-center transition-colors border-none cursor-pointer active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset ${
                         isBlocksToast
