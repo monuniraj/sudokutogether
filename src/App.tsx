@@ -13973,7 +13973,7 @@ export default function App() {
         const isVictory = !boardState.currentMistakesCount || 
           (boardState.maxMistakesLimit ? boardState.currentMistakesCount < boardState.maxMistakesLimit : true);
         const isAbcVictory = isVictory && resolveSudokuVariant(boardState?.variant) === "abc";
-        const delayMs = isAbcVictory ? 1360 : isVictory ? 1400 : 0;
+        const delayMs = isAbcVictory ? 480 : isVictory ? 1400 : 0;
 
         if (abcGatherTimeoutRef.current) {
           clearTimeout(abcGatherTimeoutRef.current);
@@ -13985,7 +13985,7 @@ export default function App() {
         }
 
         if (isAbcVictory) {
-          // 0–150ms settle, 150–800ms visible inward A–I wave + 240ms hold, 1040–1360ms beat1_gather before Royal Fanfare
+          // 0–260ms crisp completion flash/wave, 260–480ms beat1_gather before Royal Fanfare & condense
           abcGatherTimeoutRef.current = setTimeout(() => {
             if (!isDailyBoardContextRef.current && !isDailyRoomRef.current) {
               setAbcFinaleState(prev => ({
@@ -13995,7 +13995,7 @@ export default function App() {
               }));
             }
             abcGatherTimeoutRef.current = null;
-          }, 1040);
+          }, 260);
         }
 
         gameOverTimeoutRef.current = setTimeout(() => {

@@ -383,6 +383,7 @@ export type TranslationKey =
   | "abc_dock_challenge"
   | "abc_dock_beat_time"
   | "abc_just_behind_first"
+  | "abc_just_behind_rank"
   | "abc_trophy_king_sub"
   | "solveWithFriends"
   | "fastFillToastOn"
@@ -1311,6 +1312,7 @@ export const translations: Record<Language, Record<TranslationKey, string>> = {
     abc_dock_challenge: "Challenge",
     abc_dock_beat_time: "Beat My Time",
     abc_just_behind_first: "Just {gap} behind #1",
+    abc_just_behind_rank: "Just {gap} behind #{rank}",
     abc_trophy_king_sub: "Fastest ABC time locked",
     solveWithFriends: "Solve with Friends",
     fastFillToastOn: "Fast Fill ON: Select number, tap cells",
@@ -2206,6 +2208,7 @@ export const translations: Record<Language, Record<TranslationKey, string>> = {
     abc_dock_challenge: "चुनौती दें",
     abc_dock_beat_time: "मेरा समय तोड़ें",
     abc_just_behind_first: "#1 से बस {gap} पीछे",
+    abc_just_behind_rank: "#{rank} से बस {gap} पीछे",
     abc_trophy_king_sub: "सबसे तेज़ ABC रिकॉर्ड सेट",
     solveWithFriends: "दोस्तों के साथ सुलझाएँ",
     fastFillToastOn: "फ़ास्ट फ़िल चालू: नंबर चुनकर बॉक्स पर टैप करें",
@@ -3101,6 +3104,7 @@ export const translations: Record<Language, Record<TranslationKey, string>> = {
     abc_dock_challenge: "Herausfordern",
     abc_dock_beat_time: "Schlag meine Zeit",
     abc_just_behind_first: "Nur {gap} hinter #1",
+    abc_just_behind_rank: "Nur {gap} hinter #{rank}",
     abc_trophy_king_sub: "Schnellste ABC-Zeit gesichert",
     solveWithFriends: "Mit Freunden lösen",
     fastFillToastOn: "Schnellfüllen AN: Zahl wählen, Felder antippen",
@@ -3996,6 +4000,7 @@ export const translations: Record<Language, Record<TranslationKey, string>> = {
     abc_dock_challenge: "対戦を挑む",
     abc_dock_beat_time: "タイムに挑戦",
     abc_just_behind_first: "#1 まであと {gap}",
+    abc_just_behind_rank: "#{rank} まであと {gap}",
     abc_trophy_king_sub: "最速 ABC タイム達成",
     solveWithFriends: "友達と一緒に解く",
     fastFillToastOn: "ファストフィル ON: 数字を選んでマスをタップ",
@@ -4891,6 +4896,7 @@ export const translations: Record<Language, Record<TranslationKey, string>> = {
     abc_dock_challenge: "도전하기",
     abc_dock_beat_time: "내 기록 깨기",
     abc_just_behind_first: "#1까지 단 {gap} 차이",
+    abc_just_behind_rank: "#{rank}까지 단 {gap} 차이",
     abc_trophy_king_sub: "최고 ABC 속도 달성",
     solveWithFriends: "친구와 함께 풀기",
     fastFillToastOn: "빠른 채우기 ON: 숫자를 선택 후 셀 탭",
@@ -5786,6 +5792,7 @@ export const translations: Record<Language, Record<TranslationKey, string>> = {
     abc_dock_challenge: "Desafiar",
     abc_dock_beat_time: "Supera mi tiempo",
     abc_just_behind_first: "A solo {gap} del #1",
+    abc_just_behind_rank: "A solo {gap} del #{rank}",
     abc_trophy_king_sub: "Mejor tiempo ABC fijado",
     solveWithFriends: "Resolver con amigos",
     fastFillToastOn: "Relleno rápido ACTIVO: Elige un número y toca celdas",
@@ -6681,6 +6688,7 @@ export const translations: Record<Language, Record<TranslationKey, string>> = {
     abc_dock_challenge: "Défier",
     abc_dock_beat_time: "Bats mon temps",
     abc_just_behind_first: "À seulement {gap} du #1",
+    abc_just_behind_rank: "À seulement {gap} du #{rank}",
     abc_trophy_king_sub: "Meilleur temps ABC établi",
     solveWithFriends: "Résoudre avec des amis",
     fastFillToastOn: "Remplissage rapide ACTIVÉ : Choisissez un chiffre, touchez les cases",
@@ -7576,6 +7584,7 @@ export const translations: Record<Language, Record<TranslationKey, string>> = {
     abc_dock_challenge: "Sfida",
     abc_dock_beat_time: "Batti il mio tempo",
     abc_just_behind_first: "A soli {gap} dal #1",
+    abc_just_behind_rank: "A soli {gap} dal #{rank}",
     abc_trophy_king_sub: "Miglior tempo ABC fissato",
     solveWithFriends: "Risolvi con amici",
     fastFillToastOn: "Riempimento rapido ATTIVO: Scegli un numero e tocca le caselle",
@@ -8471,6 +8480,7 @@ export const translations: Record<Language, Record<TranslationKey, string>> = {
     abc_dock_challenge: "Desafiar",
     abc_dock_beat_time: "Bater Meu Tempo",
     abc_just_behind_first: "A apenas {gap} do #1",
+    abc_just_behind_rank: "A apenas {gap} do #{rank}",
     abc_trophy_king_sub: "Melhor tempo ABC garantido",
     solveWithFriends: "Resolver com Amigos",
     fastFillToastOn: "Preenchimento rápido LIGADO: Escolha um número e toque nas células",

@@ -367,7 +367,7 @@ function triggerSuccessHaptic(vibrationsEnabled: boolean): void {
   if (!vibrationsEnabled || typeof window === "undefined") return;
   try {
     if (Capacitor.isNativePlatform()) {
-      void Haptics.notification({ type: NotificationType.Success }).catch(() => {});
+      void Haptics.notification({ type: NotificationType.Success }).catch(() => { });
     } else if (typeof navigator !== "undefined" && typeof navigator.vibrate === "function") {
       navigator.vibrate([14, 34, 18]);
     }
@@ -380,9 +380,9 @@ function triggerDoubleSuccessHaptic(vibrationsEnabled: boolean): void {
   if (!vibrationsEnabled || typeof window === "undefined") return;
   try {
     if (Capacitor.isNativePlatform()) {
-      void Haptics.notification({ type: NotificationType.Success }).catch(() => {});
+      void Haptics.notification({ type: NotificationType.Success }).catch(() => { });
       window.setTimeout(() => {
-        void Haptics.notification({ type: NotificationType.Success }).catch(() => {});
+        void Haptics.notification({ type: NotificationType.Success }).catch(() => { });
       }, 115);
     } else if (typeof navigator !== "undefined" && typeof navigator.vibrate === "function") {
       navigator.vibrate([16, 50, 24, 58, 28]);
@@ -396,7 +396,7 @@ function triggerLightHaptic(vibrationsEnabled: boolean): void {
   if (!vibrationsEnabled || typeof window === "undefined") return;
   try {
     if (Capacitor.isNativePlatform()) {
-      void Haptics.impact({ style: ImpactStyle.Light }).catch(() => {});
+      void Haptics.impact({ style: ImpactStyle.Light }).catch(() => { });
     } else if (typeof navigator !== "undefined" && typeof navigator.vibrate === "function") {
       navigator.vibrate(10);
     }
@@ -418,6 +418,7 @@ interface AbcSoloRunItem {
   timeSec: number;
   dateMs: number;
   isCurrent: boolean;
+  isLegacyBest?: boolean;
 }
 
 const ABC_FROST_ACCENT: Record<
@@ -496,15 +497,21 @@ function calculateAbcSolvePercentile(
   };
 }
 
-function formatAbcRunDate(dateMs: number): string {
-  if (!Number.isFinite(dateMs) || dateMs <= 0) return "—";
+function formatAbcRunDate(
+  dateMs: number,
+  fallbackLabel = "Best",
+  isLegacyBest?: boolean
+): string {
+  if (isLegacyBest || !Number.isFinite(dateMs) || dateMs <= 0) return fallbackLabel;
   try {
+    const d = new Date(dateMs);
+    if (Number.isNaN(d.getTime())) return fallbackLabel;
     return new Intl.DateTimeFormat(undefined, {
       month: "short",
       day: "numeric",
-    }).format(new Date(dateMs));
+    }).format(d);
   } catch {
-    return "—";
+    return fallbackLabel;
   }
 }
 
@@ -583,7 +590,7 @@ function playAbcRoyalFanfare(
         try {
           osc.disconnect();
           gain.disconnect();
-        } catch {}
+        } catch { }
       };
     });
 
@@ -637,7 +644,7 @@ function playAbcRoyalFanfare(
           warmthGain.disconnect();
           filter.disconnect();
           voiceGain.disconnect();
-        } catch {}
+        } catch { }
       };
     });
 
@@ -667,7 +674,7 @@ function playAbcRoyalFanfare(
         try {
           osc.disconnect();
           gain.disconnect();
-        } catch {}
+        } catch { }
       };
     });
 
@@ -676,14 +683,14 @@ function playAbcRoyalFanfare(
         try {
           cushionFilter.disconnect();
           tailFilter.disconnect();
-        } catch {}
+        } catch { }
       }, 2100);
     }
   };
 
   try {
     if (ctx.state === "suspended") {
-      void ctx.resume().then(() => schedule(ctx)).catch(() => {});
+      void ctx.resume().then(() => schedule(ctx)).catch(() => { });
     } else {
       schedule(ctx);
     }
@@ -704,7 +711,7 @@ function playAbcCountTick(
   if (!soundEnabled || !ctx) return;
   try {
     if (ctx.state === "suspended") {
-      void ctx.resume().catch(() => {});
+      void ctx.resume().catch(() => { });
       return;
     }
     const now = ctx.currentTime;
@@ -738,7 +745,7 @@ function playAbcCountTick(
         osc.disconnect();
         filter.disconnect();
         gain.disconnect();
-      } catch {}
+      } catch { }
     };
   } catch {
     // Fail silently
@@ -756,7 +763,7 @@ function playAbcPercentileSweepSound(
   if (!soundEnabled || !ctx) return;
   try {
     if (ctx.state === "suspended") {
-      void ctx.resume().catch(() => {});
+      void ctx.resume().catch(() => { });
     }
     const now = ctx.currentTime;
     const osc = ctx.createOscillator();
@@ -773,7 +780,7 @@ function playAbcPercentileSweepSound(
     filter.Q.setValueAtTime(1.1, now);
 
     gain.gain.setValueAtTime(0.0001, now);
-    gain.gain.linearRampToValueAtTime(0.022, now + 0.14);
+    gain.gain.linearRampToValueAtTime(0.029, now + 0.14);
     gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.5);
 
     activeGains.add(gain);
@@ -791,7 +798,7 @@ function playAbcPercentileSweepSound(
         osc.disconnect();
         filter.disconnect();
         gain.disconnect();
-      } catch {}
+      } catch { }
     };
   } catch {
     // Fail silently
@@ -809,7 +816,7 @@ function playAbcTopPillPingSound(
   if (!soundEnabled || !ctx) return;
   try {
     if (ctx.state === "suspended") {
-      void ctx.resume().catch(() => {});
+      void ctx.resume().catch(() => { });
     }
     const now = ctx.currentTime;
     const osc = ctx.createOscillator();
@@ -818,7 +825,7 @@ function playAbcTopPillPingSound(
     osc.frequency.setValueAtTime(1396.91, now); // F6 pure crystal ping
 
     gain.gain.setValueAtTime(0.0001, now);
-    gain.gain.linearRampToValueAtTime(0.028, now + 0.006);
+    gain.gain.linearRampToValueAtTime(0.036, now + 0.006);
     gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.25);
 
     activeGains.add(gain);
@@ -834,7 +841,7 @@ function playAbcTopPillPingSound(
       try {
         osc.disconnect();
         gain.disconnect();
-      } catch {}
+      } catch { }
     };
   } catch {
     // Fail silently
@@ -852,7 +859,7 @@ function playAbcTrophyZingSound(
   if (!soundEnabled || !ctx) return;
   try {
     if (ctx.state === "suspended") {
-      void ctx.resume().catch(() => {});
+      void ctx.resume().catch(() => { });
     }
     const now = ctx.currentTime;
     const filter = ctx.createBiquadFilter();
@@ -884,7 +891,7 @@ function playAbcTrophyZingSound(
         try {
           osc.disconnect();
           gain.disconnect();
-        } catch {}
+        } catch { }
       };
     });
   } catch {
@@ -1177,13 +1184,14 @@ export const AbcVictoryFinale: React.FC<AbcVictoryFinaleProps> = ({
   const skippedRef = useRef<boolean>(false);
 
   // Solo ABC past runs sorted fastest-first + deterministic percentile benchmark (computed before Beats)
-  const { soloRunsSorted, currentRunRank, gapBehindFirstSec, abcPercentile } = useMemo(() => {
+  const { soloRunsSorted, currentRunRank, nearMissTargetRank, gapToTargetSec, abcPercentile } = useMemo(() => {
     const percentile = calculateAbcSolvePercentile(activeDiff, sessionSeconds);
     if (isMultiplayer) {
       return {
         soloRunsSorted: [] as AbcSoloRunItem[],
         currentRunRank: 1,
-        gapBehindFirstSec: 0,
+        nearMissTargetRank: 1,
+        gapToTargetSec: 0,
         abcPercentile: percentile,
       };
     }
@@ -1199,11 +1207,11 @@ export const AbcVictoryFinale: React.FC<AbcVictoryFinaleProps> = ({
       const id = String(item.id || `abc-${rawItems.length}-${tSec}`);
       if (seenIds.has(id)) continue;
       seenIds.add(id);
-      const dateMs = item.date ? Date.parse(String(item.date)) : 0;
+      const parsedMs = item.date ? Date.parse(String(item.date)) : 0;
       rawItems.push({
         id,
         timeSec: tSec,
-        dateMs: Number.isFinite(dateMs) ? dateMs : 0,
+        dateMs: Number.isFinite(parsedMs) && parsedMs > 0 ? parsedMs : 0,
         isCurrent: false,
       });
     }
@@ -1228,6 +1236,17 @@ export const AbcVictoryFinale: React.FC<AbcVictoryFinaleProps> = ({
       });
     }
 
+    // Ensure #1 podium spot always reflects recorded vault bestTime when older records rolled off completedGames
+    if (bestTime > 0 && !rawItems.some((r) => r.timeSec <= bestTime)) {
+      rawItems.unshift({
+        id: "legacy-best",
+        timeSec: bestTime,
+        dateMs: 0,
+        isCurrent: false,
+        isLegacyBest: true,
+      });
+    }
+
     rawItems.sort((a, b) => {
       if (a.timeSec !== b.timeSec) return a.timeSec - b.timeSec;
       if (a.isCurrent !== b.isCurrent) return a.isCurrent ? -1 : 1;
@@ -1238,18 +1257,22 @@ export const AbcVictoryFinale: React.FC<AbcVictoryFinaleProps> = ({
       0,
       rawItems.findIndex((r) => r.isCurrent)
     );
-    const fastest = rawItems[0]?.timeSec ?? sessionSeconds;
+    const rank = curIdx + 1;
+    const targetRank = rank >= 4 ? rank - 1 : 1;
+    const targetEntry = rawItems[targetRank - 1];
+    const targetTime = targetEntry ? targetEntry.timeSec : sessionSeconds;
     return {
       soloRunsSorted: rawItems,
-      currentRunRank: curIdx + 1,
-      gapBehindFirstSec: Math.max(0, sessionSeconds - fastest),
+      currentRunRank: rank,
+      nearMissTargetRank: targetRank,
+      gapToTargetSec: Math.max(0, sessionSeconds - targetTime),
       abcPercentile: percentile,
     };
-  }, [activeDiff, completedGames, isMultiplayer, sessionSeconds]);
+  }, [activeDiff, bestTime, completedGames, isMultiplayer, sessionSeconds]);
 
   const isTopSpotSlam = Boolean(
     !isMultiplayer &&
-      (isNewRecordAchieved || (currentRunRank === 1 && soloRunsSorted.length > 1))
+    (isNewRecordAchieved || (currentRunRank === 1 && soloRunsSorted.length > 1))
   );
 
   const [isPageVisible, setIsPageVisible] = useState<boolean>(
@@ -1593,8 +1616,8 @@ export const AbcVictoryFinale: React.FC<AbcVictoryFinaleProps> = ({
       if (!uId) return;
       const isCurrentUser = Boolean(
         (authUid && (uId === authUid || r.authUid === authUid)) ||
-          (userProfile?.id && (uId === userProfile.id || r.guestId === userProfile.id)) ||
-          uId === localMe.id
+        (userProfile?.id && (uId === userProfile.id || r.guestId === userProfile.id)) ||
+        uId === localMe.id
       );
       if (isCurrentUser && uId !== localMe.id) {
         resultsMap.delete(localMe.id);
@@ -1610,27 +1633,27 @@ export const AbcVictoryFinale: React.FC<AbcVictoryFinaleProps> = ({
       const rawStatus = String(r.status || "").toLowerCase();
       const exceededMistakes = Boolean(
         mistakeLimitEnabled &&
-          maxMistakeCap < 999 &&
-          (maxMistakeCap === 0 ? mistakesCount > 0 : mistakesCount >= maxMistakeCap)
+        maxMistakeCap < 999 &&
+        (maxMistakeCap === 0 ? mistakesCount > 0 : mistakesCount >= maxMistakeCap)
       );
       const isFailed = Boolean(
         exceededMistakes ||
-          rawStatus === "mistake_game_over" ||
-          rawStatus === "failed" ||
-          (Boolean(r.failed) &&
-            rawStatus !== "abandoned" &&
-            rawStatus !== "left" &&
-            rawStatus !== "forfeited" &&
-            rawStatus !== "disconnected")
+        rawStatus === "mistake_game_over" ||
+        rawStatus === "failed" ||
+        (Boolean(r.failed) &&
+          rawStatus !== "abandoned" &&
+          rawStatus !== "left" &&
+          rawStatus !== "forfeited" &&
+          rawStatus !== "disconnected")
       );
       const isAbandoned =
         !isFailed &&
         Boolean(
           rawStatus === "abandoned" ||
-            rawStatus === "left" ||
-            rawStatus === "forfeited" ||
-            rawStatus === "disconnected" ||
-            Boolean(r.isAbandoned)
+          rawStatus === "left" ||
+          rawStatus === "forfeited" ||
+          rawStatus === "disconnected" ||
+          Boolean(r.isAbandoned)
         );
       const isWon =
         !isFailed &&
@@ -1869,13 +1892,13 @@ export const AbcVictoryFinale: React.FC<AbcVictoryFinaleProps> = ({
 
   const primaryCtaConfig = isNewRecordAchieved
     ? {
-        icon: <Trophy className="w-4 h-4 shrink-0" strokeWidth={2} />,
-        text: t("beatMyScore"),
-      }
+      icon: <Trophy className="w-4 h-4 shrink-0" strokeWidth={2} />,
+      text: t("beatMyScore"),
+    }
     : {
-        icon: <Users className="w-4 h-4 shrink-0" strokeWidth={2} />,
-        text: t("challengeFriends"),
-      };
+      icon: <Users className="w-4 h-4 shrink-0" strokeWidth={2} />,
+      text: t("challengeFriends"),
+    };
 
   const frostTheme = ABC_FROST_ACCENT[activeDiff] || ABC_FROST_ACCENT.EASY;
   const top5SoloRuns = soloRunsSorted.slice(0, 5);
@@ -1973,9 +1996,8 @@ export const AbcVictoryFinale: React.FC<AbcVictoryFinaleProps> = ({
               }}
             >
               <div
-                className={`w-full h-full rounded-[24%] border flex items-center justify-center font-sans font-extrabold text-base sm:text-lg shadow-xs ${
-                  darkMode ? slot.darkTileClass : slot.lightTileClass
-                }`}
+                className={`w-full h-full rounded-[24%] border flex items-center justify-center font-sans font-extrabold text-base sm:text-lg shadow-xs ${darkMode ? slot.darkTileClass : slot.lightTileClass
+                  }`}
                 style={{ transform: `scale(${slot.scale})` }}
               >
                 {slot.letter}
@@ -2003,9 +2025,8 @@ export const AbcVictoryFinale: React.FC<AbcVictoryFinaleProps> = ({
               <section
                 id="abc-victory-compact-board"
                 aria-label="Completed ABC Sudoku Board"
-                className={`w-[min(66vw,244px,26dvh)] aspect-square rounded-[18px] p-1 border grid grid-cols-3 grid-rows-3 gap-[3px] box-border overflow-hidden ring-1 ${
-                  darkMode ? "ring-white/[0.08]" : "ring-black/[0.06]"
-                }`}
+                className={`w-[min(66vw,244px,26dvh)] aspect-square rounded-[18px] p-1 border grid grid-cols-3 grid-rows-3 gap-[3px] box-border overflow-hidden ring-1 ${darkMode ? "ring-white/[0.08]" : "ring-black/[0.06]"
+                  }`}
                 style={{
                   backgroundColor: compactTrayTheme.trayBg,
                   borderColor: compactTrayTheme.trayBorder,
@@ -2050,29 +2071,28 @@ export const AbcVictoryFinale: React.FC<AbcVictoryFinaleProps> = ({
                                 style={
                                   isGiven && compactMoldedGivenStyle
                                     ? {
-                                        color: compactMoldedGivenStyle.color,
-                                        textShadow: compactMoldedGivenStyle.textShadow,
-                                        fontSize: "clamp(13.5px, min(3.9vw, 2.4dvh), 20px)",
-                                        lineHeight: 1,
-                                      }
+                                      color: compactMoldedGivenStyle.color,
+                                      textShadow: compactMoldedGivenStyle.textShadow,
+                                      fontSize: "clamp(13.5px, min(3.9vw, 2.4dvh), 20px)",
+                                      lineHeight: 1,
+                                    }
                                     : {
-                                        fontSize: isAutoSolved
-                                          ? "clamp(13.5px, min(3.9vw, 2.4dvh), 20px)"
-                                          : "clamp(15.5px, min(4.5vw, 2.85dvh), 24px)",
-                                        lineHeight: 1,
-                                      }
+                                      fontSize: isAutoSolved
+                                        ? "clamp(13.5px, min(3.9vw, 2.4dvh), 20px)"
+                                        : "clamp(15.5px, min(4.5vw, 2.85dvh), 24px)",
+                                      lineHeight: 1,
+                                    }
                                 }
-                                className={`leading-none ${
-                                  isGiven
-                                    ? "font-sans font-extrabold tracking-tight"
-                                    : isAutoSolved
-                                      ? darkMode
-                                        ? "text-[#2DD4BF] font-sans font-semibold"
-                                        : "text-[#0D9488] font-sans font-semibold"
-                                      : darkMode
-                                        ? "text-[#38bdf8] handwriting font-normal"
-                                        : "text-[#2B6CB0] handwriting font-normal"
-                                }`}
+                                className={`leading-none ${isGiven
+                                  ? "font-sans font-extrabold tracking-tight"
+                                  : isAutoSolved
+                                    ? darkMode
+                                      ? "text-[#2DD4BF] font-sans font-semibold"
+                                      : "text-[#0D9488] font-sans font-semibold"
+                                    : darkMode
+                                      ? "text-[#38bdf8] handwriting font-normal"
+                                      : "text-[#2B6CB0] handwriting font-normal"
+                                  }`}
                               >
                                 {letter}
                               </span>
@@ -2088,11 +2108,10 @@ export const AbcVictoryFinale: React.FC<AbcVictoryFinaleProps> = ({
               <section
                 id="abc-victory-compact-board"
                 aria-label="Completed ABC Sudoku Board"
-                className={`w-[min(66vw,244px,26dvh)] aspect-square grid grid-cols-9 grid-rows-9 p-0 overflow-hidden box-border rounded-xl ring-1 ${
-                  darkMode
-                    ? "bg-zinc-900 border-[2.4px] ring-white/[0.08]"
-                    : "bg-white border-[2.4px] ring-black/[0.06]"
-                } ${theme.outerBorder}`}
+                className={`w-[min(66vw,244px,26dvh)] aspect-square grid grid-cols-9 grid-rows-9 p-0 overflow-hidden box-border rounded-xl ring-1 ${darkMode
+                  ? "bg-zinc-900 border-[2.4px] ring-white/[0.08]"
+                  : "bg-white border-[2.4px] ring-black/[0.06]"
+                  } ${theme.outerBorder}`}
                 style={{
                   boxShadow: darkMode
                     ? "0 18px 36px -10px rgba(0,0,0,0.68), 0 4px 12px rgba(0,0,0,0.4)"
@@ -2140,9 +2159,8 @@ export const AbcVictoryFinale: React.FC<AbcVictoryFinaleProps> = ({
                             ? undefined
                             : { backgroundColor: diffGridTheme.crosshair.light }
                         }
-                        className={`min-w-0 min-h-0 relative flex items-center justify-center p-0 overflow-hidden select-none ${
-                          darkMode ? "bg-zinc-900" : ""
-                        } ${borderR} ${borderB}`}
+                        className={`min-w-0 min-h-0 relative flex items-center justify-center p-0 overflow-hidden select-none ${darkMode ? "bg-zinc-900" : ""
+                          } ${borderR} ${borderB}`}
                       >
                         <span
                           className={`leading-none ${inkClass}`}
@@ -2183,11 +2201,10 @@ export const AbcVictoryFinale: React.FC<AbcVictoryFinaleProps> = ({
                 </span>
                 {errorsCount === 0 && (
                   <span
-                    className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-black uppercase tracking-wider ${
-                      darkMode
-                        ? "bg-emerald-400/15 text-emerald-200 ring-1 ring-emerald-400/25"
-                        : "bg-emerald-100/90 text-emerald-800 ring-1 ring-emerald-600/15"
-                    }`}
+                    className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-black uppercase tracking-wider ${darkMode
+                      ? "bg-emerald-400/15 text-emerald-200 ring-1 ring-emerald-400/25"
+                      : "bg-emerald-100/90 text-emerald-800 ring-1 ring-emerald-600/15"
+                      }`}
                   >
                     <Sparkles className="w-2.5 h-2.5 shrink-0" strokeWidth={2.4} />
                     <span>{t("flawless")}</span>
@@ -2195,42 +2212,43 @@ export const AbcVictoryFinale: React.FC<AbcVictoryFinaleProps> = ({
                 )}
               </div>
 
-              <div className="flex items-center justify-center gap-1.5 mt-0.5">
-                {isNewRecordAchieved || (isMultiplayer && myRank === 1) ? (
-                  <Trophy
-                    className={`w-4 h-4 shrink-0 ${
-                      darkMode ? "text-amber-300" : "text-amber-600"
+              {(isNewRecordAchieved || isMultiplayer) && (
+                <div className="flex items-center justify-center gap-1.5 mt-0.5">
+                  {isNewRecordAchieved || (isMultiplayer && myRank === 1) ? (
+                    <Trophy
+                      className={`w-4 h-4 shrink-0 ${
+                        darkMode ? "text-amber-300" : "text-amber-600"
+                      }`}
+                      strokeWidth={2.3}
+                    />
+                  ) : (
+                    <Sparkles
+                      className="w-4 h-4 shrink-0"
+                      style={{ color: theme.accentHex }}
+                      strokeWidth={2.2}
+                    />
+                  )}
+                  <h2
+                    className={`text-xs sm:text-sm font-black uppercase tracking-[0.14em] leading-none ${
+                      isNewRecordAchieved && !isMultiplayer
+                        ? darkMode
+                          ? "text-amber-300"
+                          : "text-amber-700"
+                        : darkMode
+                          ? "text-stone-200"
+                          : "text-stone-700"
                     }`}
-                    strokeWidth={2.3}
-                  />
-                ) : (
-                  <Sparkles
-                    className="w-4 h-4 shrink-0"
-                    style={{ color: theme.accentHex }}
-                    strokeWidth={2.2}
-                  />
-                )}
-                <h2
-                  className={`text-xs sm:text-sm font-black uppercase tracking-[0.14em] leading-none ${
-                    isNewRecordAchieved && !isMultiplayer
-                      ? darkMode
-                        ? "text-amber-300"
-                        : "text-amber-700"
-                      : darkMode
-                        ? "text-stone-200"
-                        : "text-stone-700"
-                  }`}
-                >
-                  {headlineText}
-                </h2>
-              </div>
+                  >
+                    {headlineText}
+                  </h2>
+                </div>
+              )}
 
               {/* Hero Time (40–48px ExtraBold, tabular-nums) */}
               <div
                 id="abc-victory-hero-time"
-                className={`text-[40px] sm:text-[46px] font-extrabold tracking-tight leading-none tabular-nums ${
-                  darkMode ? "text-white" : "text-stone-900"
-                }`}
+                className={`text-[40px] sm:text-[46px] font-extrabold tracking-tight leading-none tabular-nums ${darkMode ? "text-white" : "text-stone-900"
+                  }`}
                 style={{ fontVariantNumeric: "tabular-nums" }}
               >
                 {formatTimer(displayedSeconds)}
@@ -2242,11 +2260,10 @@ export const AbcVictoryFinale: React.FC<AbcVictoryFinaleProps> = ({
                   {isNewRecordAchieved ? (
                     <>
                       <span
-                        className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-black uppercase tracking-wider ${
-                          darkMode
-                            ? "bg-amber-400/20 text-amber-200"
-                            : "bg-amber-100 text-amber-800"
-                        }`}
+                        className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-black uppercase tracking-wider ${darkMode
+                          ? "bg-amber-400/20 text-amber-200"
+                          : "bg-amber-100 text-amber-800"
+                          }`}
                       >
                         <Trophy className="w-3 h-3" strokeWidth={2.3} />
                         <span>{t("memory_new_best")}</span>
@@ -2257,9 +2274,8 @@ export const AbcVictoryFinale: React.FC<AbcVictoryFinaleProps> = ({
                         )}
                       </span>
                       <span
-                        className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-semibold ${
-                          darkMode ? "bg-white/8 text-stone-300" : "bg-white text-stone-600 shadow-2xs"
-                        }`}
+                        className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-semibold ${darkMode ? "bg-white/8 text-stone-300" : "bg-white text-stone-600 shadow-2xs"
+                          }`}
                       >
                         <span>{errorsText}</span>
                         <span className="opacity-45">•</span>
@@ -2268,11 +2284,10 @@ export const AbcVictoryFinale: React.FC<AbcVictoryFinaleProps> = ({
                     </>
                   ) : (
                     <span
-                      className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[10.5px] font-semibold tabular-nums ${
-                        darkMode
-                          ? "bg-white/10 text-stone-200"
-                          : "bg-white text-stone-700 shadow-2xs"
-                      }`}
+                      className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[10.5px] font-semibold tabular-nums ${darkMode
+                        ? "bg-white/10 text-stone-200"
+                        : "bg-white text-stone-700 shadow-2xs"
+                        }`}
                     >
                       {pbReferenceTime !== null && (
                         <>
@@ -2294,11 +2309,9 @@ export const AbcVictoryFinale: React.FC<AbcVictoryFinaleProps> = ({
             {/* Beat B + Beat C: Frosted Percentile Card + Inline 3-Row Solo Podium (OR Multiplayer Room Standings) */}
             {!isMultiplayer ? (
               <div
-                className={`mt-3 w-full rounded-2xl px-3.5 py-2.5 flex flex-col gap-2 text-left transition-[opacity,transform] ${
-                  isSkipping || instantReveal ? "duration-[150ms]" : "duration-[280ms]"
-                } ease-out ${cardVisible ? "opacity-100 translate-y-0" : "opacity-0 translate-y-2.5"} ${
-                  darkMode ? frostTheme.darkCard : frostTheme.lightCard
-                }`}
+                className={`mt-3 w-full rounded-2xl px-3.5 py-2.5 flex flex-col gap-2 text-left transition-[opacity,transform] ${isSkipping || instantReveal ? "duration-[150ms]" : "duration-[280ms]"
+                  } ease-out ${cardVisible ? "opacity-100 translate-y-0" : "opacity-0 translate-y-2.5"} ${darkMode ? frostTheme.darkCard : frostTheme.lightCard
+                  }`}
               >
                 <div className="flex items-center justify-between gap-2">
                   <div className="min-w-0 flex items-center gap-1.5">
@@ -2309,9 +2322,8 @@ export const AbcVictoryFinale: React.FC<AbcVictoryFinaleProps> = ({
                       aria-hidden="true"
                     />
                     <span
-                      className={`text-[11.5px] font-semibold truncate tabular-nums ${
-                        darkMode ? "text-stone-100" : "text-stone-800"
-                      }`}
+                      className={`text-[11.5px] font-semibold truncate tabular-nums ${darkMode ? "text-stone-100" : "text-stone-800"
+                        }`}
                     >
                       {t("abc_faster_than_players", { pct: pctAnimatedValue })}
                     </span>
@@ -2322,29 +2334,25 @@ export const AbcVictoryFinale: React.FC<AbcVictoryFinaleProps> = ({
                         ? { animation: "abcTopPillPop 220ms cubic-bezier(0.22, 1, 0.36, 1) forwards" }
                         : undefined
                     }
-                    className={`shrink-0 px-2 py-0.5 rounded-full text-[9.5px] font-black uppercase tracking-wider tabular-nums transition-opacity duration-150 ${
-                      topPillPopped ? "opacity-100" : "opacity-0"
-                    } ${theme.pillBg} ${theme.pillText}`}
+                    className={`shrink-0 px-2 py-0.5 rounded-full text-[9.5px] font-black uppercase tracking-wider tabular-nums transition-opacity duration-150 ${topPillPopped ? "opacity-100" : "opacity-0"
+                      } ${theme.pillBg} ${theme.pillText}`}
                   >
                     {t("blocks_top_percent", { pct: abcPercentile.topPercent })}
                   </span>
                 </div>
 
                 <div
-                  className={`w-full h-1.5 rounded-full overflow-hidden ${
-                    darkMode ? "bg-white/10" : "bg-stone-200/75"
-                  }`}
+                  className={`w-full h-1.5 rounded-full overflow-hidden ${darkMode ? "bg-white/10" : "bg-stone-200/75"
+                    }`}
                 >
                   <div
-                    className={`h-full w-full origin-left rounded-full ease-out ${
-                      isSkipping || instantReveal
-                        ? "transition-transform duration-[150ms]"
-                        : "transition-transform duration-[520ms]"
-                    } ${darkMode ? frostTheme.darkBar : frostTheme.lightBar}`}
+                    className={`h-full w-full origin-left rounded-full ease-out ${isSkipping || instantReveal
+                      ? "transition-transform duration-[150ms]"
+                      : "transition-transform duration-[520ms]"
+                      } ${darkMode ? frostTheme.darkBar : frostTheme.lightBar}`}
                     style={{
-                      transform: `scaleX(${
-                        stripBarFilled ? Math.max(0.06, abcPercentile.fasterThanPercent / 100) : 0
-                      })`,
+                      transform: `scaleX(${stripBarFilled ? Math.max(0.06, abcPercentile.fasterThanPercent / 100) : 0
+                        })`,
                     }}
                   />
                 </div>
@@ -2357,10 +2365,18 @@ export const AbcVictoryFinale: React.FC<AbcVictoryFinaleProps> = ({
                     playClickSound();
                     setTopRunsSheetOpen(true);
                   }}
-                  className={`w-full pt-2 border-t bg-transparent border-x-0 border-b-0 flex flex-col gap-1.5 text-left cursor-pointer ${
-                    darkMode ? frostTheme.darkDivider : frostTheme.lightDivider
-                  }`}
+                  className={`w-full pt-2 border-t bg-transparent border-x-0 border-b-0 flex flex-col gap-1.5 text-left cursor-pointer ${darkMode ? frostTheme.darkDivider : frostTheme.lightDivider
+                    }`}
                 >
+                  <div
+                    className={`w-full flex items-center justify-between gap-2 px-0.5 text-[10px] font-bold uppercase tracking-[0.10em] ${
+                      darkMode ? "text-stone-400" : "text-stone-500"
+                    }`}
+                  >
+                    <span>{t("abc_top_runs_title")}</span>
+                    <ChevronRight className="w-3.5 h-3.5 shrink-0" strokeWidth={2.2} aria-hidden="true" />
+                  </div>
+
                   {inlinePodiumEntries.map((entry, idx) => {
                     const isJumbo = entry.isCurrent;
                     const showRow = isJumbo ? jumboEntered : podiumRowsVisible;
@@ -2377,9 +2393,9 @@ export const AbcVictoryFinale: React.FC<AbcVictoryFinaleProps> = ({
                               : "0ms",
                           ...(isTopSpotJumbo && jumboEntered && !instantReveal && !isSkipping
                             ? {
-                                animation:
-                                  "abcJumboSlam 340ms cubic-bezier(0.22, 1, 0.36, 1) forwards",
-                              }
+                              animation:
+                                "abcJumboSlam 340ms cubic-bezier(0.22, 1, 0.36, 1) forwards",
+                            }
                             : yieldDownOffset
                               ? { transform: "translate3d(0, -18px, 0)" }
                               : undefined),
@@ -2390,14 +2406,14 @@ export const AbcVictoryFinale: React.FC<AbcVictoryFinaleProps> = ({
                           showRow ? "opacity-100 translate-y-0" : "opacity-0 translate-y-2"
                         } ${
                           isJumbo
-                            ? `py-2.5 px-3 ring-1 ${
+                            ? `py-2.5 px-3 border-l-[3px] border-emerald-400 ring-1 ${
                                 isTopSpotJumbo
                                   ? darkMode
-                                    ? "bg-amber-400/14 ring-amber-400/45 shadow-[0_0_20px_rgba(251,191,36,0.16)]"
-                                    : "bg-amber-50/90 ring-amber-400/55 shadow-[0_6px_18px_rgba(245,158,11,0.14)]"
+                                    ? "bg-emerald-500/15 ring-emerald-400/40 shadow-[0_0_22px_rgba(52,211,153,0.2)]"
+                                    : "bg-emerald-50/90 ring-emerald-400/45 shadow-[0_6px_18px_rgba(16,185,129,0.16)]"
                                   : darkMode
-                                    ? "bg-white/12 ring-white/20 shadow-[0_4px_14px_rgba(0,0,0,0.28)]"
-                                    : "bg-white/95 ring-black/10 shadow-[0_4px_14px_rgba(15,23,42,0.07)]"
+                                    ? "bg-emerald-500/15 ring-emerald-400/30 shadow-[0_4px_14px_rgba(16,185,129,0.12)]"
+                                    : "bg-emerald-50/90 ring-emerald-400/35 shadow-[0_4px_14px_rgba(16,185,129,0.10)]"
                               }`
                             : `py-1.5 px-2.5 ${
                                 darkMode
@@ -2427,28 +2443,26 @@ export const AbcVictoryFinale: React.FC<AbcVictoryFinaleProps> = ({
                               style={
                                 isTopSpotJumbo && trophySlammed && !instantReveal && !isSkipping
                                   ? {
-                                      animation:
-                                        "abcTrophyBadgePop 280ms cubic-bezier(0.22, 1, 0.36, 1) forwards",
-                                    }
+                                    animation:
+                                      "abcTrophyBadgePop 280ms cubic-bezier(0.22, 1, 0.36, 1) forwards",
+                                  }
                                   : undefined
                               }
-                              className={`w-6 h-6 rounded-lg inline-flex items-center justify-center shrink-0 ${
-                                darkMode
-                                  ? "bg-amber-400/20 text-amber-300 shadow-[0_0_12px_rgba(251,191,36,0.32)]"
-                                  : "bg-amber-100 text-amber-700 shadow-[0_2px_8px_rgba(245,158,11,0.22)]"
-                              }`}
+                              className={`w-6 h-6 rounded-lg inline-flex items-center justify-center shrink-0 ${darkMode
+                                ? "bg-amber-400/20 text-amber-300 shadow-[0_0_12px_rgba(251,191,36,0.32)]"
+                                : "bg-amber-100 text-amber-700 shadow-[0_2px_8px_rgba(245,158,11,0.22)]"
+                                }`}
                             >
                               <Trophy className="w-3.5 h-3.5" strokeWidth={2.4} aria-hidden="true" />
                             </span>
                           ) : (
                             <span
-                              className={`w-6 text-center font-mono text-[11px] font-bold tabular-nums shrink-0 ${
-                                isJumbo
-                                  ? darkMode
-                                    ? "text-white"
-                                    : "text-stone-900"
-                                  : "opacity-65"
-                              }`}
+                              className={`w-6 text-center font-mono text-[11px] font-bold tabular-nums shrink-0 ${isJumbo
+                                ? darkMode
+                                  ? "text-white"
+                                  : "text-stone-900"
+                                : "opacity-65"
+                                }`}
                             >
                               #{entry.rank}
                             </span>
@@ -2457,15 +2471,13 @@ export const AbcVictoryFinale: React.FC<AbcVictoryFinaleProps> = ({
                           <div className="min-w-0 flex flex-col">
                             <div className="flex items-center gap-1.5 min-w-0">
                               <span
-                                className={`truncate ${
-                                  isJumbo
-                                    ? `text-xs font-extrabold ${
-                                        darkMode ? "text-white" : "text-stone-900"
-                                      }`
-                                    : "text-[11px] font-semibold"
-                                }`}
+                                className={`truncate ${isJumbo
+                                  ? `text-xs font-extrabold ${darkMode ? "text-white" : "text-stone-900"
+                                  }`
+                                  : "text-[11px] font-semibold"
+                                  }`}
                               >
-                                {formatAbcRunDate(entry.dateMs)}
+                                {formatAbcRunDate(entry.dateMs, t("bestLabel"), entry.isLegacyBest)}
                               </span>
                               {isJumbo && (
                                 <span
@@ -2481,19 +2493,20 @@ export const AbcVictoryFinale: React.FC<AbcVictoryFinaleProps> = ({
                                 className={`text-[10px] font-semibold truncate ${
                                   isTopSpotJumbo
                                     ? darkMode
-                                      ? "text-amber-300"
-                                      : "text-amber-700"
+                                      ? "text-emerald-300"
+                                      : "text-emerald-700"
                                     : darkMode
-                                      ? "text-stone-400"
-                                      : "text-stone-500"
+                                      ? "text-emerald-200/85"
+                                      : "text-emerald-800/80"
                                 }`}
                               >
                                 {soloRunsSorted.length === 1
                                   ? t("abc_first_benchmark_set")
                                   : entry.rank === 1
                                     ? t("abc_trophy_king_sub")
-                                    : t("abc_just_behind_first", {
-                                        gap: formatTimer(gapBehindFirstSec),
+                                    : t("abc_just_behind_rank", {
+                                        gap: formatTimer(gapToTargetSec),
+                                        rank: nearMissTargetRank,
                                       })}
                               </span>
                             )}
@@ -2502,25 +2515,14 @@ export const AbcVictoryFinale: React.FC<AbcVictoryFinaleProps> = ({
 
                         <div className="relative z-10 flex items-center gap-1.5 shrink-0">
                           <span
-                            className={`font-mono font-bold tabular-nums ${
-                              isJumbo
-                                ? `text-sm font-extrabold ${
-                                    darkMode ? "text-white" : "text-stone-900"
-                                  }`
-                                : "text-[11.5px]"
-                            }`}
+                            className={`font-mono font-bold tabular-nums ${isJumbo
+                              ? `text-sm font-extrabold ${darkMode ? "text-white" : "text-stone-900"
+                              }`
+                              : "text-[11.5px]"
+                              }`}
                           >
                             {formatTimer(entry.timeSec)}
                           </span>
-                          {idx === 0 && (
-                            <ChevronRight
-                              className={`w-3.5 h-3.5 shrink-0 opacity-60 ${
-                                darkMode ? "text-stone-300" : "text-stone-500"
-                              }`}
-                              strokeWidth={2.2}
-                              aria-hidden="true"
-                            />
-                          )}
                         </div>
                       </div>
                     );
@@ -2531,9 +2533,8 @@ export const AbcVictoryFinale: React.FC<AbcVictoryFinaleProps> = ({
               <div className="mt-3 w-full flex flex-col items-center">
                 {wasDisconnectedMultiplayer && (
                   <div
-                    className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[10px] font-semibold mb-1.5 ${
-                      darkMode ? "bg-amber-950/50 text-amber-200" : "bg-amber-50 text-amber-800"
-                    }`}
+                    className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[10px] font-semibold mb-1.5 ${darkMode ? "bg-amber-950/50 text-amber-200" : "bg-amber-50 text-amber-800"
+                      }`}
                   >
                     <WifiOff className="w-3 h-3 shrink-0" />
                     <span>{t("connectionLostPersonalResult")}</span>
@@ -2560,19 +2561,18 @@ export const AbcVictoryFinale: React.FC<AbcVictoryFinaleProps> = ({
                     return (
                       <div
                         key={player.id}
-                        className={`flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-xl text-left ${
-                          isWinner && idx === 0
+                        className={`flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-xl text-left ${isWinner && idx === 0
+                          ? darkMode
+                            ? "bg-amber-400/18 text-amber-200"
+                            : "bg-amber-100/80 text-amber-950"
+                          : player.isMe
                             ? darkMode
-                              ? "bg-amber-400/18 text-amber-200"
-                              : "bg-amber-100/80 text-amber-950"
-                            : player.isMe
-                              ? darkMode
-                                ? "bg-white/10 text-white"
-                                : "bg-black/5 text-stone-900"
-                              : darkMode
-                                ? "bg-white/5 text-stone-300"
-                                : "bg-stone-100/80 text-stone-700"
-                        }`}
+                              ? "bg-white/10 text-white"
+                              : "bg-black/5 text-stone-900"
+                            : darkMode
+                              ? "bg-white/5 text-stone-300"
+                              : "bg-stone-100/80 text-stone-700"
+                          }`}
                       >
                         <div className="flex items-center gap-1.5 min-w-0 flex-1">
                           <span className="w-5 flex items-center justify-center shrink-0">
@@ -2618,9 +2618,8 @@ export const AbcVictoryFinale: React.FC<AbcVictoryFinaleProps> = ({
 
             {/* Beat D (1520–1780ms): Earning & Session-Velocity Bottom Dock */}
             <div
-              className={`mt-4 w-full shrink-0 flex flex-col gap-2.5 transition-[opacity,transform] ${
-                isSkipping || instantReveal ? "duration-[150ms]" : "duration-[260ms]"
-              } ease-out ${dockVisible ? "opacity-100 translate-y-0" : "opacity-0 translate-y-4 pointer-events-none"}`}
+              className={`mt-4 w-full shrink-0 flex flex-col gap-2.5 transition-[opacity,transform] ${isSkipping || instantReveal ? "duration-[150ms]" : "duration-[260ms]"
+                } ease-out ${dockVisible ? "opacity-100 translate-y-0" : "opacity-0 translate-y-4 pointer-events-none"}`}
             >
               {/* Full-Width Primary Pill: ▶ NEW PUZZLE */}
               <button
@@ -2641,11 +2640,10 @@ export const AbcVictoryFinale: React.FC<AbcVictoryFinaleProps> = ({
                   onClick={handleBackHomeAction}
                   aria-label={t("backHomeTooltip")}
                   title={t("backHomeTooltip")}
-                  className={`flex-1 h-[52px] sm:h-[56px] rounded-[20px] flex flex-col items-center justify-center gap-0.5 py-1.5 transition-all shadow-[0_4px_12px_rgba(0,0,0,0.02)] active:scale-95 border-none cursor-pointer ${
-                    darkMode
-                      ? "bg-zinc-850 hover:bg-zinc-800 text-stone-300"
-                      : "bg-stone-100 hover:bg-stone-200 text-stone-700"
-                  }`}
+                  className={`flex-1 h-[52px] sm:h-[56px] rounded-[20px] flex flex-col items-center justify-center gap-0.5 py-1.5 transition-all shadow-[0_4px_12px_rgba(0,0,0,0.02)] active:scale-95 border-none cursor-pointer ${darkMode
+                    ? "bg-zinc-850 hover:bg-zinc-800 text-stone-300"
+                    : "bg-stone-100 hover:bg-stone-200 text-stone-700"
+                    }`}
                 >
                   <ArrowLeft className="w-5 h-5" strokeWidth={1.9} />
                   <span className="text-[10px] font-bold leading-none tracking-wide">
@@ -2659,11 +2657,10 @@ export const AbcVictoryFinale: React.FC<AbcVictoryFinaleProps> = ({
                   onClick={handleSameGameAction}
                   aria-label={t("replayBoardTooltip")}
                   title={t("replayBoardTooltip")}
-                  className={`flex-1 h-[52px] sm:h-[56px] rounded-[20px] flex flex-col items-center justify-center gap-0.5 py-1.5 transition-all shadow-[0_4px_12px_rgba(0,0,0,0.02)] active:scale-95 border-none cursor-pointer ${
-                    darkMode
-                      ? "bg-[#D1FAE5]/10 hover:bg-[#D1FAE5]/20 text-[#a7f3d0]"
-                      : "bg-[#D1FAE5] hover:bg-[#A7F3D0] text-[#065F46]"
-                  }`}
+                  className={`flex-1 h-[52px] sm:h-[56px] rounded-[20px] flex flex-col items-center justify-center gap-0.5 py-1.5 transition-all shadow-[0_4px_12px_rgba(0,0,0,0.02)] active:scale-95 border-none cursor-pointer ${darkMode
+                    ? "bg-[#D1FAE5]/10 hover:bg-[#D1FAE5]/20 text-[#a7f3d0]"
+                    : "bg-[#D1FAE5] hover:bg-[#A7F3D0] text-[#065F46]"
+                    }`}
                 >
                   <RotateCcw className="w-5 h-5" strokeWidth={1.9} />
                   <span className="text-[10px] font-bold leading-none tracking-wide">
@@ -2677,13 +2674,11 @@ export const AbcVictoryFinale: React.FC<AbcVictoryFinaleProps> = ({
                   onClick={handleChallengeAction}
                   aria-label={isNewRecordAchieved ? t("abc_dock_beat_time") : t("abc_dock_challenge")}
                   title={isNewRecordAchieved ? t("abc_dock_beat_time") : t("abc_dock_challenge")}
-                  className={`flex-1 h-[52px] sm:h-[56px] rounded-[20px] flex flex-col items-center justify-center gap-0.5 py-1.5 transition-all shadow-[0_4px_12px_rgba(0,0,0,0.02)] active:scale-95 cursor-pointer ${
-                    !isOnline ? "opacity-75" : ""
-                  } ${
-                    darkMode
+                  className={`flex-1 h-[52px] sm:h-[56px] rounded-[20px] flex flex-col items-center justify-center gap-0.5 py-1.5 transition-all shadow-[0_4px_12px_rgba(0,0,0,0.02)] active:scale-95 cursor-pointer ${!isOnline ? "opacity-75" : ""
+                    } ${darkMode
                       ? "bg-purple-950/55 hover:bg-purple-900/65 border border-purple-400/35 text-purple-200"
                       : "bg-purple-100/90 hover:bg-purple-200/90 border border-purple-300/70 text-purple-800"
-                  }`}
+                    }`}
                 >
                   <Users className="w-5 h-5" strokeWidth={1.9} />
                   <span className="text-[10px] font-bold leading-none tracking-wide truncate max-w-full px-1">
@@ -2709,11 +2704,10 @@ export const AbcVictoryFinale: React.FC<AbcVictoryFinaleProps> = ({
             aria-modal="true"
             aria-label={t("abc_top_runs_title")}
             onClick={(e) => e.stopPropagation()}
-            className={`w-full max-w-[360px] rounded-3xl p-4 border shadow-2xl flex flex-col gap-3 ${
-              darkMode
-                ? "bg-slate-900/95 border-white/12 text-stone-100"
-                : "bg-white/95 border-stone-200/80 text-stone-800"
-            } backdrop-blur-md`}
+            className={`w-full max-w-[360px] rounded-3xl p-4 border shadow-2xl flex flex-col gap-3 ${darkMode
+              ? "bg-slate-900/95 border-white/12 text-stone-100"
+              : "bg-white/95 border-stone-200/80 text-stone-800"
+              } backdrop-blur-md`}
           >
             <div className="flex items-center justify-between gap-2">
               <div className="flex items-center gap-2 min-w-0">
@@ -2732,11 +2726,10 @@ export const AbcVictoryFinale: React.FC<AbcVictoryFinaleProps> = ({
                 onClick={() => setTopRunsSheetOpen(false)}
                 aria-label={t("closeTooltip")}
                 title={t("closeTooltip")}
-                className={`w-8 h-8 rounded-full border-none flex items-center justify-center cursor-pointer transition-colors active:scale-90 shrink-0 ${
-                  darkMode
-                    ? "bg-white/10 hover:bg-white/15 text-stone-200"
-                    : "bg-stone-100 hover:bg-stone-200 text-stone-600"
-                }`}
+                className={`w-8 h-8 rounded-full border-none flex items-center justify-center cursor-pointer transition-colors active:scale-90 shrink-0 ${darkMode
+                  ? "bg-white/10 hover:bg-white/15 text-stone-200"
+                  : "bg-stone-100 hover:bg-stone-200 text-stone-600"
+                  }`}
               >
                 <X className="w-4 h-4" strokeWidth={2.3} />
               </button>
@@ -2746,30 +2739,28 @@ export const AbcVictoryFinale: React.FC<AbcVictoryFinaleProps> = ({
               {top5SoloRuns.map((run, idx) => (
                 <div
                   key={run.id}
-                  className={`px-3 py-2 rounded-xl flex items-center justify-between gap-2 text-xs ${
-                    run.isCurrent
-                      ? darkMode
-                        ? "bg-white/14 text-white ring-1 ring-white/20"
-                        : `${theme.pillBg} ${theme.pillText}`
-                      : darkMode
-                        ? "bg-white/5 text-stone-300"
-                        : "bg-stone-100/85 text-stone-700"
-                  }`}
+                  className={`px-3 py-2 rounded-xl flex items-center justify-between gap-2 text-xs ${run.isCurrent
+                    ? darkMode
+                      ? "bg-white/14 text-white ring-1 ring-white/20"
+                      : `${theme.pillBg} ${theme.pillText}`
+                    : darkMode
+                      ? "bg-white/5 text-stone-300"
+                      : "bg-stone-100/85 text-stone-700"
+                    }`}
                 >
                   <div className="flex items-center gap-2 min-w-0">
                     <span className="w-5 text-[11px] font-bold tabular-nums opacity-70 shrink-0">
                       #{idx + 1}
                     </span>
                     <span className="font-semibold truncate">
-                      {formatAbcRunDate(run.dateMs)}
+                      {formatAbcRunDate(run.dateMs, t("bestLabel"), run.isLegacyBest)}
                     </span>
                     {run.isCurrent && (
                       <span
-                        className={`shrink-0 px-1.5 py-0.5 rounded-md text-[9px] font-black uppercase tracking-wider ${
-                          darkMode
-                            ? "bg-white/18 text-white"
-                            : "bg-white/85 text-stone-900"
-                        }`}
+                        className={`shrink-0 px-1.5 py-0.5 rounded-md text-[9px] font-black uppercase tracking-wider ${darkMode
+                          ? "bg-white/18 text-white"
+                          : "bg-white/85 text-stone-900"
+                          }`}
                       >
                         {t("abc_now_badge")}
                       </span>
