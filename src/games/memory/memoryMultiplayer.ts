@@ -4,7 +4,10 @@ import {
   doc,
   getDoc,
   getDocs,
+  limit,
   onSnapshot,
+  orderBy,
+  query,
   serverTimestamp,
   setDoc,
 } from "firebase/firestore";
@@ -577,10 +580,19 @@ export async function fetchMemoryRoomStandings(
 
   const byId = new Map<string, MemoryRoomStandingEntry>();
   try {
+    const playersQuery = query(collection(db, "rooms", cleanCode, "players"), limit(20));
+    const participantsCol = collection(db, "challenge_results", docId, "participants");
+    const fetchBoundedParticipants = async () => {
+      try {
+        return await getDocs(query(participantsCol, orderBy("score", "desc"), limit(20)));
+      } catch {
+        return await getDocs(query(participantsCol, limit(20)));
+      }
+    };
     const [roomSnap, playersSnap, participantsSnap] = await Promise.all([
       getDoc(doc(db, "rooms", cleanCode)),
-      getDocs(collection(db, "rooms", cleanCode, "players")),
-      getDocs(collection(db, "challenge_results", docId, "participants")),
+      getDocs(playersQuery),
+      fetchBoundedParticipants(),
     ]);
 
     const activeRoundId =
@@ -600,6 +612,30 @@ export async function fetchMemoryRoomStandings(
         byId.set(key, entry);
       }
     });
+
+    // Always ensure self is present via O(1) single-doc getDoc even if outside top 20
+    const hasSelf = Array.from(byId.values()).some((e) => e.isSelf);
+    if (!hasSelf) {
+      const primarySelfId = Array.from(selfIds)[0];
+      if (primarySelfId) {
+        const [selfPlayerSnap, selfPartSnap] = await Promise.all([
+          getDoc(doc(db, "rooms", cleanCode, "players", primarySelfId)).catch(() => null),
+          getDoc(doc(db, "challenge_results", docId, "participants", primarySelfId)).catch(() => null),
+        ]);
+        if (selfPlayerSnap?.exists() && selfPlayerSnap.data()) {
+          const entry = mapDocToStanding(selfPlayerSnap.id, selfPlayerSnap.data()!, selfIds, activeRoundId);
+          byId.set(entry.authUid || entry.id, entry);
+        }
+        if (selfPartSnap?.exists() && selfPartSnap.data()) {
+          const entry = mapDocToStanding(selfPartSnap.id, selfPartSnap.data()!, selfIds, activeRoundId);
+          const key = entry.authUid || entry.id;
+          const existing = byId.get(key);
+          if (!existing || isBetterMemoryResult(entry, existing)) {
+            byId.set(key, entry);
+          }
+        }
+      }
+    }
   } catch (err) {
     console.warn("[MemoryMultiplayer] fetchMemoryRoomStandings warning:", err);
   }
@@ -621,11 +657,16 @@ export function subscribeMemoryRoomPlayers(
 
   let activeRoundId: string | undefined;
   let latestPlayerDocs: Array<{ id: string; data: Record<string, any> }> = [];
+  let cachedSelfDoc: { id: string; data: Record<string, any> } | null = null;
+  let fetchedSelfOnce = false;
 
   const emitStandings = () => {
     const entries = latestPlayerDocs.map((docItem) =>
       mapDocToStanding(docItem.id, docItem.data, selfIds, activeRoundId)
     );
+    if (!entries.some((e) => e.isSelf) && cachedSelfDoc) {
+      entries.push(mapDocToStanding(cachedSelfDoc.id, cachedSelfDoc.data, selfIds, activeRoundId));
+    }
     onStandings(sortMemoryRoomStandings(entries));
   };
 
@@ -638,7 +679,7 @@ export function subscribeMemoryRoomPlayers(
           : undefined;
       if (nextRoundId !== activeRoundId) {
         activeRoundId = nextRoundId;
-        if (latestPlayerDocs.length > 0) {
+        if (latestPlayerDocs.length > 0 || cachedSelfDoc) {
           emitStandings();
         }
       }
@@ -649,13 +690,29 @@ export function subscribeMemoryRoomPlayers(
   );
 
   const unsubPlayers = onSnapshot(
-    collection(db, "rooms", cleanCode, "players"),
+    query(collection(db, "rooms", cleanCode, "players"), limit(20)),
     (snapshot) => {
       latestPlayerDocs = snapshot.docs.map((docSnap) => ({
         id: docSnap.id,
         data: docSnap.data() as Record<string, any>,
       }));
       emitStandings();
+
+      const hasSelf = latestPlayerDocs.some((docItem) =>
+        selfIds.has(docItem.id) || (Boolean(docItem.data?.authUid) && selfIds.has(String(docItem.data.authUid)))
+      );
+      const primarySelfId = Array.from(selfIds)[0];
+      if (!hasSelf && !fetchedSelfOnce && primarySelfId) {
+        fetchedSelfOnce = true;
+        void getDoc(doc(db, "rooms", cleanCode, "players", primarySelfId))
+          .then((selfSnap) => {
+            if (selfSnap.exists() && selfSnap.data()) {
+              cachedSelfDoc = { id: selfSnap.id, data: selfSnap.data() as Record<string, any> };
+              emitStandings();
+            }
+          })
+          .catch(() => {});
+      }
     },
     (err) => {
       console.warn(`[MemoryMultiplayer] Snapshot error for room ${cleanCode}:`, err);
@@ -776,20 +833,8 @@ export async function submitMemoryRoomResult(
         setDoc(participantRef, payload, { merge: true }),
       ]);
     }
-
-    // Keep /rooms/{roomCode} active & evergreen using rule-approved completion keys only
-    await setDoc(
-      doc(db, "rooms", cleanCode),
-      {
-        status: "active",
-        lastCompletedUid: canonicalAuthUid,
-        lastCompletedBy: safeName,
-        lastCompletedTime: Math.min(86400, Math.max(0, Math.floor(result.elapsedSeconds))),
-        lastCompletedAt: serverTimestamp(),
-        updatedAt: serverTimestamp(),
-      },
-      { merge: true }
-    );
+    // Root /rooms/{cleanCode} finisher mutation omitted: onChallengeCompleted triggers on /rooms/{code}/players/{uid},
+    // preventing 1 write/sec root-document contention in large rooms.
   } catch (err) {
     console.warn("[MemoryMultiplayer] submitMemoryRoomResult error:", err);
   }

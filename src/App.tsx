@@ -3116,11 +3116,25 @@ export default function App() {
 
     let latestRoomPlayers: any[] = [];
     let latestResults: any[] = [];
+    let cachedSelfPlayer: any = null;
+    let cachedSelfParticipant: any = null;
+    let selfLookupDone = false;
+
+    const resolveSelfUid = () =>
+      auth.currentUser?.uid || authUser?.uid || userProfile?.id || getActiveAuthUid() || "";
 
     const reconcileDailyRoomStandings = () => {
       const mergedMap = new Map<string, any>();
+      const effectivePlayers =
+        cachedSelfPlayer && !latestRoomPlayers.some((p) => (p.id || p.userId) === cachedSelfPlayer.id)
+          ? [...latestRoomPlayers, cachedSelfPlayer]
+          : latestRoomPlayers;
+      const effectiveResults =
+        cachedSelfParticipant && !latestResults.some((r) => (r.userId || r.id) === cachedSelfParticipant.userId)
+          ? [...latestResults, cachedSelfParticipant]
+          : latestResults;
 
-      latestRoomPlayers.forEach((p) => {
+      effectivePlayers.forEach((p) => {
         const pId = p.id || p.userId;
         if (!pId) return;
         const isLeft =
@@ -3164,7 +3178,7 @@ export default function App() {
         });
       });
 
-      latestResults.forEach((r) => {
+      effectiveResults.forEach((r) => {
         const rId = r.userId || r.authUid || r.id;
         if (!rId) return;
         const existing = mergedMap.get(rId);
@@ -3249,25 +3263,52 @@ export default function App() {
       });
     };
 
+    const ensureSelfStanding = () => {
+      if (selfLookupDone) return;
+      const selfUid = resolveSelfUid();
+      if (!selfUid) return;
+      const alreadyHasSelf =
+        latestRoomPlayers.some((p) => (p.id || p.userId) === selfUid) ||
+        latestResults.some((r) => (r.userId || r.id) === selfUid);
+      if (alreadyHasSelf) return;
+      selfLookupDone = true;
+      void Promise.all([
+        getDoc(doc(db, "rooms", roomCode, "players", selfUid)).catch(() => null),
+        getDoc(doc(db, "challenge_results", docId, "participants", selfUid)).catch(() => null),
+      ]).then(([pSnap, partSnap]) => {
+        let updated = false;
+        if (pSnap?.exists() && pSnap.data()) {
+          cachedSelfPlayer = { ...pSnap.data(), id: pSnap.id };
+          updated = true;
+        }
+        if (partSnap?.exists() && partSnap.data()) {
+          cachedSelfParticipant = { ...partSnap.data(), id: partSnap.id, userId: partSnap.data()?.userId || partSnap.id };
+          updated = true;
+        }
+        if (updated) reconcileDailyRoomStandings();
+      });
+    };
+
     const unsubPlayers = onSnapshot(
-      roomPlayersCol,
+      query(roomPlayersCol, limit(20)),
       (snapshot) => {
         latestRoomPlayers = snapshot.docs.map((d) => ({ ...d.data(), id: d.id }));
         reconcileDailyRoomStandings();
+        ensureSelfStanding();
       },
       (err) => {
         console.warn("[Daily Results Realtime] Room players listener notice:", err);
       }
     );
 
-    let participantsQuery = query(participantsCol, limit(20));
+    let participantsQuery = query(participantsCol, limit(10));
     try {
       participantsQuery = query(
         participantsCol,
         orderBy("isWon", "desc"),
         orderBy("timeSec", "asc"),
         orderBy("mistakes", "asc"),
-        limit(20)
+        limit(10)
       );
     } catch { }
 
@@ -3279,12 +3320,14 @@ export default function App() {
         (snapshot) => {
           latestResults = snapshot.docs.map((d) => ({ ...d.data(), id: d.id }));
           reconcileDailyRoomStandings();
+          ensureSelfStanding();
         },
         () => {
           try {
-            fallbackUnsub = onSnapshot(query(participantsCol, limit(20)), (fbSnap) => {
+            fallbackUnsub = onSnapshot(query(participantsCol, limit(10)), (fbSnap) => {
               latestResults = fbSnap.docs.map((d) => ({ ...d.data(), id: d.id }));
               reconcileDailyRoomStandings();
+              ensureSelfStanding();
             });
           } catch { }
         }
@@ -10900,13 +10943,19 @@ export default function App() {
 
       (async () => {
         try {
+          const selfUid = auth.currentUser?.uid || authUser?.uid || userProfile?.id || getActiveAuthUid() || "";
           const [roomSnap, playersSnap] = await Promise.all([
             getDoc(doc(db, "rooms", cleanRoomCode)),
-            getDocs(collection(db, "rooms", cleanRoomCode, "players")),
+            getDocs(query(collection(db, "rooms", cleanRoomCode, "players"), limit(20))),
           ]);
+          const mergedPlayerDocs = [...playersSnap.docs];
+          if (selfUid && !mergedPlayerDocs.some((d) => d.id === selfUid || d.data()?.authUid === selfUid)) {
+            const selfSnap = await getDoc(doc(db, "rooms", cleanRoomCode, "players", selfUid)).catch(() => null);
+            if (selfSnap?.exists()) mergedPlayerDocs.push(selfSnap);
+          }
           openBlockSyncResultsWithRoomData(
             roomSnap.exists() ? roomSnap.data() : null,
-            playersSnap.docs
+            mergedPlayerDocs
           );
         } catch (err) {
           console.error("[Results] Block Sync room fetch error:", err);
@@ -10935,11 +10984,17 @@ export default function App() {
       try {
         [preFetchedRoomSnap, preFetchedPlayersSnap] = await Promise.all([
           getDoc(doc(db, "rooms", cleanRoomCode)),
-          getDocs(collection(db, "rooms", cleanRoomCode, "players")),
+          getDocs(query(collection(db, "rooms", cleanRoomCode, "players"), limit(20))),
         ]);
         const preRoomData = preFetchedRoomSnap.exists() ? preFetchedRoomSnap.data() : null;
         if ((preRoomData?.gameType || "sudoku") === "blocks") {
-          openBlockSyncResultsWithRoomData(preRoomData, preFetchedPlayersSnap.docs);
+          const selfUid = auth.currentUser?.uid || authUser?.uid || userProfile?.id || getActiveAuthUid() || "";
+          const mergedBlockDocs = [...preFetchedPlayersSnap.docs];
+          if (selfUid && !mergedBlockDocs.some((d: any) => d.id === selfUid || d.data?.()?.authUid === selfUid)) {
+            const selfSnap = await getDoc(doc(db, "rooms", cleanRoomCode, "players", selfUid)).catch(() => null);
+            if (selfSnap?.exists()) mergedBlockDocs.push(selfSnap);
+          }
+          openBlockSyncResultsWithRoomData(preRoomData, mergedBlockDocs);
           return;
         }
         if ((preRoomData?.gameType || "sudoku") === "memory") {
@@ -11008,7 +11063,7 @@ export default function App() {
         const docId = getSeedDocId(cleanRoomCode);
         const participantsCol = collection(db, "challenge_results", docId, "participants");
 
-        // 20-Player Batching with Composite Index Guard
+        // 10-Player Initial Page (paginated up to 50 max) with Composite Index Guard
         let resultsSnap: any = { docs: [] };
         try {
           const q = query(
@@ -11016,13 +11071,13 @@ export default function App() {
             orderBy("isWon", "desc"),
             orderBy("timeSec", "asc"),
             orderBy("mistakes", "asc"),
-            limit(20)
+            limit(10)
           );
           resultsSnap = await getDocs(q);
         } catch (idxErr: any) {
           console.warn("[Results] Composite query index guard fallback for challenge_results:", idxErr?.code || idxErr);
           try {
-            resultsSnap = await getDocs(query(participantsCol, limit(20)));
+            resultsSnap = await getDocs(query(participantsCol, limit(10)));
           } catch (fbErr) {
             console.warn("[Results] Fallback participants query notice:", fbErr);
             resultsSnap = { docs: [] };
@@ -11033,22 +11088,43 @@ export default function App() {
           ? [preFetchedRoomSnap, preFetchedPlayersSnap]
           : await Promise.all([
               getDoc(doc(db, "rooms", cleanRoomCode)),
-              getDocs(collection(db, "rooms", cleanRoomCode, "players"))
+              getDocs(query(collection(db, "rooms", cleanRoomCode, "players"), limit(20)))
             ]);
         const roomData = roomSnap.exists() ? roomSnap.data() : null;
         if ((roomData?.gameType || "sudoku") === "blocks") {
-          openBlockSyncResultsWithRoomData(roomData, playersSnap.docs);
+          const selfUid = auth.currentUser?.uid || authUser?.uid || userProfile?.id || getActiveAuthUid() || "";
+          const mergedBlockDocs = [...playersSnap.docs];
+          if (selfUid && !mergedBlockDocs.some((d: any) => d.id === selfUid || d.data?.()?.authUid === selfUid)) {
+            const selfSnap = await getDoc(doc(db, "rooms", cleanRoomCode, "players", selfUid)).catch(() => null);
+            if (selfSnap?.exists()) mergedBlockDocs.push(selfSnap);
+          }
+          openBlockSyncResultsWithRoomData(roomData, mergedBlockDocs);
           return;
         }
 
         const lastDoc = resultsSnap.docs && resultsSnap.docs.length > 0
           ? resultsSnap.docs[resultsSnap.docs.length - 1]
           : null;
-        const hasMore = Boolean(resultsSnap.docs && resultsSnap.docs.length === 20);
+        const hasMore = Boolean(resultsSnap.docs && resultsSnap.docs.length === 10);
+
+        // Ensure self doc is always merged even when outside Top 10/20
+        const selfUid = auth.currentUser?.uid || authUser?.uid || userProfile?.id || getActiveAuthUid() || "";
+        const mergedPlayerDocs = [...playersSnap.docs];
+        const mergedResultDocs = [...(resultsSnap.docs || [])];
+        if (selfUid) {
+          const hasSelfPlayer = mergedPlayerDocs.some((d: any) => d.id === selfUid || d.data?.()?.authUid === selfUid);
+          const hasSelfPart = mergedResultDocs.some((d: any) => d.id === selfUid || d.data?.()?.userId === selfUid || d.data?.()?.authUid === selfUid);
+          const [selfPlayerSnap, selfPartSnap] = await Promise.all([
+            !hasSelfPlayer ? getDoc(doc(db, "rooms", cleanRoomCode, "players", selfUid)).catch(() => null) : Promise.resolve(null),
+            !hasSelfPart ? getDoc(doc(db, "challenge_results", docId, "participants", selfUid)).catch(() => null) : Promise.resolve(null),
+          ]);
+          if (selfPlayerSnap?.exists()) mergedPlayerDocs.push(selfPlayerSnap);
+          if (selfPartSnap?.exists()) mergedResultDocs.push(selfPartSnap);
+        }
 
         const mergedMap = new Map<string, any>();
 
-        playersSnap.docs.forEach((d: any) => {
+        mergedPlayerDocs.forEach((d: any) => {
           const pData = d.data();
           const pId = pData.id || d.id;
           const maxMistakes = roomData?.mistakesLimit !== undefined ? Number(roomData.mistakesLimit) : 3;
@@ -11079,8 +11155,8 @@ export default function App() {
         });
 
         // Also query /challenge_results/{docId}/participants for full parity
-        if (resultsSnap && resultsSnap.docs) {
-          resultsSnap.docs.forEach((d: any) => {
+        if (mergedResultDocs.length > 0) {
+          mergedResultDocs.forEach((d: any) => {
             const rData = d.data();
             const rId = rData.userId || rData.authUid || d.id;
             if (rId) {
@@ -11239,11 +11315,22 @@ export default function App() {
 
     let latestRoomPlayers: any[] = [];
     let latestResults: any[] = [];
+    let cachedSelfPlayer: any = null;
+    let cachedSelfParticipant: any = null;
+    let selfLookupStarted = false;
 
     const reconcileStandings = () => {
       const mergedMap = new Map<string, any>();
+      const effectivePlayers =
+        cachedSelfPlayer && !latestRoomPlayers.some((p) => (p.id || p.userId) === cachedSelfPlayer.id)
+          ? [...latestRoomPlayers, cachedSelfPlayer]
+          : latestRoomPlayers;
+      const effectiveResults =
+        cachedSelfParticipant && !latestResults.some((r) => (r.userId || r.id) === (cachedSelfParticipant.userId || cachedSelfParticipant.id))
+          ? [...latestResults, cachedSelfParticipant]
+          : latestResults;
 
-      latestRoomPlayers.forEach(p => {
+      effectivePlayers.forEach(p => {
         const pId = p.id || p.userId;
         if (!pId) return;
         const maxMistakes = notificationResultModal?.mistakesLimit ?? 3;
@@ -11272,7 +11359,7 @@ export default function App() {
         });
       });
 
-      latestResults.forEach(r => {
+      effectiveResults.forEach(r => {
         const rId = r.userId || r.authUid || r.id;
         if (!rId) return;
         const existing = mergedMap.get(rId);
@@ -11316,9 +11403,36 @@ export default function App() {
       }
     };
 
-    const unsubPlayers = onSnapshot(roomPlayersCol, (snapshot) => {
+    const ensureSelfRealtimeDoc = () => {
+      if (selfLookupStarted) return;
+      const selfUid = auth.currentUser?.uid || authUser?.uid || userProfile?.id || getActiveAuthUid() || "";
+      if (!selfUid) return;
+      const hasSelf =
+        latestRoomPlayers.some((p) => (p.id || p.userId) === selfUid || p.authUid === selfUid) ||
+        latestResults.some((r) => (r.userId || r.id) === selfUid || r.authUid === selfUid);
+      if (hasSelf) return;
+      selfLookupStarted = true;
+      void Promise.all([
+        getDoc(doc(db, "rooms", roomCode, "players", selfUid)).catch(() => null),
+        getDoc(doc(db, "challenge_results", docId, "participants", selfUid)).catch(() => null),
+      ]).then(([pSnap, partSnap]) => {
+        let changed = false;
+        if (pSnap?.exists() && pSnap.data()) {
+          cachedSelfPlayer = { ...pSnap.data(), id: pSnap.id };
+          changed = true;
+        }
+        if (partSnap?.exists() && partSnap.data()) {
+          cachedSelfParticipant = { ...partSnap.data(), id: partSnap.id, userId: partSnap.data()?.userId || partSnap.id };
+          changed = true;
+        }
+        if (changed) reconcileStandings();
+      });
+    };
+
+    const unsubPlayers = onSnapshot(query(roomPlayersCol, limit(20)), (snapshot) => {
       latestRoomPlayers = snapshot.docs.map(d => ({ ...d.data(), id: d.id }));
       reconcileStandings();
+      ensureSelfRealtimeDoc();
     }, (err) => {
       console.warn("[Results Realtime] Room players listener notice:", err);
     });
@@ -11330,10 +11444,10 @@ export default function App() {
         orderBy("isWon", "desc"),
         orderBy("timeSec", "asc"),
         orderBy("mistakes", "asc"),
-        limit(20)
+        limit(10)
       );
     } catch {
-      participantsQuery = query(participantsCol, limit(20));
+      participantsQuery = query(participantsCol, limit(10));
     }
 
     let unsubParticipants: () => void = () => {};
@@ -11342,19 +11456,21 @@ export default function App() {
         latestResults = snapshot.docs.map(d => ({ ...d.data(), id: d.id }));
         if (snapshot.docs.length > 0) {
           const lastDoc = snapshot.docs[snapshot.docs.length - 1];
-          setNotificationResultModal(prev => prev && prev.roomCode === roomCode ? { ...prev, lastVisibleDoc: lastDoc, hasMore: snapshot.docs.length === 20 } : prev);
+          setNotificationResultModal(prev => prev && prev.roomCode === roomCode ? { ...prev, lastVisibleDoc: lastDoc, hasMore: snapshot.docs.length === 10 } : prev);
         }
         reconcileStandings();
+        ensureSelfRealtimeDoc();
       }, (err) => {
         console.warn("[Results Realtime] Composite participants query fallback:", err);
         try {
-          unsubParticipants = onSnapshot(query(participantsCol, limit(20)), (fallbackSnap) => {
+          unsubParticipants = onSnapshot(query(participantsCol, limit(10)), (fallbackSnap) => {
             latestResults = fallbackSnap.docs.map(d => ({ ...d.data(), id: d.id }));
             if (fallbackSnap.docs.length > 0) {
               const lastDoc = fallbackSnap.docs[fallbackSnap.docs.length - 1];
-              setNotificationResultModal(prev => prev && prev.roomCode === roomCode ? { ...prev, lastVisibleDoc: lastDoc, hasMore: fallbackSnap.docs.length === 20 } : prev);
+              setNotificationResultModal(prev => prev && prev.roomCode === roomCode ? { ...prev, lastVisibleDoc: lastDoc, hasMore: fallbackSnap.docs.length === 10 } : prev);
             }
             reconcileStandings();
+            ensureSelfRealtimeDoc();
           });
         } catch (fbErr) {
           console.warn("[Results Realtime] Fallback listener error:", fbErr);
@@ -11375,10 +11491,17 @@ export default function App() {
     const roomCode = blockSyncResultsModal?.roomCode;
     if (!roomCode) return;
 
+    let cachedSelfDoc: any = null;
+    let fetchedSelf = false;
+    const selfUid = auth.currentUser?.uid || authUser?.uid || userProfile?.id || getActiveAuthUid() || "";
+
     const unsub = onSnapshot(
-      collection(db, "rooms", roomCode, "players"),
+      query(collection(db, "rooms", roomCode, "players"), limit(20)),
       (snapshot) => {
-        const mapped = mapBlockSyncRoomPlayersToStandings(snapshot.docs);
+        const docs = cachedSelfDoc && !snapshot.docs.some((d) => d.id === cachedSelfDoc.id)
+          ? [...snapshot.docs, cachedSelfDoc]
+          : snapshot.docs;
+        const mapped = mapBlockSyncRoomPlayersToStandings(docs);
         setBlockSyncResultsModal((prev) =>
           prev && prev.roomCode === roomCode
             ? {
@@ -11389,6 +11512,27 @@ export default function App() {
               }
             : prev
         );
+        if (!fetchedSelf && selfUid && !mapped.standings.some((s) => s.isCurrentUser)) {
+          fetchedSelf = true;
+          void getDoc(doc(db, "rooms", roomCode, "players", selfUid))
+            .then((selfSnap) => {
+              if (selfSnap.exists()) {
+                cachedSelfDoc = selfSnap;
+                const withSelf = mapBlockSyncRoomPlayersToStandings([...snapshot.docs, selfSnap]);
+                setBlockSyncResultsModal((prev) =>
+                  prev && prev.roomCode === roomCode
+                    ? {
+                        ...prev,
+                        isLoading: false,
+                        standings: withSelf.standings,
+                        currentUserAlreadyCompleted: withSelf.currentUserAlreadyCompleted,
+                      }
+                    : prev
+                );
+              }
+            })
+            .catch(() => {});
+        }
       },
       (err) => {
         console.warn("[Block Sync Results Realtime] Players listener notice:", err);
@@ -11400,6 +11544,10 @@ export default function App() {
 
   const handleLoadMoreNotificationStandings = async () => {
     if (!notificationResultModal || !notificationResultModal.hasMore || notificationResultModal.isLoadingMore || !notificationResultModal.lastVisibleDoc) {
+      return;
+    }
+    if ((notificationResultModal.participants?.length || 0) >= 50) {
+      setNotificationResultModal(prev => prev ? { ...prev, hasMore: false } : null);
       return;
     }
 
@@ -11418,12 +11566,12 @@ export default function App() {
           orderBy("timeSec", "asc"),
           orderBy("mistakes", "asc"),
           startAfter(lastVisibleDoc),
-          limit(20)
+          limit(10)
         );
         nextSnap = await getDocs(nextQ);
       } catch (idxErr: any) {
         console.warn("[Results] Fallback for paginated participants:", idxErr?.code || idxErr);
-        nextSnap = await getDocs(query(participantsCol, startAfter(lastVisibleDoc), limit(20)));
+        nextSnap = await getDocs(query(participantsCol, startAfter(lastVisibleDoc), limit(10)));
       }
 
       if (nextSnap && nextSnap.docs && nextSnap.docs.length > 0) {
@@ -11448,14 +11596,14 @@ export default function App() {
         });
 
         const newLastDoc = nextSnap.docs[nextSnap.docs.length - 1];
-        const hasMore = nextSnap.docs.length === 20;
+        const batchLength = nextSnap.docs.length;
 
         setNotificationResultModal(prev => {
           if (!prev || prev.roomCode !== roomCode) return prev;
           const existingIds = new Set(prev.participants.map((p: any) => p.userId || p.id));
           const merged = [...prev.participants];
           newBatch.forEach((item: any) => {
-            if (!existingIds.has(item.userId)) {
+            if (merged.length < 50 && !existingIds.has(item.userId)) {
               merged.push(item);
               existingIds.add(item.userId);
             }
@@ -11464,7 +11612,7 @@ export default function App() {
             ...prev,
             participants: merged,
             lastVisibleDoc: newLastDoc,
-            hasMore,
+            hasMore: batchLength === 10 && merged.length < 50,
             isLoadingMore: false
           };
         });
@@ -16977,7 +17125,7 @@ export default function App() {
                 candidateDocIds.add(String(game.seed).padStart(6, '0').slice(-6));
               }
               for (const dId of candidateDocIds) {
-                const snap = await getDocs(collection(db, "challenge_results", dId, "participants"));
+                const snap = await getDocs(query(collection(db, "challenge_results", dId, "participants"), limit(20)));
                 if (!snap.empty) {
                   const res = snap.docs.map(d => d.data());
                   setChallengeLeaderboardCache(prevCache => ({ ...prevCache, [game.id]: res }));
@@ -17018,32 +17166,44 @@ export default function App() {
         candidateDocIds.add(String(game.seed).padStart(6, '0').slice(-6));
       }
 
-      // 2. Query Firestore challenge_results for all candidate doc IDs
+      // 2. Query Firestore challenge_results for all candidate doc IDs (bounded <= 20 + single-doc self merge)
+      const selfUid = auth.currentUser?.uid || authUser?.uid || userProfile?.id || getActiveAuthUid() || "";
       const mergedMap = new Map<string, any>();
+      const mergeParticipantDoc = (d: any) => {
+        const data = d.data();
+        if (!data) return;
+        const uId = data.userId || data.id || d.id;
+        if (!uId) return;
+        const existing = mergedMap.get(uId);
+        const resolvedHints = data.hints !== undefined
+          ? Number(data.hints)
+          : (data.hintsUsed !== undefined ? Number(data.hintsUsed) : existing?.hints);
+        // Prefer non-pending / winning / more detailed data
+        if (!existing || (existing.isPending && !data.isPending) || (!existing.isWon && data.isWon)) {
+          mergedMap.set(uId, {
+            ...data,
+            userId: uId,
+            ...(resolvedHints !== undefined ? { hints: resolvedHints } : {})
+          });
+        } else if (existing.hints === undefined && resolvedHints !== undefined) {
+          mergedMap.set(uId, { ...existing, hints: resolvedHints });
+        }
+      };
+
       for (const docId of candidateDocIds) {
         try {
           const colRef = collection(db, "challenge_results", docId, "participants");
-          const snap = await getDocs(colRef);
-          snap.docs.forEach(d => {
-            const data = d.data();
-            const uId = data.userId || data.id || d.id;
-            if (uId) {
-              const existing = mergedMap.get(uId);
-              const resolvedHints = data.hints !== undefined
-                ? Number(data.hints)
-                : (data.hintsUsed !== undefined ? Number(data.hintsUsed) : existing?.hints);
-              // Prefer non-pending / winning / more detailed data
-              if (!existing || (existing.isPending && !data.isPending) || (!existing.isWon && data.isWon)) {
-                mergedMap.set(uId, {
-                  ...data,
-                  userId: uId,
-                  ...(resolvedHints !== undefined ? { hints: resolvedHints } : {})
-                });
-              } else if (existing.hints === undefined && resolvedHints !== undefined) {
-                mergedMap.set(uId, { ...existing, hints: resolvedHints });
-              }
-            }
-          });
+          let snap: any;
+          try {
+            snap = await getDocs(query(colRef, orderBy("isWon", "desc"), orderBy("timeSec", "asc"), orderBy("mistakes", "asc"), limit(20)));
+          } catch {
+            snap = await getDocs(query(colRef, limit(20)));
+          }
+          snap.docs.forEach(mergeParticipantDoc);
+          if (selfUid && !mergedMap.has(selfUid)) {
+            const selfSnap = await getDoc(doc(db, "challenge_results", docId, "participants", selfUid)).catch(() => null);
+            if (selfSnap?.exists()) mergeParticipantDoc(selfSnap);
+          }
         } catch (err) {
           console.warn(`[Rankings] Query for challenge_results/${docId}/participants failed:`, err);
         }
@@ -17054,8 +17214,13 @@ export default function App() {
         try {
           const roomCode = String(game.seed).padStart(6, '0').slice(-6);
           const roomPlayersCol = collection(db, "rooms", roomCode, "players");
-          const snap = await getDocs(roomPlayersCol);
-          snap.docs.forEach(d => {
+          const snap = await getDocs(query(roomPlayersCol, limit(20)));
+          const playerDocs = [...snap.docs];
+          if (selfUid && !playerDocs.some((d) => d.id === selfUid)) {
+            const selfPlayerSnap = await getDoc(doc(db, "rooms", roomCode, "players", selfUid)).catch(() => null);
+            if (selfPlayerSnap?.exists()) playerDocs.push(selfPlayerSnap);
+          }
+          playerDocs.forEach(d => {
             const dData = d.data();
             const uId = d.id;
             mergedMap.set(uId, {
@@ -17354,16 +17519,8 @@ export default function App() {
           }
         }
         await setDoc(roomPlayerRef, roomPlayerPayload, { merge: true });
-
-        // Synchronize canonical room document so room listeners receive instant real-time completion signal while keeping challenge room active for 7-day lifespan
-        const roomDocRef = doc(db, "rooms", rBody.challengeId);
-        await setDoc(roomDocRef, {
-          status: "active",
-          lastCompletedUid: effectiveUserId,
-          lastCompletedBy: effectivePlayerName,
-          lastCompletedTime: effTimeSec || 0,
-          lastCompletedAt: serverTimestamp()
-        }, { merge: true });
+        // Root /rooms/{challengeId} finisher write omitted: onChallengeCompleted triggers directly on /rooms/{code}/players/{uid},
+        // preventing 1 write/sec root-document contention and non-host permission errors in large rooms.
       } catch (err) { }
       console.log(`[Firestore] Result saved for ID ${rBody.challengeId}`);
       addLog(`✓ Game completion synced with Firestore!`);
@@ -17371,7 +17528,7 @@ export default function App() {
       try {
         const docId = getSeedDocId(rBody.challengeId);
         const participantsCol = collection(db, "challenge_results", docId, "participants");
-        const querySnapshot = await getDocs(participantsCol);
+        const querySnapshot = await getDocs(query(participantsCol, limit(20)));
         const opponents = querySnapshot.docs.map(d => {
           const data = d.data();
           const effectiveId = data.authUid || data.userId || d.id;
@@ -17444,10 +17601,11 @@ export default function App() {
     }
 
     const playersCol = collection(db, "rooms", roomCode, "players");
-    const unsub = onSnapshot(
-      playersCol,
-      (snapshot) => {
-        const rows: Array<{
+    let cachedSelfDoc: any = null;
+    let fetchedSelfDoc = false;
+
+    const processSnapshotDocs = (docsToProcess: any[], changesToProcess: any[]) => {
+      const rows: Array<{
           entry: BlockSyncRoomStandingEntry;
           isCompleted: boolean;
           isLeft: boolean;
@@ -17461,7 +17619,7 @@ export default function App() {
         const leftOpponentsNow: Array<{ uid: string; name: string; keyId: string }> = [];
         const completedOppKeys = new Set<string>();
 
-        snapshot.forEach((docSnap) => {
+        docsToProcess.forEach((docSnap) => {
           const d = docSnap.data() as Record<string, any>;
           const docId = String(d.id || d.uid || docSnap.id);
           const isSelf =
@@ -17535,6 +17693,36 @@ export default function App() {
         setBlockSyncRoomStandings(rows.map((r) => r.entry));
         if (roomOpponents.length > 0) {
           void saveOpponentsToPastPlayers(roomOpponents);
+        }
+
+        // Suppress unused param warning while keeping exact signature
+        void changesToProcess;
+        return { rows, completedOpponentsNow, joinedOppIds, leftOpponentsNow, completedOppKeys, hasSelf: rows.some((r) => r.entry.isSelf) };
+    };
+
+    const unsub = onSnapshot(
+      query(playersCol, limit(20)),
+      (snapshot) => {
+        const docsWithSelf =
+          cachedSelfDoc && !snapshot.docs.some((d) => d.id === cachedSelfDoc.id)
+            ? [...snapshot.docs, cachedSelfDoc]
+            : snapshot.docs;
+        const { rows, completedOpponentsNow, joinedOppIds, leftOpponentsNow, completedOppKeys, hasSelf } =
+          processSnapshotDocs(docsWithSelf, snapshot.docChanges());
+
+        if (!hasSelf && !fetchedSelfDoc) {
+          const primarySelfId = Array.from(selfIds)[0];
+          if (primarySelfId) {
+            fetchedSelfDoc = true;
+            void getDoc(doc(db, "rooms", roomCode, "players", primarySelfId))
+              .then((selfSnap) => {
+                if (selfSnap.exists()) {
+                  cachedSelfDoc = selfSnap;
+                  processSnapshotDocs([...snapshot.docs, selfSnap], []);
+                }
+              })
+              .catch(() => {});
+          }
         }
 
         // Sync live Joined / Left presence into shared rematchInviteStates & lobbyAcceptedUserIds
@@ -17751,7 +17939,7 @@ export default function App() {
 
         // Sync room participants (including Guest_* accounts) into shared Recent Players pipeline
         try {
-          const playersSnap = await getDocs(collection(db, "rooms", roomCode, "players"));
+          const playersSnap = await getDocs(query(collection(db, "rooms", roomCode, "players"), limit(20)));
           const roomOpponents = playersSnap.docs.map((pDoc) => {
             const pData = pDoc.data() as Record<string, any>;
             const rawId = String(pData.authUid || pData.id || pData.uid || pDoc.id);
@@ -17830,16 +18018,27 @@ export default function App() {
     }
   };
 
-  // fetchLeaderboardResults: kept as a one-shot fetch for use in history/saved game ranking views
+  // fetchLeaderboardResults: bounded one-shot fetch (limit 10 + single-doc self merge)
   const fetchLeaderboardResults = async (challengeId: string) => {
     setIsLoadingLeaderboard(true);
     console.log(`[Firestore] One-shot leaderboard fetch for: ${challengeId}`);
     try {
       const docId = getSeedDocId(challengeId);
       const participantsCol = collection(db, "challenge_results", docId, "participants");
-      // One-shot read using statically imported getDocs
-      const snap = await getDocs(participantsCol);
-      const results = snap.docs.map(d => d.data());
+      let snap: any;
+      try {
+        snap = await getDocs(query(participantsCol, orderBy("isWon", "desc"), orderBy("timeSec", "asc"), orderBy("mistakes", "asc"), limit(10)));
+      } catch {
+        snap = await getDocs(query(participantsCol, limit(10)));
+      }
+      const results = snap.docs.map((d: any) => d.data());
+      const selfUid = auth.currentUser?.uid || authUser?.uid || userProfile?.id || getActiveAuthUid() || "";
+      if (selfUid && !results.some((r: any) => r.userId === selfUid || r.authUid === selfUid)) {
+        const selfSnap = await getDoc(doc(db, "challenge_results", docId, "participants", selfUid)).catch(() => null);
+        if (selfSnap?.exists() && selfSnap.data()) {
+          results.push(selfSnap.data());
+        }
+      }
       setSyncedLeaderboard(results);
       setChallengeLeaderboardCache(prev => ({ ...prev, [challengeId]: results }));
       console.log(`[Firestore] One-shot fetch returned ${results.length} entries for ${challengeId}`);
@@ -17945,12 +18144,131 @@ export default function App() {
 
     let latestResults: any[] = [];
     let latestRoomPlayers: any[] = [];
+    let cachedSelfParticipant: any = null;
+    let cachedSelfPlayer: any = null;
+    let fetchedSelfStandalone = false;
+    const notifiedOpponents = new Set<string>();
+
+    const getSelfUid = () =>
+      auth.currentUser?.uid || authUser?.uid || userProfileRef.current?.id || userProfile?.id || getActiveAuthUid() || "";
+
+    const isSelfUser = (uid?: string, name?: string) => {
+      if (!uid && !name) return true;
+      const cleanUid = String(uid || "").trim();
+      const curUid = getSelfUid();
+      const curAuthUid = auth.currentUser?.uid || "";
+      const curProfileId = userProfileRef.current?.id || userProfile?.id || "";
+      if (cleanUid && (cleanUid === curUid || cleanUid === curAuthUid || cleanUid === curProfileId)) {
+        return true;
+      }
+      const currentDisplayName = (getActiveDisplayName() || userProfileRef.current?.name || userProfile?.name || "").trim().toLowerCase();
+      const cleanName = String(name || "").trim().toLowerCase();
+      return Boolean(cleanName && currentDisplayName && cleanName === currentDisplayName);
+    };
+
+    const recordOpponentCompletion = (oppUid: string, oppName: string) => {
+      const recipientUid = getSelfUid();
+      if (!oppUid || oppUid === recipientUid || isSelfUser(oppUid, oppName)) return;
+      if (notifiedOpponents.has(oppUid)) return;
+      notifiedOpponents.add(oppUid);
+
+      const cleanRoomCode = activeGameId.trim();
+      const cleanUpper = cleanRoomCode.toUpperCase().trim();
+      const canonicalId = `puzzle_race_${cleanUpper}`;
+      const completedItem: PendingChallenge = {
+        id: canonicalId,
+        inviteId: canonicalId,
+        type: 'challenge_completed',
+        title: "Puzzle Race Finished",
+        fromName: oppName || "Opponent",
+        senderName: oppName || "Opponent",
+        roomCode: cleanRoomCode,
+        gameId: cleanRoomCode,
+        sentAt: Date.now()
+      };
+
+      let isAlreadyKnown = false;
+      setPendingChallenges(prev => {
+        if (prev.some(p => p.id === canonicalId || p.inviteId === canonicalId || (p.roomCode === cleanRoomCode && p.type === 'challenge_completed') || (cleanUpper && p.roomCode && p.roomCode.toUpperCase().trim() === cleanUpper && p.type === 'challenge_completed'))) {
+          isAlreadyKnown = true;
+          return prev;
+        }
+        const updated = [completedItem, ...prev].slice(0, 10);
+        try {
+          localStorage.setItem("sudoku_pending_challenges", JSON.stringify(updated));
+        } catch (e) { }
+        return updated;
+      });
+
+      if (isAlreadyKnown) return;
+
+      const isSuppressed = shouldSuppressToastForRoom(cleanRoomCode);
+      if (isSuppressed) {
+        triggerBellWiggle(false);
+      } else {
+        const isMuted = cleanUpper && (
+          dismissedCompletionRoomsRef.current.has(cleanUpper) ||
+          dismissedCompletionRoomsRef.current.has(cleanRoomCode) ||
+          dismissedCompletionRoomsRef.current.has(cleanUpper.slice(-6))
+        );
+
+        if (!isMuted) {
+          playThrottledNotificationSound(() => {
+            playInviteChime(canonicalId);
+          }, canonicalId);
+          setActiveInviteNotification({
+            id: canonicalId,
+            type: 'challenge_completed',
+            title: "Puzzle Race Finished",
+            fromName: oppName || "Opponent",
+            roomCode: cleanRoomCode,
+            gameId: cleanRoomCode
+          });
+        } else {
+          triggerBellWiggle(true);
+        }
+      }
+    };
+
+    const ensureSelfCombinedDoc = () => {
+      if (fetchedSelfStandalone) return;
+      const selfUid = getSelfUid();
+      if (!selfUid) return;
+      const hasSelf =
+        latestRoomPlayers.some((p) => (p.id || p.userId) === selfUid || p.authUid === selfUid) ||
+        latestResults.some((r) => (r.userId || r.id) === selfUid || r.authUid === selfUid);
+      if (hasSelf) return;
+      fetchedSelfStandalone = true;
+      void Promise.all([
+        getDoc(doc(db, "rooms", activeGameId, "players", selfUid)).catch(() => null),
+        getDoc(doc(db, "challenge_results", docId, "participants", selfUid)).catch(() => null),
+      ]).then(([pSnap, partSnap]) => {
+        let changed = false;
+        if (pSnap?.exists() && pSnap.data()) {
+          cachedSelfPlayer = { ...pSnap.data(), id: pSnap.id };
+          changed = true;
+        }
+        if (partSnap?.exists() && partSnap.data()) {
+          cachedSelfParticipant = { ...partSnap.data(), id: partSnap.id, userId: partSnap.data()?.userId || partSnap.id };
+          changed = true;
+        }
+        if (changed) syncCombinedLeaderboard();
+      });
+    };
 
     const syncCombinedLeaderboard = () => {
       const mergedMap = new Map<string, any>();
+      const effectiveRoomPlayers =
+        cachedSelfPlayer && !latestRoomPlayers.some((p) => (p.id || p.userId) === cachedSelfPlayer.id)
+          ? [...latestRoomPlayers, cachedSelfPlayer]
+          : latestRoomPlayers;
+      const effectiveResults =
+        cachedSelfParticipant && !latestResults.some((r) => (r.userId || r.id) === (cachedSelfParticipant.userId || cachedSelfParticipant.id))
+          ? [...latestResults, cachedSelfParticipant]
+          : latestResults;
 
       // 1. Seed with room players presence (gives instant visibility to all joined opponents)
-      latestRoomPlayers.forEach(p => {
+      effectiveRoomPlayers.forEach(p => {
         const uId = p.id || p.userId;
         if (uId) {
           const maxM = challengeMistakeLimit || 3;
@@ -17980,7 +18298,7 @@ export default function App() {
       });
 
       // 2. Merge / enrich with challenge_results (contains exact completion times & verified results)
-      latestResults.forEach(r => {
+      effectiveResults.forEach(r => {
         const uId = r.userId || r.id;
         if (uId) {
           const existing = mergedMap.get(uId);
@@ -18072,10 +18390,10 @@ export default function App() {
         orderBy("isWon", "desc"),
         orderBy("timeSec", "asc"),
         orderBy("mistakes", "asc"),
-        limit(20)
+        limit(10)
       );
     } catch {
-      initialParticipantsQuery = query(participantsCol, limit(20));
+      initialParticipantsQuery = query(participantsCol, limit(10));
     }
 
     let unsubParticipants: () => void = () => {};
@@ -18086,26 +18404,28 @@ export default function App() {
           latestResults = snapshot.docs.map(d => ({ ...d.data(), id: d.id, userId: d.data().userId || d.id }));
           if (snapshot.docs.length > 0) {
             setLeaderboardLastVisibleDoc(snapshot.docs[snapshot.docs.length - 1]);
-            setLeaderboardHasMore(snapshot.docs.length === 20);
+            setLeaderboardHasMore(snapshot.docs.length === 10);
           } else {
             setLeaderboardHasMore(false);
           }
           syncCombinedLeaderboard();
+          ensureSelfCombinedDoc();
         },
         (err) => {
           console.warn(`[Firestore] Composite participants query fallback for ${activeGameId}:`, err);
           try {
             unsubParticipants = onSnapshot(
-              query(participantsCol, limit(20)),
+              query(participantsCol, limit(10)),
               (fbSnap) => {
                 latestResults = fbSnap.docs.map(d => ({ ...d.data(), id: d.id, userId: d.data().userId || d.id }));
                 if (fbSnap.docs.length > 0) {
                   setLeaderboardLastVisibleDoc(fbSnap.docs[fbSnap.docs.length - 1]);
-                  setLeaderboardHasMore(fbSnap.docs.length === 20);
+                  setLeaderboardHasMore(fbSnap.docs.length === 10);
                 } else {
                   setLeaderboardHasMore(false);
                 }
                 syncCombinedLeaderboard();
+                ensureSelfCombinedDoc();
               },
               (fbErr) => {
                 console.error(`[Firestore] Participants fallback listener error for ${activeGameId}:`, fbErr);
@@ -18122,10 +18442,22 @@ export default function App() {
     }
 
     const unsubRoomPlayers = onSnapshot(
-      roomPlayersCol,
+      query(roomPlayersCol, limit(20)),
       (snapshot) => {
         latestRoomPlayers = snapshot.docs.map(d => ({ ...d.data(), id: d.id }));
+        const recipientUid = getSelfUid();
+        snapshot.docChanges().forEach((change) => {
+          if (change.type === "added" || change.type === "modified") {
+            const pData = change.doc.data();
+            const pId = change.doc.id || pData.id || pData.userId;
+            const isFinished = pData.status === "completed" || pData.status === "victory" || pData.status === "mistake_game_over" || pData.isWon === true;
+            if (isFinished && pId && pId !== recipientUid && !isSelfUser(pId, pData.name || pData.playerName)) {
+              recordOpponentCompletion(pId, pData.name || pData.playerName || "Opponent");
+            }
+          }
+        });
         syncCombinedLeaderboard();
+        ensureSelfCombinedDoc();
       },
       (err) => {
         console.error(`[Firestore] Room players listener error for ${activeGameId}:`, err);
@@ -18144,6 +18476,10 @@ export default function App() {
     if (!activeGameId || !leaderboardHasMore || isLoadingMoreLeaderboard || !leaderboardLastVisibleDoc) {
       return;
     }
+    if (syncedLeaderboard.length >= 50) {
+      setLeaderboardHasMore(false);
+      return;
+    }
 
     const docId = getSeedDocId(activeGameId);
     const participantsCol = collection(db, "challenge_results", docId, "participants");
@@ -18158,12 +18494,12 @@ export default function App() {
           orderBy("timeSec", "asc"),
           orderBy("mistakes", "asc"),
           startAfter(leaderboardLastVisibleDoc),
-          limit(20)
+          limit(10)
         );
         nextSnap = await getDocs(nextQ);
       } catch (idxErr: any) {
         console.warn("[Leaderboard] Fallback for paginated participants:", idxErr?.code || idxErr);
-        nextSnap = await getDocs(query(participantsCol, startAfter(leaderboardLastVisibleDoc), limit(20)));
+        nextSnap = await getDocs(query(participantsCol, startAfter(leaderboardLastVisibleDoc), limit(10)));
       }
 
       if (nextSnap && nextSnap.docs && nextSnap.docs.length > 0) {
@@ -18178,18 +18514,21 @@ export default function App() {
               : (dData.hintsUsed !== undefined ? Number(dData.hintsUsed) : 0)
           };
         });
+        const batchLen = nextSnap.docs.length;
         setLeaderboardLastVisibleDoc(nextSnap.docs[nextSnap.docs.length - 1]);
-        setLeaderboardHasMore(nextSnap.docs.length === 20);
         setSyncedLeaderboard(prev => {
           const map = new Map<string, any>();
           prev.forEach(p => map.set(p.userId || p.id, p));
           newBatch.forEach((item: any) => {
+            if (map.size >= 50) return;
             const id = item.userId || item.id;
             if (!map.has(id)) {
               map.set(id, item);
             }
           });
-          return Array.from(map.values());
+          const nextArr = Array.from(map.values());
+          setLeaderboardHasMore(batchLen === 10 && nextArr.length < 50);
+          return nextArr;
         });
       } else {
         setLeaderboardHasMore(false);
@@ -18201,155 +18540,7 @@ export default function App() {
     }
   };
 
-  // Real-time Firestore duel completion listener: detects opponent completion instantly during active matches
-  useEffect(() => {
-    if (!challengeMode || !activeGameId) return;
-
-    const currentUid = userProfile?.id || auth.currentUser?.uid || "";
-    const currentAuthUid = auth.currentUser?.uid || "";
-    const currentUserProfileId = userProfile?.id || "";
-    const currentDisplayName = (getActiveDisplayName() || userProfile?.name || "").trim().toLowerCase();
-
-    const isSelfUser = (uid?: string, name?: string) => {
-      if (!uid && !name) return true;
-      const cleanUid = String(uid || "").trim();
-      if (cleanUid && (
-        cleanUid === currentUid ||
-        cleanUid === currentAuthUid ||
-        cleanUid === currentUserProfileId
-      )) {
-        return true;
-      }
-      const cleanName = String(name || "").trim().toLowerCase();
-      if (cleanName && currentDisplayName && cleanName === currentDisplayName) {
-        return true;
-      }
-      return false;
-    };
-
-    const cleanRoomCode = activeGameId.trim();
-    const roomDocRef = doc(db, "rooms", cleanRoomCode);
-    const roomPlayersCol = collection(db, "rooms", cleanRoomCode, "players");
-
-    const notifiedOpponents = new Set<string>();
-
-    const recordOpponentCompletion = (oppUid: string, oppName: string) => {
-      const recipientUid = authUser?.uid || currentUid || currentAuthUid || currentUserProfileId;
-      if (!oppUid || oppUid === recipientUid || isSelfUser(oppUid, oppName)) return;
-      if (notifiedOpponents.has(oppUid)) return;
-      notifiedOpponents.add(oppUid);
-
-      const cleanUpper = cleanRoomCode.toUpperCase().trim();
-      const canonicalId = `puzzle_race_${cleanUpper}`;
-      const completedItem: PendingChallenge = {
-        id: canonicalId,
-        inviteId: canonicalId,
-        type: 'challenge_completed',
-        title: "Puzzle Race Finished",
-        fromName: oppName || "Opponent",
-        senderName: oppName || "Opponent",
-        roomCode: cleanRoomCode,
-        gameId: cleanRoomCode,
-        sentAt: Date.now()
-      };
-
-      // 1. ALWAYS add to pending challenges list (updates unread count badge & bell drawer)
-      let isAlreadyKnown = false;
-      setPendingChallenges(prev => {
-        if (prev.some(p => p.id === canonicalId || p.inviteId === canonicalId || (p.roomCode === cleanRoomCode && p.type === 'challenge_completed') || (cleanUpper && p.roomCode && p.roomCode.toUpperCase().trim() === cleanUpper && p.type === 'challenge_completed'))) {
-          isAlreadyKnown = true;
-          return prev;
-        }
-        const updated = [completedItem, ...prev].slice(0, 10);
-        try {
-          localStorage.setItem("sudoku_pending_challenges", JSON.stringify(updated));
-        } catch (e) { }
-        return updated;
-      });
-
-      if (isAlreadyKnown) return;
-
-      const isSuppressed = shouldSuppressToastForRoom(cleanRoomCode);
-      if (isSuppressed) {
-        // Suppressed mode: In-game or results open for this room:
-        // Update bell indicator/drawer completely silently without audio chime
-        console.log(`[Firestore Realtime] Opponent ${oppName} (${oppUid}) completed duel ${cleanRoomCode} while on game screen or results open. Silent drawer/badge update triggered.`);
-        triggerBellWiggle(false);
-      } else {
-        // Global non-game screen (Home, Stats, Settings)
-        const isMuted = cleanUpper && (
-          dismissedCompletionRoomsRef.current.has(cleanUpper) ||
-          dismissedCompletionRoomsRef.current.has(cleanRoomCode) ||
-          dismissedCompletionRoomsRef.current.has(cleanUpper.slice(-6))
-        );
-
-        if (!isMuted) {
-          console.log(`[Firestore Realtime] Opponent ${oppName} completed duel ${cleanRoomCode} on screen '${currentScreenRef.current}'. Triggering toast banner.`);
-          playThrottledNotificationSound(() => {
-            playInviteChime(canonicalId);
-          }, canonicalId);
-          setActiveInviteNotification({
-            id: canonicalId,
-            type: 'challenge_completed',
-            title: "Puzzle Race Finished",
-            fromName: oppName || "Opponent",
-            roomCode: cleanRoomCode,
-            gameId: cleanRoomCode
-          });
-        } else {
-          console.log(`[Firestore Realtime] Opponent ${oppName} completed duel ${cleanRoomCode}, but room toast is muted by user dismiss.`);
-          triggerBellWiggle(true);
-        }
-      }
-    };
-
-    // 1. Lightweight real-time listener on canonical room document
-    const unsubRoom = onSnapshot(roomDocRef, (snap) => {
-      if (!snap.exists()) return;
-      const data = snap.data();
-      if (!data) return;
-
-      const recipientUid = authUser?.uid || currentUid || currentAuthUid || currentUserProfileId;
-      const finisherUid = data.lastCompletedUid || data.winner || data.completedBy;
-      const finisherName = data.lastCompletedBy || data.winnerName || data.completedByName || "Opponent";
-      if (finisherUid && finisherUid !== recipientUid && !isSelfUser(finisherUid, finisherName)) {
-        recordOpponentCompletion(finisherUid, finisherName);
-      }
-
-      if (data.players && typeof data.players === 'object') {
-        Object.entries(data.players).forEach(([pId, pData]: [string, any]) => {
-          if (pId !== recipientUid && !isSelfUser(pId, pData?.name || pData?.playerName) && (pData?.status === "completed" || pData?.status === "victory" || pData?.isWon)) {
-            recordOpponentCompletion(pId, pData?.name || pData?.playerName || "Opponent");
-          }
-        });
-      }
-    }, (err) => {
-      console.warn(`[Firestore Realtime] Room completion listener warning for ${cleanRoomCode}:`, err);
-    });
-
-    // 2. Real-time listener on room players subcollection for instant status changes
-    const unsubRoomPlayers = onSnapshot(roomPlayersCol, (snapshot) => {
-      const recipientUid = authUser?.uid || currentUid || currentAuthUid || currentUserProfileId;
-      snapshot.docChanges().forEach((change) => {
-        if (change.type === "added" || change.type === "modified") {
-          const pData = change.doc.data();
-          const pId = change.doc.id || pData.id || pData.userId;
-          const isFinished = pData.status === "completed" || pData.status === "victory" || pData.status === "mistake_game_over" || pData.isWon === true;
-          if (isFinished && pId && pId !== recipientUid && !isSelfUser(pId, pData.name || pData.playerName)) {
-            recordOpponentCompletion(pId, pData.name || pData.playerName || "Opponent");
-          }
-        }
-      });
-    }, (err) => {
-      console.warn(`[Firestore Realtime] Room players listener warning for ${cleanRoomCode}:`, err);
-    });
-
-    return () => {
-      console.log(`[Firestore Realtime] Cleaning up duel completion listener for ${cleanRoomCode}`);
-      unsubRoom();
-      unsubRoomPlayers();
-    };
-  }, [challengeMode, activeGameId, authUser?.uid, userProfile?.id, shouldSuppressToastForRoom, triggerBellWiggle, playInviteChime, playThrottledNotificationSound]);
+  // Duplicate unsubRoom / unsubRoomPlayers completion listener removed (merged into bounded roomPlayersCol listener above)
 
   // Real-time synchronization of canonical room document (Lock badge, PIN) while in-game invite modal is open
   useEffect(() => {
@@ -18412,7 +18603,7 @@ export default function App() {
     ].filter(Boolean) as string[]);
 
     const roomPlayersCol = collection(db, "rooms", rematchGameId, "players");
-    const unsub = onSnapshot(roomPlayersCol, (snapshot) => {
+    const unsub = onSnapshot(query(roomPlayersCol, limit(50)), (snapshot) => {
       const joined: Array<{ id: string; name: string; authUid?: string; updatedAt?: any }> = [];
       const leftIds: string[] = [];
 
@@ -18626,8 +18817,8 @@ export default function App() {
       return;
     }
 
-    // 1. Listen to invites for this rematchGameId
-    const invitesQuery = query(collection(db, "invites"), where("gameId", "==", rematchGameId));
+    // 1. Listen to invites for this rematchGameId (bounded <= 50)
+    const invitesQuery = query(collection(db, "invites"), where("gameId", "==", rematchGameId), limit(50));
     const unsubInvites = onSnapshot(invitesQuery, (snapshot) => {
       const accepted = new Set<string>();
       const updatedStates: Record<string, { status: "idle" | "sent" | "declined" | "joined" | "left"; timerEnd: number; joinedAt?: number }> = {};
@@ -18670,10 +18861,10 @@ export default function App() {
       console.warn("Lobby invites listener error:", err);
     });
 
-    // 2. Listen to participants for rematchGameId in case someone joins, leaves, or finishes
+    // 2. Listen to participants for rematchGameId in case someone joins, leaves, or finishes (bounded <= 50)
     const docId = getSeedDocId(rematchGameId);
     const participantsCol = collection(db, "challenge_results", docId, "participants");
-    const unsubParticipants = onSnapshot(participantsCol, (snapshot) => {
+    const unsubParticipants = onSnapshot(query(participantsCol, limit(50)), (snapshot) => {
       const joined = new Set<string>();
       const left = new Set<string>();
       const finished = new Set<string>();
@@ -18727,9 +18918,9 @@ export default function App() {
       console.warn("Lobby participants listener error:", err);
     });
 
-    // 3. Listen to rooms/{rematchGameId}/players for real-time leave/disconnect/finish propagation
+    // 3. Listen to rooms/{rematchGameId}/players for real-time leave/disconnect/finish propagation (bounded <= 50)
     const roomPlayersCol = collection(db, "rooms", rematchGameId, "players");
-    const unsubRoomPlayers = onSnapshot(roomPlayersCol, (snapshot) => {
+    const unsubRoomPlayers = onSnapshot(query(roomPlayersCol, limit(50)), (snapshot) => {
       const roomJoined = new Set<string>();
       const roomLeft = new Set<string>();
       const roomFinished = new Set<string>();
