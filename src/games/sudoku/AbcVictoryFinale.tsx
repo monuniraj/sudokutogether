@@ -5,13 +5,16 @@ import { Capacitor } from "@capacitor/core";
 import {
   ArrowLeft,
   Award,
+  ChevronRight,
   Clock,
   RotateCcw,
   Shuffle,
   Sparkles,
+  TrendingUp,
   Trophy,
   Users,
   WifiOff,
+  X,
   XCircle,
 } from "lucide-react";
 import { useTranslation } from "../../i18n/useTranslation";
@@ -46,6 +49,7 @@ export interface AbcVictoryFinaleProps {
   isMultiplayer: boolean;
   wasDisconnectedMultiplayer: boolean;
   syncedLeaderboard: any[];
+  completedGames?: any[];
   userProfile: any;
   authUid?: string | null;
   roomCode?: string;
@@ -123,11 +127,11 @@ interface AbcZeroGravitySlot {
   darkTileClass: string;
 }
 
-// 7 depth-layered pastel A–I tiles placed strictly in flanking open space below global header & away from hero timer / bottom CTA dock
+// 7 depth-layered pastel A–I tiles placed strictly in flanking open space for Airy Full-Screen Zen Canvas
 const ABC_ZERO_GRAVITY_SLOTS: readonly AbcZeroGravitySlot[] = [
   {
     letter: "A",
-    pos: "top-[14%] left-[3.5%]",
+    pos: "top-[5%] left-[3.5%]",
     size: "w-11 h-11",
     scale: 0.92,
     anim: "abcZeroGDriftA 6.8s ease-in-out infinite",
@@ -138,7 +142,7 @@ const ABC_ZERO_GRAVITY_SLOTS: readonly AbcZeroGravitySlot[] = [
   },
   {
     letter: "E",
-    pos: "top-[15.5%] right-[4%]",
+    pos: "top-[7%] right-[4%]",
     size: "w-12 h-12",
     scale: 1.08,
     anim: "abcZeroGDriftB 7.3s ease-in-out -1.1s infinite",
@@ -149,7 +153,7 @@ const ABC_ZERO_GRAVITY_SLOTS: readonly AbcZeroGravitySlot[] = [
   },
   {
     letter: "B",
-    pos: "top-[31%] left-[2%]",
+    pos: "top-[24%] left-[2%]",
     size: "w-10 h-10",
     scale: 0.82,
     anim: "abcZeroGDriftC 6.5s ease-in-out -0.6s infinite",
@@ -160,7 +164,7 @@ const ABC_ZERO_GRAVITY_SLOTS: readonly AbcZeroGravitySlot[] = [
   },
   {
     letter: "G",
-    pos: "top-[33%] right-[2.5%]",
+    pos: "top-[26%] right-[2.5%]",
     size: "w-10 h-10",
     scale: 0.88,
     anim: "abcZeroGDriftA 7.6s ease-in-out -2.1s infinite",
@@ -171,7 +175,7 @@ const ABC_ZERO_GRAVITY_SLOTS: readonly AbcZeroGravitySlot[] = [
   },
   {
     letter: "C",
-    pos: "top-[48%] left-[4%]",
+    pos: "top-[44%] left-[4%]",
     size: "w-11 h-11",
     scale: 1.12,
     anim: "abcZeroGDriftB 7.1s ease-in-out -1.7s infinite",
@@ -182,7 +186,7 @@ const ABC_ZERO_GRAVITY_SLOTS: readonly AbcZeroGravitySlot[] = [
   },
   {
     letter: "I",
-    pos: "top-[50%] right-[3.5%]",
+    pos: "top-[46%] right-[3.5%]",
     size: "w-10 h-10",
     scale: 0.78,
     anim: "abcZeroGDriftC 6.9s ease-in-out -2.5s infinite",
@@ -193,7 +197,7 @@ const ABC_ZERO_GRAVITY_SLOTS: readonly AbcZeroGravitySlot[] = [
   },
   {
     letter: "F",
-    pos: "top-[62.5%] right-[6.5%]",
+    pos: "top-[59%] right-[6.5%]",
     size: "w-10 h-10",
     scale: 0.96,
     anim: "abcZeroGDriftA 7.8s ease-in-out -3.2s infinite",
@@ -378,6 +382,101 @@ function formatDeltaSeconds(diffSec: number): string {
   const secs = abs % 60;
   const sign = diffSec < 0 ? "-" : "+";
   return `${sign}${String(mins).padStart(2, "0")}:${String(secs).padStart(2, "0")}`;
+}
+
+interface AbcSoloRunItem {
+  id: string;
+  timeSec: number;
+  dateMs: number;
+  isCurrent: boolean;
+}
+
+const ABC_FROST_ACCENT: Record<
+  Difficulty,
+  {
+    lightCard: string;
+    darkCard: string;
+    lightDivider: string;
+    darkDivider: string;
+    lightBar: string;
+    darkBar: string;
+  }
+> = {
+  EASY: {
+    lightCard: "bg-white/75 backdrop-blur-md border border-emerald-200/70 shadow-sm",
+    darkCard: "bg-slate-900/65 backdrop-blur-md border border-white/10 shadow-[0_8px_24px_rgba(0,0,0,0.35)]",
+    lightDivider: "border-emerald-200/60",
+    darkDivider: "border-white/10",
+    lightBar: "bg-gradient-to-r from-emerald-400 to-teal-500",
+    darkBar: "bg-gradient-to-r from-emerald-400 to-teal-300",
+  },
+  MEDIUM: {
+    lightCard: "bg-white/75 backdrop-blur-md border border-amber-200/75 shadow-sm",
+    darkCard: "bg-slate-900/65 backdrop-blur-md border border-white/10 shadow-[0_8px_24px_rgba(0,0,0,0.35)]",
+    lightDivider: "border-amber-200/60",
+    darkDivider: "border-white/10",
+    lightBar: "bg-gradient-to-r from-amber-400 to-orange-500",
+    darkBar: "bg-gradient-to-r from-amber-400 to-yellow-300",
+  },
+  HARD: {
+    lightCard: "bg-white/75 backdrop-blur-md border border-purple-200/75 shadow-sm",
+    darkCard: "bg-slate-900/65 backdrop-blur-md border border-white/10 shadow-[0_8px_24px_rgba(0,0,0,0.35)]",
+    lightDivider: "border-purple-200/60",
+    darkDivider: "border-white/10",
+    lightBar: "bg-gradient-to-r from-purple-500 to-violet-600",
+    darkBar: "bg-gradient-to-r from-purple-400 to-violet-300",
+  },
+  EXPERT: {
+    lightCard: "bg-white/75 backdrop-blur-md border border-rose-200/75 shadow-sm",
+    darkCard: "bg-slate-900/65 backdrop-blur-md border border-white/10 shadow-[0_8px_24px_rgba(0,0,0,0.35)]",
+    lightDivider: "border-rose-200/60",
+    darkDivider: "border-white/10",
+    lightBar: "bg-gradient-to-r from-rose-400 to-pink-600",
+    darkBar: "bg-gradient-to-r from-rose-400 to-pink-300",
+  },
+};
+
+function calculateAbcSolvePercentile(
+  diff: Difficulty,
+  timeSec: number
+): { fasterThanPercent: number; topPercent: number } {
+  const safe = Math.max(0, timeSec);
+  const anchors: Record<Difficulty, { fast95: number; median50: number; slow12: number }> = {
+    EASY: { fast95: 45, median50: 120, slow12: 260 },
+    MEDIUM: { fast95: 95, median50: 240, slow12: 480 },
+    HARD: { fast95: 180, median50: 420, slow12: 840 },
+    EXPERT: { fast95: 270, median50: 600, slow12: 1200 },
+  };
+  const { fast95, median50, slow12 } = anchors[diff] || anchors.EASY;
+
+  let rawPct: number;
+  if (safe <= fast95) {
+    rawPct = 95 + (1 - safe / fast95) * 4;
+  } else if (safe <= median50) {
+    rawPct = 50 + ((median50 - safe) / (median50 - fast95)) * 45;
+  } else if (safe <= slow12) {
+    rawPct = 12 + ((slow12 - safe) / (slow12 - median50)) * 38;
+  } else {
+    rawPct = 12;
+  }
+
+  const fasterThanPercent = Math.max(12, Math.min(99, Math.round(rawPct)));
+  return {
+    fasterThanPercent,
+    topPercent: Math.max(1, 100 - fasterThanPercent),
+  };
+}
+
+function formatAbcRunDate(dateMs: number): string {
+  if (!Number.isFinite(dateMs) || dateMs <= 0) return "—";
+  try {
+    return new Intl.DateTimeFormat(undefined, {
+      month: "short",
+      day: "numeric",
+    }).format(new Date(dateMs));
+  } catch {
+    return "—";
+  }
 }
 
 /**
@@ -640,8 +739,8 @@ const AbcCrystalRain: React.FC<{
     // 80% of BlockSyncConfettiRain's 210 full-intensity flakes -> 168 flakes for calm 4/10 energy
     const totalTarget = Math.round(210 * 0.8);
     const emitWindowMs = 2600;
-    const maxLifecycleMs = 4600;
-    const tailFadeStartMs = maxLifecycleMs - 800;
+    const safetyFadeStartMs = 7400;
+    const safetyCeilingMs = 8800;
 
     let viewportW = Math.max(320, window.innerWidth || 390);
     let viewportH = Math.max(480, window.innerHeight || 844);
@@ -731,7 +830,7 @@ const AbcCrystalRain: React.FC<{
       }
 
       const elapsedMs = now - startAt;
-      if (elapsedMs >= maxLifecycleMs) {
+      if (elapsedMs >= safetyCeilingMs && flakes.length === 0) {
         ctx.clearRect(0, 0, viewportW, viewportH);
         return;
       }
@@ -740,8 +839,8 @@ const AbcCrystalRain: React.FC<{
       lastAt = now;
       const dt = Math.min(33, Math.max(0, rawDtMs)) / 1000;
       const tailFade =
-        elapsedMs > tailFadeStartMs
-          ? Math.max(0, 1 - (elapsedMs - tailFadeStartMs) / 800)
+        elapsedMs > safetyFadeStartMs
+          ? Math.max(0, 1 - (elapsedMs - safetyFadeStartMs) / (safetyCeilingMs - safetyFadeStartMs))
           : 1;
 
       if (spawnedCount < totalTarget && elapsedMs <= emitWindowMs) {
@@ -764,8 +863,8 @@ const AbcCrystalRain: React.FC<{
       ctx.clearRect(0, 0, viewportW, viewportH);
 
       const elapsedSec = elapsedMs / 1000;
-      const bottomExitY = viewportH + 14;
-      const bottomFadeStartY = viewportH * 0.9;
+      const bottomExitY = viewportH + 18;
+      const bottomFadeStartY = viewportH * 0.76;
       const bottomFadeSpan = Math.max(1, bottomExitY - bottomFadeStartY);
 
       for (let i = flakes.length - 1; i >= 0; i -= 1) {
@@ -777,7 +876,7 @@ const AbcCrystalRain: React.FC<{
         f.rotZ += f.rotZSpeed * dt;
         f.phaseX += f.phaseXSpeed * dt;
 
-        if (f.y > bottomExitY) {
+        if (f.y > bottomExitY || (elapsedMs >= safetyCeilingMs && tailFade <= 0.005)) {
           flakes.splice(i, 1);
           continue;
         }
@@ -786,10 +885,15 @@ const AbcCrystalRain: React.FC<{
         const perspectiveScale = 1 + fallProgress * 0.22 * f.z;
         const cosFlip = Math.cos(f.phaseX);
         const absFlip = Math.abs(cosFlip);
-        const edgeFade =
-          f.y > bottomFadeStartY
-            ? Math.max(0, (viewportH - f.y) / bottomFadeSpan)
-            : 1;
+        let edgeFade = 1;
+        if (f.y > bottomFadeStartY) {
+          const rawProgress = Math.max(
+            0,
+            Math.min(1, (bottomExitY - f.y) / bottomFadeSpan)
+          );
+          const smooth = rawProgress * rawProgress * (3 - 2 * rawProgress);
+          edgeFade = smooth * rawProgress;
+        }
 
         ctx.save();
         ctx.translate(f.x, f.y);
@@ -862,6 +966,7 @@ export const AbcVictoryFinale: React.FC<AbcVictoryFinaleProps> = ({
   isMultiplayer,
   wasDisconnectedMultiplayer,
   syncedLeaderboard,
+  completedGames = [],
   userProfile,
   authUid,
   roomCode,
@@ -889,15 +994,31 @@ export const AbcVictoryFinale: React.FC<AbcVictoryFinaleProps> = ({
     ABC_DIFFICULTY_THEMES.EASY[darkMode ? "dark" : "light"];
 
   const dialogRef = useRef<HTMLDivElement | null>(null);
+  const topRunsSheetRef = useRef<HTMLDivElement | null>(null);
   const activeGainsRef = useRef<Set<GainNode>>(new Set());
   const fanfareFiredBurstRef = useRef<number>(-1);
 
   const [isPageVisible, setIsPageVisible] = useState<boolean>(
     () => typeof document === "undefined" || document.visibilityState !== "hidden"
   );
+  const [stripBarFilled, setStripBarFilled] = useState<boolean>(instantReveal);
+  const [topRunsSheetOpen, setTopRunsSheetOpen] = useState<boolean>(false);
   const [displayedSeconds, setDisplayedSeconds] = useState<number>(() =>
     instantReveal ? sessionSeconds : 0
   );
+
+  useEffect(() => {
+    setTopRunsSheetOpen(false);
+    if (!isOpen || instantReveal) {
+      setStripBarFilled(Boolean(isOpen && instantReveal));
+      return;
+    }
+    setStripBarFilled(false);
+    const timer = window.setTimeout(() => {
+      setStripBarFilled(true);
+    }, 220);
+    return () => window.clearTimeout(timer);
+  }, [isOpen, burstKey, instantReveal]);
 
   useEffect(() => {
     if (typeof document === "undefined") return;
@@ -1215,7 +1336,7 @@ export const AbcVictoryFinale: React.FC<AbcVictoryFinaleProps> = ({
     onChallengeFriends,
   ]);
 
-  useTopmostModalKeyboardLayer(isOpen, {
+  useTopmostModalKeyboardLayer(isOpen && !topRunsSheetOpen, {
     id: "abc-victory-finale",
     priority: 28,
     containerRef: dialogRef,
@@ -1260,6 +1381,94 @@ export const AbcVictoryFinale: React.FC<AbcVictoryFinaleProps> = ({
       return false;
     },
   });
+
+  useTopmostModalKeyboardLayer(isOpen && topRunsSheetOpen, {
+    id: "abc-top-runs-sheet",
+    priority: 32,
+    containerRef: topRunsSheetRef,
+    restoreFocus: true,
+    trapFocus: true,
+    onEscape: () => {
+      setTopRunsSheetOpen(false);
+      return true;
+    },
+    onBackspace: () => {
+      setTopRunsSheetOpen(false);
+      return true;
+    },
+  });
+
+  // Solo ABC past runs sorted fastest-first + deterministic percentile benchmark
+  const { soloRunsSorted, currentRunRank, gapBehindFirstSec, abcPercentile } = useMemo(() => {
+    const percentile = calculateAbcSolvePercentile(activeDiff, sessionSeconds);
+    if (isMultiplayer) {
+      return {
+        soloRunsSorted: [] as AbcSoloRunItem[],
+        currentRunRank: 1,
+        gapBehindFirstSec: 0,
+        abcPercentile: percentile,
+      };
+    }
+
+    const seenIds = new Set<string>();
+    const rawItems: AbcSoloRunItem[] = [];
+    for (const item of Array.isArray(completedGames) ? completedGames : []) {
+      if (!item || !item.isWon) continue;
+      if (String(item.sudokuVariant || "").toLowerCase() !== "abc") continue;
+      if (String(item.difficulty || "").toUpperCase() !== activeDiff) continue;
+      const tSec = Number(item.timeSec);
+      if (!Number.isFinite(tSec) || tSec < 0) continue;
+      const id = String(item.id || `abc-${rawItems.length}-${tSec}`);
+      if (seenIds.has(id)) continue;
+      seenIds.add(id);
+      const dateMs = item.date ? Date.parse(String(item.date)) : 0;
+      rawItems.push({
+        id,
+        timeSec: tSec,
+        dateMs: Number.isFinite(dateMs) ? dateMs : 0,
+        isCurrent: false,
+      });
+    }
+
+    // Match the newest matching record for this run, or prepend it if not yet hydrated
+    let matchedIdx = -1;
+    let bestMatchDate = -Infinity;
+    rawItems.forEach((item, idx) => {
+      if (item.timeSec === sessionSeconds && item.dateMs >= bestMatchDate) {
+        bestMatchDate = item.dateMs;
+        matchedIdx = idx;
+      }
+    });
+
+    if (matchedIdx >= 0) {
+      rawItems[matchedIdx].isCurrent = true;
+    } else {
+      rawItems.unshift({
+        id: "abc-current-run",
+        timeSec: sessionSeconds,
+        dateMs: Date.now(),
+        isCurrent: true,
+      });
+    }
+
+    rawItems.sort((a, b) => {
+      if (a.timeSec !== b.timeSec) return a.timeSec - b.timeSec;
+      if (a.isCurrent !== b.isCurrent) return a.isCurrent ? -1 : 1;
+      return b.dateMs - a.dateMs;
+    });
+
+    const curIdx = Math.max(
+      0,
+      rawItems.findIndex((r) => r.isCurrent)
+    );
+    const fastest = rawItems[0]?.timeSec ?? sessionSeconds;
+    return {
+      soloRunsSorted: rawItems,
+      currentRunRank: curIdx + 1,
+      gapBehindFirstSec: Math.max(0, sessionSeconds - fastest),
+      abcPercentile: percentile,
+    };
+  }, [activeDiff, completedGames, isMultiplayer, sessionSeconds]);
 
   if (!isOpen || !boardState?.grid) return null;
 
@@ -1308,28 +1517,18 @@ export const AbcVictoryFinale: React.FC<AbcVictoryFinaleProps> = ({
     roomCode ||
     (challengeSeed ? String(challengeSeed).replace(/\D/g, "").padStart(6, "0").slice(-6) : undefined);
 
-  const isFailedState = Boolean(
-    mistakeLimitEnabled &&
-    boardState.maxMistakesLimit !== undefined &&
-    (boardState.maxMistakesLimit === 0
-      ? errorsCount > 0
-      : errorsCount >= (boardState.maxMistakesLimit ?? 3))
-  );
-
-  const primaryCtaConfig = isNewRecordAchieved && !isFailedState
+  const primaryCtaConfig = isNewRecordAchieved
     ? {
         icon: <Trophy className="w-4 h-4 shrink-0" strokeWidth={2} />,
         text: t("beatMyScore"),
       }
-    : isFailedState
-      ? {
-          icon: <Users className="w-4 h-4 shrink-0" strokeWidth={2} />,
-          text: t("solveWithFriends"),
-        }
-      : {
-          icon: <Users className="w-4 h-4 shrink-0" strokeWidth={2} />,
-          text: t("challengeFriends"),
-        };
+    : {
+        icon: <Users className="w-4 h-4 shrink-0" strokeWidth={2} />,
+        text: t("challengeFriends"),
+      };
+
+  const frostTheme = ABC_FROST_ACCENT[activeDiff] || ABC_FROST_ACCENT.EASY;
+  const top5SoloRuns = soloRunsSorted.slice(0, 5);
 
   return (
     <>
@@ -1353,7 +1552,7 @@ export const AbcVictoryFinale: React.FC<AbcVictoryFinaleProps> = ({
             ? { duration: 0.08 }
             : { duration: 0.38, ease: [0.22, 1, 0.36, 1] }
         }
-        className={`fixed inset-0 z-[9990] w-full h-[100dvh] flex flex-col items-center overflow-y-auto overscroll-contain pt-[calc(80px+env(safe-area-inset-top,0px))] pb-[max(28px,calc(env(safe-area-inset-bottom,0px)+22px))] select-none ${theme.backdrop}`}
+        className={`fixed inset-0 z-[10010] w-full h-[100dvh] flex flex-col items-center overflow-y-auto overscroll-contain pt-[max(14px,env(safe-area-inset-top,0px))] pb-[max(24px,calc(env(safe-area-inset-bottom,0px)+18px))] select-none ${theme.backdrop}`}
       >
         <style>{`
           @keyframes abcZeroGDriftA {
@@ -1402,7 +1601,7 @@ export const AbcVictoryFinale: React.FC<AbcVictoryFinaleProps> = ({
           ))}
         </div>
 
-        {/* Memory Sync–Style Two-Zone End-Game Stage Below Global Header */}
+        {/* Memory Sync–Style Two-Zone End-Game Stage on Airy Full-Screen Canvas */}
         <div className="relative z-10 w-full max-w-[440px] flex-1 min-h-0 flex flex-col justify-between gap-2 px-4 pt-1">
           {/* ZONE 1 — Top Compact Completed A–I Board */}
           <motion.div
@@ -1421,7 +1620,7 @@ export const AbcVictoryFinale: React.FC<AbcVictoryFinaleProps> = ({
               <section
                 id="abc-victory-compact-board"
                 aria-label="Completed ABC Sudoku Board"
-                className={`w-[min(72vw,272px,30dvh)] aspect-square rounded-[18px] p-1 border grid grid-cols-3 grid-rows-3 gap-[3px] box-border overflow-hidden ring-1 ${
+                className={`w-[min(70vw,268px,29dvh)] aspect-square rounded-[18px] p-1 border grid grid-cols-3 grid-rows-3 gap-[3px] box-border overflow-hidden ring-1 ${
                   darkMode ? "ring-white/[0.08]" : "ring-black/[0.06]"
                 }`}
                 style={{
@@ -1506,7 +1705,7 @@ export const AbcVictoryFinale: React.FC<AbcVictoryFinaleProps> = ({
               <section
                 id="abc-victory-compact-board"
                 aria-label="Completed ABC Sudoku Board"
-                className={`w-[min(72vw,272px,30dvh)] aspect-square grid grid-cols-9 grid-rows-9 p-0 overflow-hidden box-border rounded-xl ring-1 ${
+                className={`w-[min(70vw,268px,29dvh)] aspect-square grid grid-cols-9 grid-rows-9 p-0 overflow-hidden box-border rounded-xl ring-1 ${
                   darkMode
                     ? "bg-zinc-900 border-[2.4px] ring-white/[0.08]"
                     : "bg-white border-[2.4px] ring-black/[0.06]"
@@ -1608,7 +1807,7 @@ export const AbcVictoryFinale: React.FC<AbcVictoryFinaleProps> = ({
                     <span className="opacity-80">· #{resolvedChallengeCode}</span>
                   ) : null}
                 </span>
-                {errorsCount === 0 && !isFailedState && (
+                {errorsCount === 0 && (
                   <span
                     className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-black uppercase tracking-wider ${
                       darkMode
@@ -1663,57 +1862,137 @@ export const AbcVictoryFinale: React.FC<AbcVictoryFinaleProps> = ({
                 {formatTimer(displayedSeconds)}
               </div>
 
-              {/* Sub-Hero Proof (Solo: Record badge OR Best Time • Errors • Hints, zero slow positive deltas) */}
+              {/* Sub-Hero Proof + 1-Line Frosted Percentile & Self-Competition Strip (Solo) OR Compact Room Standings (Multiplayer) */}
               {!isMultiplayer ? (
-                <div className="flex flex-wrap items-center justify-center gap-1.5 mt-0.5">
-                  {isNewRecordAchieved ? (
-                    <>
+                <div className="w-full flex flex-col items-center gap-2 mt-0.5">
+                  <div className="flex flex-wrap items-center justify-center gap-1.5">
+                    {isNewRecordAchieved ? (
+                      <>
+                        <span
+                          className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-black uppercase tracking-wider ${
+                            darkMode
+                              ? "bg-amber-400/20 text-amber-200"
+                              : "bg-amber-100 text-amber-800"
+                          }`}
+                        >
+                          <Trophy className="w-3 h-3" strokeWidth={2.3} />
+                          <span>{t("memory_new_best")}</span>
+                          {pbDeltaSec !== null && pbDeltaSec < 0 && (
+                            <span className="font-mono tabular-nums">
+                              ({formatDeltaSeconds(pbDeltaSec)})
+                            </span>
+                          )}
+                        </span>
+                        <span
+                          className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-semibold ${
+                            darkMode ? "bg-white/8 text-stone-300" : "bg-white text-stone-600 shadow-2xs"
+                          }`}
+                        >
+                          <span>{errorsText}</span>
+                          <span className="opacity-45">•</span>
+                          <span>{hintsText}</span>
+                        </span>
+                      </>
+                    ) : (
                       <span
-                        className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-black uppercase tracking-wider ${
+                        className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[10.5px] font-semibold tabular-nums ${
                           darkMode
-                            ? "bg-amber-400/20 text-amber-200"
-                            : "bg-amber-100 text-amber-800"
+                            ? "bg-white/10 text-stone-200"
+                            : "bg-white text-stone-700 shadow-2xs"
                         }`}
                       >
-                        <Trophy className="w-3 h-3" strokeWidth={2.3} />
-                        <span>{t("memory_new_best")}</span>
-                        {pbDeltaSec !== null && pbDeltaSec < 0 && (
-                          <span className="font-mono tabular-nums">
-                            ({formatDeltaSeconds(pbDeltaSec)})
-                          </span>
+                        {pbReferenceTime !== null && (
+                          <>
+                            <span className="font-bold uppercase tracking-wide">
+                              {t("bestLabel")} <span className="font-mono">{formatTimer(pbReferenceTime)}</span>
+                            </span>
+                            <span className="opacity-45">•</span>
+                          </>
                         )}
-                      </span>
-                      <span
-                        className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-semibold ${
-                          darkMode ? "bg-white/8 text-stone-300" : "bg-white text-stone-600 shadow-2xs"
-                        }`}
-                      >
                         <span>{errorsText}</span>
                         <span className="opacity-45">•</span>
                         <span>{hintsText}</span>
                       </span>
-                    </>
-                  ) : (
-                    <span
-                      className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[10.5px] font-semibold tabular-nums ${
-                        darkMode
-                          ? "bg-white/10 text-stone-200"
-                          : "bg-white text-stone-700 shadow-2xs"
+                    )}
+                  </div>
+
+                  {/* Frosted Glass Percentile + 1-Line Self-Competition Card */}
+                  <div
+                    className={`w-full rounded-2xl px-3.5 py-2.5 flex flex-col gap-2 text-left ${
+                      darkMode ? frostTheme.darkCard : frostTheme.lightCard
+                    }`}
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <div className="min-w-0 flex items-center gap-1.5">
+                        <TrendingUp
+                          className="w-3.5 h-3.5 shrink-0"
+                          style={{ color: theme.accentHex }}
+                          strokeWidth={2.3}
+                          aria-hidden="true"
+                        />
+                        <span
+                          className={`text-[11.5px] font-semibold truncate ${
+                            darkMode ? "text-stone-100" : "text-stone-800"
+                          }`}
+                        >
+                          {t("abc_faster_than_players", { pct: abcPercentile.fasterThanPercent })}
+                        </span>
+                      </div>
+                      <span
+                        className={`shrink-0 px-2 py-0.5 rounded-full text-[9.5px] font-black uppercase tracking-wider tabular-nums ${theme.pillBg} ${theme.pillText}`}
+                      >
+                        {t("blocks_top_percent", { pct: abcPercentile.topPercent })}
+                      </span>
+                    </div>
+
+                    <div
+                      className={`w-full h-1.5 rounded-full overflow-hidden ${
+                        darkMode ? "bg-white/10" : "bg-stone-200/75"
                       }`}
                     >
-                      {pbReferenceTime !== null && (
-                        <>
-                          <span className="font-bold uppercase tracking-wide">
-                            {t("bestLabel")} <span className="font-mono">{formatTimer(pbReferenceTime)}</span>
-                          </span>
-                          <span className="opacity-45">•</span>
-                        </>
-                      )}
-                      <span>{errorsText}</span>
-                      <span className="opacity-45">•</span>
-                      <span>{hintsText}</span>
-                    </span>
-                  )}
+                      <div
+                        className={`h-full w-full origin-left rounded-full transition-transform duration-[360ms] ease-out ${
+                          darkMode ? frostTheme.darkBar : frostTheme.lightBar
+                        }`}
+                        style={{
+                          transform: `scaleX(${
+                            stripBarFilled ? Math.max(0.06, abcPercentile.fasterThanPercent / 100) : 0
+                          })`,
+                        }}
+                      />
+                    </div>
+
+                    <button
+                      type="button"
+                      id="abc-victory-self-comp-btn"
+                      onClick={() => {
+                        playClickSound();
+                        setTopRunsSheetOpen(true);
+                      }}
+                      className={`w-full pt-1.5 border-t bg-transparent border-x-0 border-b-0 flex items-center justify-between gap-2 text-left cursor-pointer transition-opacity active:opacity-75 ${
+                        darkMode ? frostTheme.darkDivider : frostTheme.lightDivider
+                      }`}
+                    >
+                      <span
+                        className={`text-[11px] font-semibold truncate tabular-nums ${
+                          darkMode ? "text-stone-300" : "text-stone-700"
+                        }`}
+                      >
+                        {soloRunsSorted.length <= 1
+                          ? `#1 • ${t("abc_first_benchmark_set")}`
+                          : currentRunRank === 1
+                            ? `${t("abc_rank_of_runs", { rank: 1, count: soloRunsSorted.length })} • ${t("newRecord")}`
+                            : `${t("abc_rank_of_runs", { rank: currentRunRank, count: soloRunsSorted.length })} • +${formatTimer(gapBehindFirstSec)} ${t("abc_behind_first")}`}
+                      </span>
+                      <ChevronRight
+                        className={`w-3.5 h-3.5 shrink-0 ${
+                          darkMode ? "text-stone-400" : "text-stone-500"
+                        }`}
+                        strokeWidth={2.2}
+                        aria-hidden="true"
+                      />
+                    </button>
+                  </div>
                 </div>
               ) : (
                 <>
@@ -1828,7 +2107,7 @@ export const AbcVictoryFinale: React.FC<AbcVictoryFinaleProps> = ({
                 <span className="leading-normal">{primaryCtaConfig.text}</span>
               </button>
 
-              {/* Row 2: 3 Bottom Icon Buttons (← Back Home | ↻ Replay Same | ⇄ New Shuffle) */}
+              {/* Row 2: 3 Labeled Session-Velocity Pill Buttons (Home | Replay | New) */}
               <div className="flex w-full gap-3">
                 <button
                   type="button"
@@ -1836,13 +2115,16 @@ export const AbcVictoryFinale: React.FC<AbcVictoryFinaleProps> = ({
                   onClick={handleBackHomeAction}
                   aria-label={t("backHomeTooltip")}
                   title={t("backHomeTooltip")}
-                  className={`flex-1 h-[46px] sm:h-12 rounded-[20px] flex items-center justify-center transition-all shadow-[0_4px_12px_rgba(0,0,0,0.02)] active:scale-95 border-none cursor-pointer ${
+                  className={`flex-1 h-[52px] sm:h-[56px] rounded-[20px] flex flex-col items-center justify-center gap-0.5 py-1.5 transition-all shadow-[0_4px_12px_rgba(0,0,0,0.02)] active:scale-95 border-none cursor-pointer ${
                     darkMode
                       ? "bg-zinc-850 hover:bg-zinc-800 text-stone-300"
                       : "bg-stone-100 hover:bg-stone-200 text-stone-700"
                   }`}
                 >
-                  <ArrowLeft className="w-6 h-6" strokeWidth={1.75} />
+                  <ArrowLeft className="w-5 h-5" strokeWidth={1.9} />
+                  <span className="text-[10px] font-bold leading-none tracking-wide">
+                    {t("abc_dock_home")}
+                  </span>
                 </button>
 
                 <button
@@ -1851,13 +2133,16 @@ export const AbcVictoryFinale: React.FC<AbcVictoryFinaleProps> = ({
                   onClick={handleSameGameAction}
                   aria-label={t("replayBoardTooltip")}
                   title={t("replayBoardTooltip")}
-                  className={`flex-1 h-[46px] sm:h-12 rounded-[20px] flex items-center justify-center transition-all shadow-[0_4px_12px_rgba(0,0,0,0.02)] active:scale-95 border-none cursor-pointer ${
+                  className={`flex-1 h-[52px] sm:h-[56px] rounded-[20px] flex flex-col items-center justify-center gap-0.5 py-1.5 transition-all shadow-[0_4px_12px_rgba(0,0,0,0.02)] active:scale-95 border-none cursor-pointer ${
                     darkMode
                       ? "bg-[#D1FAE5]/10 hover:bg-[#D1FAE5]/20 text-[#a7f3d0]"
                       : "bg-[#D1FAE5] hover:bg-[#A7F3D0] text-[#065F46]"
                   }`}
                 >
-                  <RotateCcw className="w-6 h-6" strokeWidth={1.75} />
+                  <RotateCcw className="w-5 h-5" strokeWidth={1.9} />
+                  <span className="text-[10px] font-bold leading-none tracking-wide">
+                    {t("abc_dock_replay")}
+                  </span>
                 </button>
 
                 <button
@@ -1866,19 +2151,111 @@ export const AbcVictoryFinale: React.FC<AbcVictoryFinaleProps> = ({
                   onClick={handlePlayAgainAction}
                   aria-label={t("newPuzzleTooltip")}
                   title={t("newPuzzleTooltip")}
-                  className={`flex-1 h-[46px] sm:h-12 rounded-[20px] flex items-center justify-center transition-all shadow-[0_4px_12px_rgba(0,0,0,0.02)] active:scale-95 border-none cursor-pointer ${
+                  className={`flex-1 h-[52px] sm:h-[56px] rounded-[20px] flex flex-col items-center justify-center gap-0.5 py-1.5 transition-all shadow-[0_4px_12px_rgba(0,0,0,0.02)] active:scale-95 border-none cursor-pointer ${
                     darkMode
                       ? "bg-purple-900/40 hover:bg-purple-900/60 text-purple-200"
                       : "bg-purple-100 hover:bg-purple-200 text-purple-900"
                   }`}
                 >
-                  <Shuffle className="w-6 h-6" strokeWidth={1.75} />
+                  <Shuffle className="w-5 h-5" strokeWidth={1.9} />
+                  <span className="text-[10px] font-bold leading-none tracking-wide">
+                    {t("abc_dock_new")}
+                  </span>
                 </button>
               </div>
             </div>
           </motion.section>
         </div>
       </motion.div>
+
+      {/* Lightweight Top 5 Solo ABC Runs Frosted Sheet */}
+      {topRunsSheetOpen && !isMultiplayer && (
+        <div
+          className="fixed inset-0 z-[10060] flex items-end sm:items-center justify-center p-4 bg-black/35 backdrop-blur-[2px]"
+          onClick={() => setTopRunsSheetOpen(false)}
+        >
+          <div
+            ref={topRunsSheetRef}
+            id="abc-top-runs-sheet"
+            role="dialog"
+            aria-modal="true"
+            aria-label={t("abc_top_runs_title")}
+            onClick={(e) => e.stopPropagation()}
+            className={`w-full max-w-[360px] rounded-3xl p-4 border shadow-2xl flex flex-col gap-3 ${
+              darkMode
+                ? "bg-slate-900/95 border-white/12 text-stone-100"
+                : "bg-white/95 border-stone-200/80 text-stone-800"
+            } backdrop-blur-md`}
+          >
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2 min-w-0">
+                <span
+                  className={`px-2 py-0.5 rounded-full text-[9.5px] font-black uppercase tracking-wider shrink-0 ${theme.pillBg} ${theme.pillText}`}
+                >
+                  ABC · {t(activeDiff.toLowerCase() as any)}
+                </span>
+                <h3 className="text-sm font-extrabold tracking-tight truncate">
+                  {t("abc_top_runs_title")}
+                </h3>
+              </div>
+              <button
+                type="button"
+                id="abc-top-runs-close-btn"
+                onClick={() => setTopRunsSheetOpen(false)}
+                aria-label={t("closeTooltip")}
+                title={t("closeTooltip")}
+                className={`w-8 h-8 rounded-full border-none flex items-center justify-center cursor-pointer transition-colors active:scale-90 shrink-0 ${
+                  darkMode
+                    ? "bg-white/10 hover:bg-white/15 text-stone-200"
+                    : "bg-stone-100 hover:bg-stone-200 text-stone-600"
+                }`}
+              >
+                <X className="w-4 h-4" strokeWidth={2.3} />
+              </button>
+            </div>
+
+            <div className="flex flex-col gap-1.5">
+              {top5SoloRuns.map((run, idx) => (
+                <div
+                  key={run.id}
+                  className={`px-3 py-2 rounded-xl flex items-center justify-between gap-2 text-xs ${
+                    run.isCurrent
+                      ? darkMode
+                        ? "bg-white/14 text-white ring-1 ring-white/20"
+                        : `${theme.pillBg} ${theme.pillText}`
+                      : darkMode
+                        ? "bg-white/5 text-stone-300"
+                        : "bg-stone-100/85 text-stone-700"
+                  }`}
+                >
+                  <div className="flex items-center gap-2 min-w-0">
+                    <span className="w-5 text-[11px] font-bold tabular-nums opacity-70 shrink-0">
+                      #{idx + 1}
+                    </span>
+                    <span className="font-semibold truncate">
+                      {formatAbcRunDate(run.dateMs)}
+                    </span>
+                    {run.isCurrent && (
+                      <span
+                        className={`shrink-0 px-1.5 py-0.5 rounded-md text-[9px] font-black uppercase tracking-wider ${
+                          darkMode
+                            ? "bg-white/18 text-white"
+                            : "bg-white/85 text-stone-900"
+                        }`}
+                      >
+                        {t("abc_now_badge")}
+                      </span>
+                    )}
+                  </div>
+                  <span className="font-mono font-bold tabular-nums shrink-0">
+                    {formatTimer(run.timeSec)}
+                  </span>
+                </div>
+              ))}
+            </div>
+          </div>
+        </div>
+      )}
     </>
   );
 };
