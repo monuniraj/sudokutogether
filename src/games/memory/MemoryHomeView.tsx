@@ -95,6 +95,67 @@ export interface MemoryHomeViewProps {
   closeModalRef?: React.MutableRefObject<(() => boolean) | null>;
 }
 
+const MEMORY_PACK_ARTWORK_STYLES: Record<
+  MemoryCategoryId,
+  {
+    gradientLight: string;
+    gradientDark: string;
+    inkLight: string;
+    inkDark: string;
+    ringLight: string;
+    ringDark: string;
+  }
+> = {
+  nature: {
+    gradientLight: "linear-gradient(150deg, #D1FAE5 0%, #6EE7B7 100%)",
+    gradientDark: "linear-gradient(150deg, #123629 0%, #0D503A 100%)",
+    inkLight: "#064E3B",
+    inkDark: "#ECFDF5",
+    ringLight: "#059669",
+    ringDark: "#34D399",
+  },
+  animals: {
+    gradientLight: "linear-gradient(150deg, #FEF3C7 0%, #FCD34D 100%)",
+    gradientDark: "linear-gradient(150deg, #3A2910 0%, #593B13 100%)",
+    inkLight: "#78350F",
+    inkDark: "#FEF3C7",
+    ringLight: "#D97706",
+    ringDark: "#FBBF24",
+  },
+  food: {
+    gradientLight: "linear-gradient(150deg, #FFE4E6 0%, #FDA4AF 100%)",
+    gradientDark: "linear-gradient(150deg, #3B1623 0%, #5E1E33 100%)",
+    inkLight: "#881337",
+    inkDark: "#FFE4E6",
+    ringLight: "#E11D48",
+    ringDark: "#FB7185",
+  },
+  space: {
+    gradientLight: "linear-gradient(150deg, #EDE9FE 0%, #C4B5FD 100%)",
+    gradientDark: "linear-gradient(150deg, #251B42 0%, #3E296D 100%)",
+    inkLight: "#4C1D95",
+    inkDark: "#F3E8FF",
+    ringLight: "#7C3AED",
+    ringDark: "#A78BFA",
+  },
+  flags: {
+    gradientLight: "linear-gradient(150deg, #E0F2FE 0%, #7DD3FC 100%)",
+    gradientDark: "linear-gradient(150deg, #112C42 0%, #164467 100%)",
+    inkLight: "#0C4A6E",
+    inkDark: "#E0F2FE",
+    ringLight: "#0284C7",
+    ringDark: "#38BDF8",
+  },
+  everyday: {
+    gradientLight: "linear-gradient(150deg, #CCFBF1 0%, #5EEAD4 100%)",
+    gradientDark: "linear-gradient(150deg, #103231 0%, #154E4B 100%)",
+    inkLight: "#134E4A",
+    inkDark: "#CCFBF1",
+    ringLight: "#0D9488",
+    ringDark: "#2DD4BF",
+  },
+};
+
 function getLocalizedCategoryLabel(
   catId: MemoryCategoryId,
   t: (key: any, vars?: any) => string,
@@ -161,7 +222,6 @@ export const MemoryHomeView: React.FC<MemoryHomeViewProps> = ({
   const [settings, setSettings] = useState<MemorySettingsData>(() => loadMemorySettings(uid));
   const [vault, setVault] = useState<MemoryVaultData>(() => loadMemoryVault(uid));
   const [showPlaySheet, setShowPlaySheet] = useState<boolean>(false);
-  const [isMultiPackSelect, setIsMultiPackSelect] = useState<boolean>(false);
   const [showStatsModal, setShowStatsModal] = useState<boolean>(false);
   const [showDailySummaryModal, setShowDailySummaryModal] = useState<boolean>(false);
   const [dailyTop20, setDailyTop20] = useState<MemoryDailyLeaderboardEntry[]>([]);
@@ -381,7 +441,10 @@ export const MemoryHomeView: React.FC<MemoryHomeViewProps> = ({
   const updateSettings = (patch: Partial<MemorySettingsData>) => {
     setSettings((prev) => {
       const next = { ...prev, ...patch, updatedAt: Date.now() };
-      saveMemorySettings(next, uid);
+      // Only persist non-empty card pack sets so unselecting all cards cleanly disables Start without reverting via sanitizer
+      if (next.selectedCategories.length > 0) {
+        saveMemorySettings(next, uid);
+      }
       return next;
     });
   };
@@ -548,10 +611,6 @@ export const MemoryHomeView: React.FC<MemoryHomeViewProps> = ({
 
   const toggleCategory = (catId: MemoryCategoryId) => {
     const exists = settings.selectedCategories.includes(catId);
-    if (exists && settings.selectedCategories.length <= 1) {
-      triggerMemoryHaptic("mismatch", vibrations);
-      return;
-    }
     const nextCats = exists
       ? settings.selectedCategories.filter((c) => c !== catId)
       : [...settings.selectedCategories, catId];
@@ -559,23 +618,23 @@ export const MemoryHomeView: React.FC<MemoryHomeViewProps> = ({
     updateSettings({ selectedCategories: nextCats });
   };
 
-  const selectAllCategories = () => {
+  const toggleAllCategories = () => {
     ensureKeyboardZoneAudio("zone1");
+    const allSelected = settings.selectedCategories.length >= MEMORY_CATEGORIES.length;
     updateSettings({
-      selectedCategories: MEMORY_CATEGORIES.map((c) => c.id),
+      selectedCategories: allSelected ? [] : MEMORY_CATEGORIES.map((c) => c.id),
     });
   };
 
-  const handlePackTileClick = (catId: MemoryCategoryId) => {
-    if (!isMultiPackSelect) {
-      ensureKeyboardZoneAudio("zone1");
-      updateSettings({ selectedCategories: [catId] });
-      return;
-    }
-    toggleCategory(catId);
+  const selectOnlyCategory = (catId: MemoryCategoryId) => {
+    ensureKeyboardZoneAudio("zone1");
+    updateSettings({ selectedCategories: [catId] });
   };
 
   const activeCategorySummary = useMemo(() => {
+    if (settings.selectedCategories.length === 0) {
+      return t("memory_select_pack_prompt");
+    }
     if (settings.selectedCategories.length >= MEMORY_CATEGORIES.length) {
       return t("memory_all_mix");
     }
@@ -614,6 +673,11 @@ export const MemoryHomeView: React.FC<MemoryHomeViewProps> = ({
   };
 
   const handleStartFromSheet = () => {
+    if (settings.selectedCategories.length === 0) {
+      triggerMemoryHaptic("mismatch", vibrations);
+      return;
+    }
+    const unifiedPeekMs = settings.wavePeekDurationMs ?? 3000;
     ensureKeyboardZoneAudio("game-start");
     setShowPlaySheet(false);
     onStartGame({
@@ -624,10 +688,9 @@ export const MemoryHomeView: React.FC<MemoryHomeViewProps> = ({
       showLabelsClassic: false,
       wavePeekEnabled:
         settings.preferredMode === "flash" ? true : settings.wavePeekEnabled,
-      wavePeekDurationMs: settings.wavePeekDurationMs ?? 3000,
-      flashSpeedMs: settings.flashSpeedMs ?? 2500,
-      timeRushEnabled:
-        settings.preferredMode === "classic" ? settings.timeRushEnabled : false,
+      wavePeekDurationMs: unifiedPeekMs,
+      flashSpeedMs: unifiedPeekMs,
+      timeRushEnabled: false,
     });
   };
 
@@ -1535,235 +1598,193 @@ export const MemoryHomeView: React.FC<MemoryHomeViewProps> = ({
               </div>
             </div>
 
-            {/* Inline 2×3 Visual Card Pack Grid */}
+            {/* Full-Bleed 2×3 Visual Card Pack Grid */}
             <div className="flex flex-col gap-2">
               <div className="flex items-center justify-between gap-2">
                 <span className={`text-[11px] font-bold uppercase tracking-wider ${mutedTextCls}`}>
                   {t("memory_card_pack")}
                 </span>
-                <div className="flex items-center gap-1.5">
-                  <button
-                    id="memory-pack-all-mix-btn"
-                    type="button"
-                    aria-pressed={settings.selectedCategories.length >= MEMORY_CATEGORIES.length}
-                    onPointerDown={onZonePointerDown("zone1")}
-                    onClick={selectAllCategories}
-                    className={`px-2.5 py-1 rounded-full border-0 text-[11px] font-bold cursor-pointer transition-all active:scale-95 ${
-                      settings.selectedCategories.length >= MEMORY_CATEGORIES.length
-                        ? darkMode
-                          ? "bg-[#A78BFA] text-[#13111C]"
-                          : "bg-[#7C3AED] text-white"
-                        : darkMode
-                          ? "bg-[#2A243D] text-[#DDD6FE] hover:bg-[#332B4A]"
-                          : "bg-[#EFEAFF] text-[#5B21B6] hover:bg-[#E5DCFE]"
-                    }`}
-                  >
-                    {t("memory_all_mix")}
-                  </button>
-                  <button
-                    id="memory-pack-multi-toggle-btn"
-                    type="button"
-                    aria-pressed={isMultiPackSelect}
-                    onPointerDown={onZonePointerDown("zone1")}
-                    onClick={() => {
-                      ensureKeyboardZoneAudio("zone1");
-                      setIsMultiPackSelect((prev) => !prev);
-                    }}
-                    className={`px-2.5 py-1 rounded-full border-0 text-[11px] font-bold cursor-pointer transition-all active:scale-95 ${
-                      isMultiPackSelect
-                        ? darkMode
-                          ? "bg-[#A78BFA]/25 text-[#DDD6FE] ring-1 ring-[#A78BFA]"
-                          : "bg-[#EDE9FE] text-[#5B21B6] ring-1 ring-[#7C3AED]"
-                        : darkMode
-                          ? "bg-[#181523] text-slate-400 hover:text-slate-200"
-                          : "bg-[#F3EFFC] text-[#6D5F8D] hover:text-[#4C1D95]"
-                    }`}
-                  >
-                    {t("memory_multi_toggle")}
-                  </button>
-                </div>
+                <button
+                  id="memory-pack-all-mix-btn"
+                  type="button"
+                  aria-pressed={settings.selectedCategories.length >= MEMORY_CATEGORIES.length}
+                  onPointerDown={onZonePointerDown("zone1")}
+                  onClick={toggleAllCategories}
+                  className={`px-3 py-1 rounded-full border-0 text-[11px] font-bold cursor-pointer transition-all active:scale-95 ${
+                    settings.selectedCategories.length >= MEMORY_CATEGORIES.length
+                      ? darkMode
+                        ? "bg-[#A78BFA] text-[#13111C]"
+                        : "bg-[#7C3AED] text-white"
+                      : darkMode
+                        ? "bg-[#2A243D] text-[#DDD6FE] hover:bg-[#332B4A]"
+                        : "bg-[#EFEAFF] text-[#5B21B6] hover:bg-[#E5DCFE]"
+                  }`}
+                >
+                  {t("memory_all_mix")}
+                </button>
               </div>
 
-              <div className="grid grid-cols-3 gap-2 p-0.5">
+              <div className="grid grid-cols-3 gap-2.5 p-1">
                 {MEMORY_CATEGORIES.map((cat) => {
                   const isSelected = settings.selectedCategories.includes(cat.id);
                   const sampleItem = MEMORY_CARD_ITEMS.find((i) => i.category === cat.id);
-                  const cannotDeselectLast =
-                    isMultiPackSelect && isSelected && settings.selectedCategories.length <= 1;
+                  const artStyle = MEMORY_PACK_ARTWORK_STYLES[cat.id];
+                  const inkColor = darkMode ? artStyle.inkDark : artStyle.inkLight;
+                  const ringColor = darkMode ? artStyle.ringDark : artStyle.ringLight;
                   return (
-                    <button
+                    <div
                       key={cat.id}
-                      id={`memory-pack-${cat.id}`}
-                      type="button"
-                      aria-pressed={isSelected}
-                      onPointerDown={() => {
-                        if (cannotDeselectLast) return;
-                        onZonePointerDown("zone1")();
-                      }}
-                      onClick={() => handlePackTileClick(cat.id)}
-                      className={`relative p-2.5 rounded-2xl border-0 flex flex-col items-center justify-center gap-1.5 text-center cursor-pointer transition-all active:scale-[0.97] ${
+                      className={`relative rounded-2xl transition-all ${
                         isSelected
-                          ? darkMode
-                            ? "bg-[#2C2446] ring-2 ring-inset ring-[#A78BFA] text-slate-100"
-                            : "bg-[#F2ECFE] ring-2 ring-inset ring-[#7C3AED] text-[#241B35]"
-                          : darkMode
-                            ? "bg-[#201B30] text-slate-300 opacity-75 hover:opacity-100"
-                            : "bg-[#F6F4FC] text-[#5B4E78] opacity-85 hover:opacity-100"
+                          ? "opacity-100 scale-100"
+                          : "opacity-60 saturate-75 hover:opacity-90"
                       }`}
+                      style={{
+                        backgroundImage: darkMode ? artStyle.gradientDark : artStyle.gradientLight,
+                        boxShadow: isSelected
+                          ? `inset 0 0 0 2px ${ringColor}, 0 6px 14px rgba(15,23,42,${darkMode ? "0.35" : "0.10"})`
+                          : `inset 0 0 0 1px ${darkMode ? "rgba(255,255,255,0.08)" : "rgba(15,23,42,0.06)"}`,
+                      }}
                     >
-                      {isSelected && (
-                        <span
-                          className={`absolute top-1.5 right-1.5 w-4 h-4 rounded-full flex items-center justify-center ${
-                            darkMode ? "bg-[#A78BFA] text-[#13111C]" : "bg-[#7C3AED] text-white"
-                          }`}
-                        >
-                          <Check className="w-2.5 h-2.5 stroke-[3]" />
-                        </span>
-                      )}
-                      <span
-                        className="w-9 h-9 rounded-xl flex items-center justify-center shrink-0"
-                        style={{
-                          backgroundColor: darkMode ? cat.surfaceDark : cat.surfaceLight,
-                        }}
+                      <button
+                        id={`memory-pack-${cat.id}`}
+                        type="button"
+                        aria-pressed={isSelected}
+                        onPointerDown={onZonePointerDown("zone1")}
+                        onClick={() => toggleCategory(cat.id)}
+                        className="w-full min-h-[100px] sm:min-h-[108px] pt-6 pb-2.5 px-2 rounded-2xl border-0 bg-transparent flex flex-col items-center justify-between gap-1 text-center cursor-pointer transition-transform active:scale-[0.97]"
+                        style={{ color: inkColor }}
                       >
                         {sampleItem && (
                           <MemoryVectorIcon
                             item={sampleItem}
                             darkMode={darkMode}
-                            className="w-6 h-6"
+                            className="w-12 h-12 sm:w-14 sm:h-14 drop-shadow-[0_4px_10px_rgba(0,0,0,0.14)]"
                           />
                         )}
-                      </span>
-                      <span className="font-bold text-[11px] leading-tight truncate w-full">
-                        {getLocalizedCategoryLabel(cat.id, t, cat.label)}
-                      </span>
-                    </button>
+                        <span className="font-extrabold text-[11px] leading-tight truncate w-full tracking-tight">
+                          {getLocalizedCategoryLabel(cat.id, t, cat.label)}
+                        </span>
+                      </button>
+
+                      {/* Top-Left Compact Translucent "Only" Pill */}
+                      <button
+                        id={`memory-pack-only-${cat.id}`}
+                        type="button"
+                        onPointerDown={(e) => {
+                          e.stopPropagation();
+                          onZonePointerDown("zone1")();
+                        }}
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          selectOnlyCategory(cat.id);
+                        }}
+                        className={`absolute top-1.5 left-1.5 z-10 px-2 py-0.5 rounded-full border-0 text-[9.5px] font-black tracking-tight backdrop-blur-md cursor-pointer transition-transform active:scale-95 ${
+                          darkMode
+                            ? "bg-black/35 text-white/95 hover:bg-black/50"
+                            : "bg-white/75 text-[#241B35] hover:bg-white/95 shadow-sm"
+                        }`}
+                      >
+                        {t("memory_pack_only")}
+                      </button>
+
+                      {/* Top-Right Checkmark Badge When Selected */}
+                      {isSelected && (
+                        <span
+                          aria-hidden="true"
+                          className="pointer-events-none absolute top-1.5 right-1.5 z-10 w-5 h-5 rounded-full flex items-center justify-center shadow-sm"
+                          style={{
+                            backgroundColor: ringColor,
+                            color: darkMode ? "#13111C" : "#FFFFFF",
+                          }}
+                        >
+                          <Check className="w-3 h-3 stroke-[3]" />
+                        </span>
+                      )}
+                    </div>
                   );
                 })}
               </div>
             </div>
 
-            {/* Mode-Adaptive Compact 1-Line Rules */}
+            {/* Unified Single-Row 👁 Card Peek Rule Across All 3 Modes */}
             <div className="flex flex-col gap-2">
               <span className={`text-[11px] font-bold uppercase tracking-wider ${mutedTextCls}`}>
                 {t("memory_rules_label")}
               </span>
 
               {settings.preferredMode !== "flash" ? (
-                <div className="flex flex-col gap-2">
-                  {/* Single Compact Wave Peek Row + Inline Speed Chips */}
-                  <div
-                    className={`px-3 py-2 rounded-2xl flex items-center justify-between gap-2 ${
-                      settings.wavePeekEnabled
-                        ? darkMode
-                          ? "bg-[#2B2344] text-[#DDD6FE]"
-                          : "bg-[#EFEAFF] text-[#5B21B6]"
-                        : darkMode
-                          ? "bg-[#181523] text-slate-400"
-                          : "bg-[#F6F4FA] text-stone-500"
-                    }`}
+                <div
+                  className={`px-3 py-2 rounded-2xl flex items-center justify-between gap-2 ${
+                    settings.wavePeekEnabled
+                      ? darkMode
+                        ? "bg-[#2B2344] text-[#DDD6FE]"
+                        : "bg-[#EFEAFF] text-[#5B21B6]"
+                      : darkMode
+                        ? "bg-[#181523] text-slate-400"
+                        : "bg-[#F6F4FA] text-stone-500"
+                  }`}
+                >
+                  <button
+                    id="memory-toggle-wave-peek"
+                    type="button"
+                    aria-pressed={settings.wavePeekEnabled}
+                    onPointerDown={onZonePointerDown("zone1")}
+                    onClick={() => {
+                      ensureKeyboardZoneAudio("zone1");
+                      updateSettings({ wavePeekEnabled: !settings.wavePeekEnabled });
+                    }}
+                    className="flex items-center gap-2 bg-transparent border-0 p-0 text-xs font-bold text-current cursor-pointer min-w-0"
                   >
-                    <button
-                      id="memory-toggle-wave-peek"
-                      type="button"
-                      aria-pressed={settings.wavePeekEnabled}
-                      onPointerDown={onZonePointerDown("zone1")}
-                      onClick={() => {
-                        ensureKeyboardZoneAudio("zone1");
-                        updateSettings({ wavePeekEnabled: !settings.wavePeekEnabled });
-                      }}
-                      className="flex items-center gap-2 bg-transparent border-0 p-0 text-xs font-bold text-current cursor-pointer min-w-0"
-                    >
-                      <Eye className="w-3.5 h-3.5 shrink-0" />
-                      <span className="truncate">{t("memory_wave_peek")}</span>
-                      <span
-                        className={`px-2 py-0.5 rounded-full text-[10px] font-black shrink-0 ${
-                          settings.wavePeekEnabled
-                            ? darkMode
-                              ? "bg-[#A78BFA] text-[#13111C]"
-                              : "bg-[#7C3AED] text-white"
-                            : darkMode
-                              ? "bg-white/10 text-slate-400"
-                              : "bg-black/10 text-stone-500"
-                        }`}
-                      >
-                        {settings.wavePeekEnabled ? t("blocks_on") : t("blocks_off")}
-                      </span>
-                    </button>
-
-                    {settings.wavePeekEnabled && (
-                      <div className="flex items-center gap-1 shrink-0" role="group" aria-label="Wave Peek Duration">
-                        {([1500, 3000, 5000] as const).map((ms) => {
-                          const currentMs = settings.wavePeekDurationMs ?? 3000;
-                          const activeChip = currentMs === ms;
-                          const chipLabel = ms === 1500 ? "1.5s" : ms === 3000 ? "3s" : "5s";
-                          return (
-                            <button
-                              key={ms}
-                              id={`memory-wave-peek-${ms}`}
-                              type="button"
-                              aria-pressed={activeChip}
-                              onPointerDown={onZonePointerDown("zone1")}
-                              onClick={() => {
-                                ensureKeyboardZoneAudio("zone1");
-                                updateSettings({ wavePeekDurationMs: ms });
-                              }}
-                              className={`px-2 py-1 rounded-full border-0 text-[10px] font-black tabular-nums cursor-pointer transition-all ${
-                                activeChip
-                                  ? darkMode
-                                    ? "bg-[#A78BFA] text-[#13111C]"
-                                    : "bg-[#7C3AED] text-white"
-                                  : darkMode
-                                    ? "bg-white/10 text-slate-300 hover:bg-white/15"
-                                    : "bg-white/90 text-[#5B21B6] hover:bg-white"
-                              }`}
-                            >
-                              {chipLabel}
-                            </button>
-                          );
-                        })}
-                      </div>
-                    )}
-                  </div>
-
-                  {settings.preferredMode === "classic" && (
-                    <button
-                      id="memory-toggle-time-rush"
-                      type="button"
-                      aria-pressed={settings.timeRushEnabled}
-                      onPointerDown={onZonePointerDown("zone1")}
-                      onClick={() => {
-                        ensureKeyboardZoneAudio("zone1");
-                        updateSettings({ timeRushEnabled: !settings.timeRushEnabled });
-                      }}
-                      className={`w-full px-3 py-2 rounded-2xl border-0 flex items-center justify-between gap-2 text-xs font-bold cursor-pointer transition-all ${
-                        settings.timeRushEnabled
+                    <Eye className="w-3.5 h-3.5 shrink-0" />
+                    <span className="truncate">{t("memory_card_peek")}</span>
+                    <span
+                      className={`px-2 py-0.5 rounded-full text-[10px] font-black shrink-0 ${
+                        settings.wavePeekEnabled
                           ? darkMode
-                            ? "bg-amber-500/20 text-amber-200"
-                            : "bg-amber-100/90 text-amber-900"
+                            ? "bg-[#A78BFA] text-[#13111C]"
+                            : "bg-[#7C3AED] text-white"
                           : darkMode
-                            ? "bg-[#181523] text-slate-400"
-                            : "bg-[#F6F4FA] text-stone-500"
+                            ? "bg-white/10 text-slate-400"
+                            : "bg-black/10 text-stone-500"
                       }`}
                     >
-                      <span className="inline-flex items-center gap-1.5">
-                        <Zap className="w-3.5 h-3.5 shrink-0" />
-                        {t("memory_time_rush")}
-                      </span>
-                      <span
-                        className={`px-2 py-0.5 rounded-full text-[10px] font-black ${
-                          settings.timeRushEnabled
-                            ? darkMode
-                              ? "bg-amber-400 text-slate-950"
-                              : "bg-amber-500 text-white"
-                            : darkMode
-                              ? "bg-white/10 text-slate-400"
-                              : "bg-black/10 text-stone-500"
-                        }`}
-                      >
-                        {settings.timeRushEnabled ? "+2s" : t("blocks_off")}
-                      </span>
-                    </button>
+                      {settings.wavePeekEnabled ? t("blocks_on") : t("blocks_off")}
+                    </span>
+                  </button>
+
+                  {settings.wavePeekEnabled && (
+                    <div className="flex items-center gap-1 shrink-0" role="group" aria-label="Card Peek Duration">
+                      {([1500, 3000, 5000] as const).map((ms) => {
+                        const currentMs = settings.wavePeekDurationMs ?? 3000;
+                        const activeChip = currentMs === ms;
+                        const chipLabel = ms === 1500 ? "1.5s" : ms === 3000 ? "3s" : "5s";
+                        return (
+                          <button
+                            key={ms}
+                            id={`memory-wave-peek-${ms}`}
+                            type="button"
+                            aria-pressed={activeChip}
+                            onPointerDown={onZonePointerDown("zone1")}
+                            onClick={() => {
+                              ensureKeyboardZoneAudio("zone1");
+                              updateSettings({ wavePeekDurationMs: ms });
+                            }}
+                            className={`px-2 py-1 rounded-full border-0 text-[10px] font-black tabular-nums cursor-pointer transition-all ${
+                              activeChip
+                                ? darkMode
+                                  ? "bg-[#A78BFA] text-[#13111C]"
+                                  : "bg-[#7C3AED] text-white"
+                                : darkMode
+                                  ? "bg-white/10 text-slate-300 hover:bg-white/15"
+                                  : "bg-white/90 text-[#5B21B6] hover:bg-white"
+                            }`}
+                          >
+                            {chipLabel}
+                          </button>
+                        );
+                      })}
+                    </div>
                   )}
                 </div>
               ) : (
@@ -1773,24 +1794,24 @@ export const MemoryHomeView: React.FC<MemoryHomeViewProps> = ({
                   }`}
                 >
                   <span className="inline-flex items-center gap-2 text-xs font-bold min-w-0">
-                    <Clock className="w-3.5 h-3.5 shrink-0" />
-                    <span className="truncate">{t("memory_flash_speed")}</span>
+                    <Eye className="w-3.5 h-3.5 shrink-0" />
+                    <span className="truncate">{t("memory_card_peek")}</span>
                   </span>
-                  <div className="flex items-center gap-1 shrink-0" role="group" aria-label="Flash Match Speed">
-                    {([1500, 2500, 4000] as const).map((ms) => {
-                      const currentMs = settings.flashSpeedMs ?? 2500;
+                  <div className="flex items-center gap-1 shrink-0" role="group" aria-label="Card Peek Duration">
+                    {([1500, 3000, 5000] as const).map((ms) => {
+                      const currentMs = settings.wavePeekDurationMs ?? 3000;
                       const activeChip = currentMs === ms;
-                      const chipLabel = ms === 1500 ? "1.5s" : ms === 2500 ? "2.5s" : "4s";
+                      const chipLabel = ms === 1500 ? "1.5s" : ms === 3000 ? "3s" : "5s";
                       return (
                         <button
                           key={ms}
-                          id={`memory-flash-speed-${ms}`}
+                          id={`memory-wave-peek-${ms}`}
                           type="button"
                           aria-pressed={activeChip}
                           onPointerDown={onZonePointerDown("zone1")}
                           onClick={() => {
                             ensureKeyboardZoneAudio("zone1");
-                            updateSettings({ flashSpeedMs: ms });
+                            updateSettings({ wavePeekDurationMs: ms });
                           }}
                           className={`px-2.5 py-1 rounded-full border-0 text-[10px] font-black tabular-nums cursor-pointer transition-all ${
                             activeChip
@@ -1811,20 +1832,34 @@ export const MemoryHomeView: React.FC<MemoryHomeViewProps> = ({
               )}
             </div>
 
-            {/* Primary Sheet CTA: START GAME */}
+            {/* Primary Sheet CTA: START GAME (softly disabled if 0 packs selected) */}
             <button
               id="memory-sheet-start-btn"
               type="button"
-              onPointerDown={onZonePointerDown("game-start")}
+              disabled={settings.selectedCategories.length === 0}
+              onPointerDown={() => {
+                if (settings.selectedCategories.length === 0) return;
+                onZonePointerDown("game-start")();
+              }}
               onClick={handleStartFromSheet}
-              className={`w-full mt-1 py-3.5 px-6 rounded-2xl border-0 font-black text-sm tracking-wider uppercase flex items-center justify-center gap-2 cursor-pointer transition-all active:scale-[0.98] ${
-                darkMode
-                  ? "bg-[#A78BFA] hover:bg-[#B8A2FF] text-[#13111C] shadow-[0_8px_22px_rgba(167,139,250,0.3)]"
-                  : "bg-[#7C3AED] hover:bg-[#6D28D9] text-white shadow-[0_8px_22px_rgba(124,58,237,0.28)]"
+              className={`w-full mt-1 py-3.5 px-6 rounded-2xl border-0 font-black text-sm tracking-wider uppercase flex items-center justify-center gap-2 transition-all ${
+                settings.selectedCategories.length === 0
+                  ? darkMode
+                    ? "bg-[#252036] text-slate-400 opacity-75 cursor-not-allowed"
+                    : "bg-[#E9E3F8] text-[#7A6B9B] opacity-80 cursor-not-allowed"
+                  : darkMode
+                    ? "bg-[#A78BFA] hover:bg-[#B8A2FF] text-[#13111C] shadow-[0_8px_22px_rgba(167,139,250,0.3)] cursor-pointer active:scale-[0.98]"
+                    : "bg-[#7C3AED] hover:bg-[#6D28D9] text-white shadow-[0_8px_22px_rgba(124,58,237,0.28)] cursor-pointer active:scale-[0.98]"
               }`}
             >
-              <Play className="w-4 h-4 fill-current stroke-[2.2]" />
-              <span>{t("memory_start_game")}</span>
+              {settings.selectedCategories.length > 0 && (
+                <Play className="w-4 h-4 fill-current stroke-[2.2]" />
+              )}
+              <span>
+                {settings.selectedCategories.length === 0
+                  ? t("memory_select_pack_prompt")
+                  : t("memory_start_game")}
+              </span>
             </button>
         </div>
       </MoModal>

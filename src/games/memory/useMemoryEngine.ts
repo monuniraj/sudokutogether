@@ -56,16 +56,11 @@ export interface UseMemoryEngineOptions {
 
 const MISMATCH_WINDOW_MS = 550;
 const FLASH_MISMATCH_WINDOW_MS = 380;
-const QUICK_PEEK_MS = 1200;
 
 function getWavePeekDurationMs(
-  mode: MemoryMode,
-  wavePeekDurationMs: WavePeekDurationMs = 3000,
-  flashSpeedMs: FlashSpeedMs = 2500
+  _mode: MemoryMode,
+  wavePeekDurationMs: WavePeekDurationMs = 3000
 ): number {
-  if (mode === "flash") {
-    return flashSpeedMs;
-  }
   return wavePeekDurationMs;
 }
 
@@ -284,14 +279,14 @@ export function useMemoryEngine(options: UseMemoryEngineOptions) {
       if (playSound) {
         playFlashWave(soundEffects);
       }
-      const durationMs = getWavePeekDurationMs(mode, wavePeekDurationMs, flashSpeedMs);
+      const durationMs = getWavePeekDurationMs(mode, wavePeekDurationMs);
       peekTimerRef.current = window.setTimeout(() => {
         peekTimerRef.current = null;
         isWavePeekingRef.current = false;
         setIsWavePeeking(false);
       }, durationMs);
     },
-    [flashSpeedMs, mode, soundEffects, wavePeekDurationMs]
+    [mode, soundEffects, wavePeekDurationMs]
   );
 
   // Reset or hydrate board cleanly whenever seed/mode/size/categories/resume change
@@ -1191,10 +1186,9 @@ export function useMemoryEngine(options: UseMemoryEngineOptions) {
       peekTimerRef.current = null;
       isWavePeekingRef.current = false;
       setIsWavePeeking(false);
-    }, getWavePeekDurationMs(mode, wavePeekDurationMs, flashSpeedMs));
+    }, getWavePeekDurationMs(mode, wavePeekDurationMs));
   }, [
     enableTimer,
-    flashSpeedMs,
     flushActiveMismatch,
     isPaused,
     isQuickPeeking,
@@ -1239,7 +1233,7 @@ export function useMemoryEngine(options: UseMemoryEngineOptions) {
       resetUnmatchedFaceUpTiles();
       isQuickPeekingRef.current = false;
       setIsQuickPeeking(false);
-    }, QUICK_PEEK_MS);
+    }, wavePeekDurationMs);
   }, [
     enableTimer,
     isRankedCompetitiveMode,
@@ -1249,6 +1243,7 @@ export function useMemoryEngine(options: UseMemoryEngineOptions) {
     resetUnmatchedFaceUpTiles,
     soundEffects,
     vibrations,
+    wavePeekDurationMs,
   ]);
 
   const flashTotalCount = totalPairs;
