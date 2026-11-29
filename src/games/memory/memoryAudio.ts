@@ -54,7 +54,7 @@ function registerSustainedVoice(gain: GainNode, durationSec: number): void {
   }
 }
 
-export function stopSustainedMemoryVoices(fadeSec = 0.045): void {
+export function stopSustainedMemoryVoices(fadeSec = 0.05): void {
   if (!sharedCtx || activeSustainedGains.size === 0) return;
   const now = sharedCtx.currentTime;
   for (const gain of activeSustainedGains) {
@@ -603,6 +603,103 @@ export function playVictorySwell(soundEnabled: boolean): void {
     osc.start(tailStart);
     osc.stop(tailStart + 1.43);
   });
+}
+
+/**
+ * Beat 3 Score Roll-Up: ultra-soft ceramic micro-tick (~40ms, low gain)
+ * tuned along upper G Major Pentatonic with subtle ascending step variation.
+ */
+export function playScoreCountTick(soundEnabled: boolean, stepIndex = 0): void {
+  if (!soundEnabled) return;
+  const ctx = getMemoryAudioContext();
+  if (!ctx) return;
+
+  const now = ctx.currentTime;
+  const tickScaleHz = [783.99, 880.0, 987.77, 1174.66, 1318.51] as const;
+  const baseHz = tickScaleHz[Math.max(0, stepIndex) % tickScaleHz.length];
+
+  const osc = ctx.createOscillator();
+  osc.type = "sine";
+  osc.frequency.setValueAtTime(baseHz, now);
+
+  const bandpass = ctx.createBiquadFilter();
+  bandpass.type = "bandpass";
+  bandpass.frequency.setValueAtTime(baseHz * 1.15, now);
+  bandpass.Q.setValueAtTime(1.8, now);
+
+  const gain = ctx.createGain();
+  gain.gain.setValueAtTime(0.0001, now);
+  gain.gain.linearRampToValueAtTime(0.024, now + 0.004);
+  gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.04);
+
+  osc.connect(bandpass);
+  bandpass.connect(gain);
+  gain.connect(ctx.destination);
+
+  osc.start(now);
+  osc.stop(now + 0.048);
+}
+
+/**
+ * Beat 4 Delayed Dopamine Sweep: warm, airy glass harmonic chime (~260ms)
+ * in G Major Pentatonic (D5 -> G5 -> B5) when percentile or hook card sweeps in.
+ */
+export function playPercentileSweepChime(soundEnabled: boolean): void {
+  if (!soundEnabled) return;
+  const ctx = getMemoryAudioContext();
+  if (!ctx) return;
+
+  const now = ctx.currentTime;
+  const notesHz = [G_PENTATONIC_HZ[3], G_PENTATONIC_HZ[5], G_PENTATONIC_HZ[7]];
+  notesHz.forEach((hz, idx) => {
+    const startAt = now + idx * 0.045;
+    const osc = ctx.createOscillator();
+    osc.type = "sine";
+    osc.frequency.setValueAtTime(hz, startAt);
+
+    const overtone = ctx.createOscillator();
+    overtone.type = "triangle";
+    overtone.frequency.setValueAtTime(hz * 2, startAt);
+
+    const overtoneGain = ctx.createGain();
+    overtoneGain.gain.setValueAtTime(0.14, startAt);
+    overtoneGain.gain.exponentialRampToValueAtTime(0.001, startAt + 0.14);
+
+    const filter = ctx.createBiquadFilter();
+    filter.type = "lowpass";
+    filter.frequency.setValueAtTime(3200, startAt);
+
+    const voiceGain = ctx.createGain();
+    voiceGain.gain.setValueAtTime(0.0001, startAt);
+    voiceGain.gain.linearRampToValueAtTime(idx === 2 ? 0.052 : 0.042, startAt + 0.008);
+    voiceGain.gain.exponentialRampToValueAtTime(0.0001, startAt + 0.24);
+
+    registerSustainedVoice(voiceGain, 0.26);
+    osc.connect(filter);
+    overtone.connect(overtoneGain);
+    overtoneGain.connect(filter);
+    filter.connect(voiceGain);
+    voiceGain.connect(ctx.destination);
+
+    osc.start(startAt);
+    overtone.start(startAt);
+    osc.stop(startAt + 0.26);
+    overtone.stop(startAt + 0.16);
+  });
+}
+
+/**
+ * Live Mid-Game "NEW BEST!" Moment: crisp 2-note golden kalimba chime (~320ms)
+ * in G Major Pentatonic (G5 -> D6).
+ */
+export function playMidGameNewBestChime(soundEnabled: boolean): void {
+  if (!soundEnabled) return;
+  const ctx = getMemoryAudioContext();
+  if (!ctx) return;
+
+  const now = ctx.currentTime;
+  scheduleCeramicKalimbaPluck(ctx, G_PENTATONIC_HZ[5], now, 0.22, 0.062);
+  scheduleCeramicKalimbaPluck(ctx, 1174.66, now + 0.075, 0.3, 0.072);
 }
 
 export type MemoryHapticKind = "flip" | "match" | "streak" | "victory" | "mismatch";

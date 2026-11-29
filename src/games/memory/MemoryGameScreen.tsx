@@ -22,8 +22,12 @@ import { getGridColumnsForConfig } from "./cardPacks";
 import {
   playMemoryCardCascadeFlip,
   playMemoryCardSettleCue,
+  playMidGameNewBestChime,
   playModalCue,
+  playPercentileSweepChime,
+  playScoreCountTick,
   playVictorySwell,
+  stopSustainedMemoryVoices,
   triggerMemoryHaptic,
 } from "./memoryAudio";
 import {
@@ -65,6 +69,7 @@ export interface MemoryGameScreenProps {
   soundEffects: boolean;
   vibrations: boolean;
   isCompetitive?: boolean;
+  reviewMode?: boolean;
   isExternalModalOpen?: boolean;
   playerName?: string;
   roomStandings?: MemoryRoomStandingEntry[];
@@ -121,7 +126,8 @@ const MemoryCrystalRain: React.FC<{
   burstKey: number;
   isDarkMode: boolean;
   emitDurationMs?: number;
-}> = ({ active, burstKey, isDarkMode, emitDurationMs = 2600 }) => {
+  flakeCount?: number;
+}> = ({ active, burstKey, isDarkMode, emitDurationMs = 2600, flakeCount = 176 }) => {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
 
   useEffect(() => {
@@ -132,11 +138,8 @@ const MemoryCrystalRain: React.FC<{
     if (!ctx) return;
 
     const paletteSet = isDarkMode ? MEMORY_DARK_CRYSTALS : MEMORY_LIGHT_CRYSTALS;
-    // Strictly 80% (20% fewer) of BlockSyncConfettiRain's full-intensity 210 count -> 168 flakes
-    const totalTarget = Math.round(210 * 0.8);
+    const totalTarget = Math.max(16, Math.round(flakeCount));
     const emitWindowMs = emitDurationMs;
-    const maxLifecycleMs = emitWindowMs + 2000; // ~4600ms total lifecycle when emitDurationMs = 2600
-    const tailFadeStartMs = maxLifecycleMs - 800;
 
     let viewportW = Math.max(320, window.innerWidth || 390);
     let viewportH = Math.max(480, window.innerHeight || 844);
@@ -232,19 +235,11 @@ const MemoryCrystalRain: React.FC<{
       }
 
       const elapsedMs = now - startAt;
-      if (elapsedMs >= maxLifecycleMs) {
-        ctx.clearRect(0, 0, viewportW, viewportH);
-        return;
-      }
       const rawDtMs = lastAt !== null ? now - lastAt : 16.67;
       lastAt = now;
       const dt = Math.min(33, Math.max(0, rawDtMs)) / 1000;
-      const tailFade =
-        elapsedMs > tailFadeStartMs
-          ? Math.max(0, 1 - (elapsedMs - tailFadeStartMs) / 800)
-          : 1;
 
-      // Stream remaining particles continuously across the emitter window
+      // Stream remaining particles continuously across the emitter window; stop spawning afterward
       if (spawnedCount < totalTarget && elapsedMs <= emitWindowMs) {
         const emitProgress = Math.min(1, elapsedMs / emitWindowMs);
         const desiredCount = Math.min(
@@ -265,9 +260,10 @@ const MemoryCrystalRain: React.FC<{
       ctx.clearRect(0, 0, viewportW, viewportH);
 
       const elapsedSec = elapsedMs / 1000;
-      const bottomExitY = viewportH + 12;
-      const bottomFadeStartY = viewportH * 0.75;
-      const bottomFadeSpan = Math.max(1, viewportH - bottomFadeStartY);
+      const bottomExitY = viewportH * 0.90;
+      const fadeStartY = viewportH * 0.45;
+      const fadeEndY = viewportH * 0.82;
+      const fadeSpan = Math.max(1, fadeEndY - fadeStartY);
 
       for (let i = flakes.length - 1; i >= 0; i -= 1) {
         const f = flakes[i];
@@ -287,17 +283,21 @@ const MemoryCrystalRain: React.FC<{
         const perspectiveScale = 1 + fallProgress * 0.22 * f.z;
         const cosFlip = Math.cos(f.phaseX);
         const absFlip = Math.abs(cosFlip);
-        const edgeFade =
-          f.y > bottomFadeStartY
-            ? Math.max(0, (viewportH - f.y) / bottomFadeSpan)
-            : 1;
+        let edgeFade = 1;
+        if (f.y >= fadeEndY) {
+          edgeFade = 0;
+        } else if (f.y > fadeStartY) {
+          const t = (f.y - fadeStartY) / fadeSpan;
+          const inv = 1 - t;
+          edgeFade = inv * inv * (3 - 2 * inv);
+        }
 
         ctx.save();
         ctx.translate(f.x, f.y);
         ctx.rotate(f.rotZ);
         ctx.scale(perspectiveScale, perspectiveScale * Math.max(0.14, absFlip));
 
-        ctx.globalAlpha = f.baseAlpha * edgeFade * tailFade;
+        ctx.globalAlpha = f.baseAlpha * edgeFade;
         ctx.fillStyle = cosFlip >= 0 ? f.palette.front : f.palette.back;
 
         const w = f.baseWidth;
@@ -311,7 +311,7 @@ const MemoryCrystalRain: React.FC<{
 
         // Crisp subtle crystal edge-glint when turning edge-on
         if (absFlip < 0.22) {
-          ctx.globalAlpha = (isDarkMode ? 0.85 : 0.72) * edgeFade * tailFade;
+          ctx.globalAlpha = (isDarkMode ? 0.85 : 0.72) * edgeFade;
           ctx.fillStyle = "#FFFFFF";
           ctx.fillRect(-w * 0.5, -Math.max(1, h * 0.16), w, Math.max(1.5, h * 0.32));
         }
@@ -333,7 +333,7 @@ const MemoryCrystalRain: React.FC<{
       if (rafId) window.cancelAnimationFrame(rafId);
       ctx.clearRect(0, 0, viewportW, viewportH);
     };
-  }, [active, burstKey, isDarkMode, emitDurationMs]);
+  }, [active, burstKey, isDarkMode, emitDurationMs, flakeCount]);
 
   if (!active || checkMemoryReducedMotion()) return null;
 
@@ -629,6 +629,7 @@ export const MemoryGameScreen: React.FC<MemoryGameScreenProps> = ({
   soundEffects,
   vibrations,
   isCompetitive = false,
+  reviewMode = false,
   isExternalModalOpen = false,
   playerName = "Player",
   roomStandings = [],
@@ -653,13 +654,16 @@ export const MemoryGameScreen: React.FC<MemoryGameScreenProps> = ({
   );
   const reducedMotion = useMemo(() => checkMemoryReducedMotion(), []);
   const [finalePhase, setFinalePhase] = useState<
-    "idle" | "beat1_settle" | "beat2_cross_dissolve" | "beat3_crest" | "beat4_modal"
+    "idle" | "beat1_settle" | "beat2_board" | "beat3_hero" | "beat4_insight" | "beat5_dock"
   >("idle");
-  const [showFinaleCrest, setShowFinaleCrest] = useState<boolean>(false);
-  const [crestDissolving, setCrestDissolving] = useState<boolean>(false);
-  const [finaleRain, setFinaleRain] = useState<{ active: boolean; burstKey: number }>({
+  const [fastSkipActive, setFastSkipActive] = useState<boolean>(false);
+  const [displayedVictoryScore, setDisplayedVictoryScore] = useState<number>(0);
+  const [heroScoreSettled, setHeroScoreSettled] = useState<boolean>(false);
+  const [showMidGameNewBestBanner, setShowMidGameNewBestBanner] = useState<boolean>(false);
+  const [finaleRain, setFinaleRain] = useState<{ active: boolean; burstKey: number; flakeCount: number }>({
     active: false,
     burstKey: 0,
+    flakeCount: 176,
   });
   const [dragChipState, setDragChipState] = useState<{
     chip: MemoryFlashChipState;
@@ -681,16 +685,20 @@ export const MemoryGameScreen: React.FC<MemoryGameScreenProps> = ({
   const flashTileRefs = useRef<Record<number, HTMLButtonElement | null>>({});
   const pointerFlippedRef = useRef<{ idx: number; at: number } | null>(null);
   const finaleTimersRef = useRef<number[]>([]);
+  const scoreCountRafRef = useRef<number | null>(null);
   const finaleSeqRef = useRef<number>(0);
   const finalePhaseRef = useRef(finalePhase);
   finalePhaseRef.current = finalePhase;
   const submittedRoomRunKeyRef = useRef<string | null>(null);
   const submittedDailyRunKeyRef = useRef<string | null>(null);
   const preRunBestRecordRef = useRef<MemoryModeBestRecord | null>(null);
+  const midGameNewBestTriggeredRef = useRef<boolean>(false);
   useEffect(() => {
     const configKey = `${config.mode}:${String(config.gridSize)}`;
     const snapshot = loadMemoryVault(uid);
     preRunBestRecordRef.current = snapshot.bestByConfig[configKey] ?? null;
+    midGameNewBestTriggeredRef.current = false;
+    setShowMidGameNewBestBanner(false);
   }, [uid, config.mode, config.gridSize, config.seed]);
   const [visibleLeaderboardRows, setVisibleLeaderboardRows] = useState<number>(10);
   const [showVictoryLeaderboardModal, setShowVictoryLeaderboardModal] = useState<boolean>(false);
@@ -795,10 +803,10 @@ export const MemoryGameScreen: React.FC<MemoryGameScreenProps> = ({
         completed:
           summary.mode === "flash"
             ? (summary.flashCorrectCount ?? summary.matchedPairs) +
-                (summary.flashMissedCount ?? 0) >=
-                summary.totalPairs &&
-              (summary.flashCorrectCount ?? summary.matchedPairs) > 0 &&
-              !engine.isTimeUp
+            (summary.flashMissedCount ?? 0) >=
+            summary.totalPairs &&
+            (summary.flashCorrectCount ?? summary.matchedPairs) > 0 &&
+            !engine.isTimeUp
             : summary.matchedPairs >= summary.totalPairs && !engine.isTimeUp,
         roundId: activeRoom.roundId,
         authUid: uid || "",
@@ -908,119 +916,244 @@ export const MemoryGameScreen: React.FC<MemoryGameScreenProps> = ({
   const clearFinaleTimers = useCallback(() => {
     finaleTimersRef.current.forEach((id) => window.clearTimeout(id));
     finaleTimersRef.current = [];
+    if (scoreCountRafRef.current !== null && typeof window !== "undefined") {
+      window.cancelAnimationFrame(scoreCountRafRef.current);
+      scoreCountRafRef.current = null;
+    }
   }, []);
 
-  // Clean non-overlapping Victory choreography:
-  // 0-420ms settle -> 420-840ms Zone 1 Board smooth glide (y: 16 -> 0, opacity: 0 -> 1) -> 620-1120ms Dock glide
+  // Clean up sustained audio tails on unmount or restart
+  const handlePlayAgainSafe = useCallback(() => {
+    stopSustainedMemoryVoices(0.05);
+    clearFinaleTimers();
+    onPlayAgain();
+  }, [clearFinaleTimers, onPlayAgain]);
+
+  // Live Mid-Game "NEW BEST!" celebratory banner (once per Solo non-daily run)
+  useEffect(() => {
+    if (
+      reviewMode ||
+      isRankedCompetitiveMode ||
+      config.isDaily ||
+      engine.isComplete ||
+      midGameNewBestTriggeredRef.current
+    ) {
+      return;
+    }
+    const prevBestScore = preRunBestRecordRef.current?.bestScore ?? 0;
+    if (prevBestScore > 0 && engine.score > prevBestScore) {
+      midGameNewBestTriggeredRef.current = true;
+      setShowMidGameNewBestBanner(true);
+      playMidGameNewBestChime(soundEffects);
+      triggerMemoryHaptic("victory", vibrations);
+    }
+  }, [
+    reviewMode,
+    isRankedCompetitiveMode,
+    config.isDaily,
+    engine.isComplete,
+    engine.score,
+    soundEffects,
+    vibrations,
+  ]);
+
+  useEffect(() => {
+    if (!showMidGameNewBestBanner || typeof window === "undefined") return;
+    const hideTimer = window.setTimeout(() => {
+      setShowMidGameNewBestBanner(false);
+    }, 2200);
+    return () => window.clearTimeout(hideTimer);
+  }, [showMidGameNewBestBanner]);
+
+  // 5-Beat Sequential End-Game Choreography:
+  // Beat 1 (0-240ms) settle & HUD fade -> Beat 2 (240-520ms) Board pride + Fanfare + Crystal Rain ->
+  // Beat 3 (520-900ms) Hero Score count-up + ticks -> Beat 4 (900-1120ms) Insight sweep + chime ->
+  // Beat 5 (1120ms+) Supporting Stats + Earning-First Action Dock
   useEffect(() => {
     clearFinaleTimers();
     if (!engine.isComplete || !engine.runSummary) {
       setFinalePhase("idle");
       finalePhaseRef.current = "idle";
-      setShowFinaleCrest(false);
-      setCrestDissolving(false);
+      setFastSkipActive(false);
+      setDisplayedVictoryScore(0);
+      setHeroScoreSettled(false);
       setShowVictoryLeaderboardModal(false);
       setVisibleLeaderboardRows(10);
       setFinaleRain((prev) => (prev.active ? { ...prev, active: false } : prev));
       return;
     }
 
+    const summary = engine.runSummary;
     const didWin = !engine.isTimeUp;
-    if (reducedMotion || typeof window === "undefined") {
-      setShowFinaleCrest(false);
-      setCrestDissolving(false);
-      if (didWin) {
-        playVictorySwell(soundEffects);
-        triggerMemoryHaptic("victory", vibrations);
-        setFinalePhase("beat3_crest");
-        finalePhaseRef.current = "beat3_crest";
-      } else {
-        setFinalePhase("beat4_modal");
-        finalePhaseRef.current = "beat4_modal";
-      }
+
+    if (reviewMode || reducedMotion || typeof window === "undefined") {
+      setFastSkipActive(false);
+      setDisplayedVictoryScore(summary.score);
+      setHeroScoreSettled(true);
+      setFinalePhase("beat5_dock");
+      finalePhaseRef.current = "beat5_dock";
       return;
     }
 
-    // Quiet fast 380ms settle on Time's Up loss straight into Summary modal
+    // Quiet fast 380ms settle on Time's Up loss straight into unified Time's Up canvas
     if (!didWin) {
+      setFastSkipActive(false);
+      setDisplayedVictoryScore(summary.score);
+      setHeroScoreSettled(true);
       setFinalePhase("beat1_settle");
       finalePhaseRef.current = "beat1_settle";
       const lossTimer = window.setTimeout(() => {
-        setFinalePhase("beat4_modal");
-        finalePhaseRef.current = "beat4_modal";
+        setFinalePhase("beat5_dock");
+        finalePhaseRef.current = "beat5_dock";
       }, 380);
       finaleTimersRef.current.push(lossTimer);
       return clearFinaleTimers;
     }
 
-    // Beat 1 (0-240ms): HUD dissolves (200ms) while matched board gathers subtly (y: 0 -> -8, scale: 1 -> 1.02)
-    setFinalePhase("beat1_settle");
-    finalePhaseRef.current = "beat1_settle";
-    setShowFinaleCrest(false);
-    setCrestDissolving(false);
+    const isFullCelebration = Boolean(
+      summary.isNewBest ||
+      summary.accuracyPct >= 100 ||
+      (summary.mode === "flash" && (summary.flashMissedCount ?? 0) === 0) ||
+      activeRoom ||
+      config.isDaily
+    );
+    const burstFlakeCount = isFullCelebration ? 176 : 88;
+
+    // Beat 1 (0-240ms): Final card settles cleanly while HUD dissolves
+    setFastSkipActive(false);
+    setDisplayedVictoryScore(0);
+    setHeroScoreSettled(false);
     setShowVictoryLeaderboardModal(false);
     setVisibleLeaderboardRows(10);
+    setFinalePhase("beat1_settle");
+    finalePhaseRef.current = "beat1_settle";
 
-    // Beat 2 (240-620ms): Downbeat! Fire Victory Fanfare + Success haptic + 95-Crystal Rain
-    // simultaneously while board condenses upward into Top Zone (y: -8 -> -135, scale: 1.02 -> 0.78)
-    const dissolveTimer = window.setTimeout(() => {
+    // Beat 2 (240-520ms): Board Pride First + Royal Fanfare + Crystal Rain + Zero-G ? tokens
+    const beat2Timer = window.setTimeout(() => {
       playVictorySwell(soundEffects);
       triggerMemoryHaptic("victory", vibrations);
       finaleSeqRef.current += 1;
-      setFinaleRain({ active: true, burstKey: finaleSeqRef.current });
-      setFinalePhase("beat2_cross_dissolve");
-      finalePhaseRef.current = "beat2_cross_dissolve";
+      setFinaleRain({ active: true, burstKey: finaleSeqRef.current, flakeCount: burstFlakeCount });
+      setFinalePhase("beat2_board");
+      finalePhaseRef.current = "beat2_board";
     }, 240);
 
-    // Beat 3 (620ms+): Unmount dissolved gameplay layer cleanly
-    const stageTimer = window.setTimeout(() => {
-      setFinalePhase("beat3_crest");
-      finalePhaseRef.current = "beat3_crest";
-    }, 620);
+    // Beat 3 (520-900ms): Hero Pill Pop + 420ms ease-out Score Roll-Up with throttled ceramic micro-ticks
+    const beat3Timer = window.setTimeout(() => {
+      setFinalePhase("beat3_hero");
+      finalePhaseRef.current = "beat3_hero";
 
-    finaleTimersRef.current.push(dissolveTimer, stageTimer);
+      const targetScore = Math.max(0, summary.score);
+      if (targetScore === 0) {
+        setDisplayedVictoryScore(0);
+        setHeroScoreSettled(true);
+        return;
+      }
+
+      const rollDurationMs = 420;
+      let startTs: number | null = null;
+      let lastTickAt = 0;
+      let tickStep = 0;
+
+      const stepRoll = (now: number) => {
+        if (finalePhaseRef.current === "beat5_dock") return;
+        if (startTs === null) {
+          startTs = now;
+        }
+        const elapsed = now - startTs;
+        const progress = Math.min(1, elapsed / rollDurationMs);
+        const eased = 1 - Math.pow(1 - progress, 3);
+        const currentVal = Math.round(targetScore * eased);
+        setDisplayedVictoryScore(currentVal);
+
+        if (progress < 1 && now - lastTickAt >= 70) {
+          playScoreCountTick(soundEffects, tickStep);
+          tickStep += 1;
+          lastTickAt = now;
+        }
+
+        if (progress < 1) {
+          scoreCountRafRef.current = window.requestAnimationFrame(stepRoll);
+        } else {
+          scoreCountRafRef.current = null;
+          setDisplayedVictoryScore(targetScore);
+          setHeroScoreSettled(true);
+        }
+      };
+
+      scoreCountRafRef.current = window.requestAnimationFrame(stepRoll);
+    }, 520);
+
+    // Beat 4 (900-1120ms): Delayed Dopamine Punchline Sweep + Percentile Chime + Light Haptic
+    const beat4Timer = window.setTimeout(() => {
+      setDisplayedVictoryScore(summary.score);
+      setHeroScoreSettled(true);
+      setFinalePhase("beat4_insight");
+      finalePhaseRef.current = "beat4_insight";
+      playPercentileSweepChime(soundEffects);
+      triggerMemoryHaptic("flip", vibrations);
+    }, 900);
+
+    // Beat 5 (1120ms+): Supporting Stats + Earning-First Action Dock Glide
+    const beat5Timer = window.setTimeout(() => {
+      setFinalePhase("beat5_dock");
+      finalePhaseRef.current = "beat5_dock";
+    }, 1120);
+
+    finaleTimersRef.current.push(beat2Timer, beat3Timer, beat4Timer, beat5Timer);
     return clearFinaleTimers;
+  }, [
+    activeRoom,
+    clearFinaleTimers,
+    config.isDaily,
+    engine.isComplete,
+    engine.isTimeUp,
+    engine.runSummary,
+    reducedMotion,
+    reviewMode,
+    soundEffects,
+    vibrations,
+  ]);
+
+  const skipToBeat5 = useCallback(() => {
+    if (!engine.isComplete || !engine.runSummary) return;
+    stopSustainedMemoryVoices(0.05);
+    clearFinaleTimers();
+    setFastSkipActive(true);
+    setDisplayedVictoryScore(engine.runSummary.score);
+    setHeroScoreSettled(true);
+
+    if (engine.isTimeUp) {
+      setFinalePhase("beat5_dock");
+      finalePhaseRef.current = "beat5_dock";
+      return;
+    }
+
+    if (finalePhaseRef.current === "beat1_settle" && !reviewMode && !reducedMotion) {
+      triggerMemoryHaptic("victory", vibrations);
+      finaleSeqRef.current += 1;
+      setFinaleRain({ active: true, burstKey: finaleSeqRef.current, flakeCount: 176 });
+    }
+    setFinalePhase("beat5_dock");
+    finalePhaseRef.current = "beat5_dock";
   }, [
     clearFinaleTimers,
     engine.isComplete,
     engine.isTimeUp,
     engine.runSummary,
     reducedMotion,
-    soundEffects,
+    reviewMode,
     vibrations,
   ]);
-
-  const skipToBeat4Modal = useCallback(() => {
-    if (!engine.isComplete) return;
-    if (engine.isTimeUp) {
-      clearFinaleTimers();
-      setFinalePhase("beat4_modal");
-      finalePhaseRef.current = "beat4_modal";
-      return;
-    }
-    if (
-      finalePhaseRef.current === "beat1_settle" ||
-      finalePhaseRef.current === "beat2_cross_dissolve"
-    ) {
-      clearFinaleTimers();
-      if (finalePhaseRef.current === "beat1_settle") {
-        playVictorySwell(soundEffects);
-        triggerMemoryHaptic("victory", vibrations);
-        finaleSeqRef.current += 1;
-        setFinaleRain({ active: true, burstKey: finaleSeqRef.current });
-      }
-      setFinalePhase("beat3_crest");
-      finalePhaseRef.current = "beat3_crest";
-    }
-  }, [clearFinaleTimers, engine.isComplete, engine.isTimeUp, soundEffects, vibrations]);
 
   const isVictoryStageActive = Boolean(
     engine.isComplete &&
     !engine.isTimeUp &&
     engine.runSummary &&
-    (finalePhase === "beat2_cross_dissolve" ||
-      finalePhase === "beat3_crest" ||
-      finalePhase === "beat4_modal")
+    (finalePhase === "beat2_board" ||
+      finalePhase === "beat3_hero" ||
+      finalePhase === "beat4_insight" ||
+      finalePhase === "beat5_dock")
   );
 
   useEffect(() => {
@@ -1028,7 +1161,7 @@ export const MemoryGameScreen: React.FC<MemoryGameScreenProps> = ({
       showHowToPlay ||
       showVictoryLeaderboardModal ||
       isVictoryStageActive ||
-      (engine.isComplete && finalePhase === "beat4_modal")
+      (engine.isComplete && finalePhase === "beat5_dock")
     );
   }, [
     showHowToPlay,
@@ -1051,10 +1184,8 @@ export const MemoryGameScreen: React.FC<MemoryGameScreenProps> = ({
         playModalCue(false, soundEffects);
         return true;
       }
-      if (
-        engine.isComplete &&
-        (finalePhase === "beat3_crest" || finalePhase === "beat4_modal")
-      ) {
+      if (engine.isComplete && finalePhase !== "idle") {
+        stopSustainedMemoryVoices(0.05);
         onBackToMemoryHome();
         return true;
       }
@@ -1101,13 +1232,19 @@ export const MemoryGameScreen: React.FC<MemoryGameScreenProps> = ({
   });
 
   useTopmostModalKeyboardLayer(
-    engine.isComplete && (finalePhase === "beat3_crest" || finalePhase === "beat4_modal"),
+    engine.isComplete && finalePhase === "beat5_dock",
     {
       id: "memory-run-summary-modal",
       priority: 45,
       containerRef: summaryModalRef,
-      onEscape: onBackToMemoryHome,
-      onBackspace: onBackToMemoryHome,
+      onEscape: () => {
+        stopSustainedMemoryVoices(0.05);
+        onBackToMemoryHome();
+      },
+      onBackspace: () => {
+        stopSustainedMemoryVoices(0.05);
+        onBackToMemoryHome();
+      },
     }
   );
 
@@ -1222,24 +1359,25 @@ export const MemoryGameScreen: React.FC<MemoryGameScreenProps> = ({
 
       if (
         engine.isComplete &&
-        finalePhase === "beat1_settle" &&
+        finalePhase !== "beat5_dock" &&
+        finalePhase !== "idle" &&
         (e.key === "Enter" || e.key === " " || e.key === "Escape")
       ) {
         e.preventDefault();
-        skipToBeat4Modal();
+        skipToBeat5();
         return;
       }
 
       if (
         engine.isComplete &&
         !engine.isTimeUp &&
-        finalePhase === "beat3_crest" &&
+        finalePhase === "beat5_dock" &&
         (e.key === "Enter" || e.key === " ")
       ) {
         const targetEl = e.target as HTMLElement | null;
         if (targetEl?.closest("button")) return;
         e.preventDefault();
-        onPlayAgain();
+        handlePlayAgainSafe();
         return;
       }
 
@@ -1332,9 +1470,9 @@ export const MemoryGameScreen: React.FC<MemoryGameScreenProps> = ({
     focusedTileIdx,
     isExternalModalOpen,
     keyboardNavActive,
-    onPlayAgain,
+    handlePlayAgainSafe,
     showHowToPlay,
-    skipToBeat4Modal,
+    skipToBeat5,
     soundEffects,
   ]);
 
@@ -1475,27 +1613,27 @@ export const MemoryGameScreen: React.FC<MemoryGameScreenProps> = ({
     engine.isComplete &&
     engine.isTimeUp &&
     engine.runSummary &&
-    finalePhase === "beat4_modal"
+    finalePhase === "beat5_dock"
   );
   const isEndGameCanvasActive = Boolean(isVictoryStageActive || isTimeUpStageActive);
-  const isCleanCanvas =
-    isTimeUpStageActive ||
-    (isWinFinaleActive &&
-      (finalePhase === "beat2_cross_dissolve" ||
-        finalePhase === "beat3_crest" ||
-        finalePhase === "beat4_modal"));
+  const isCleanCanvas = Boolean(isEndGameCanvasActive);
   const isShowDissolvingPlayOverlay =
-    isWinFinaleActive && finalePhase === "beat2_cross_dissolve" && !reducedMotion;
+    isWinFinaleActive && finalePhase === "beat2_board" && !reducedMotion && !reviewMode;
   const showGameplayContainer =
     !isTimeUpStageActive &&
     (!isWinFinaleActive ||
       finalePhase === "idle" ||
       finalePhase === "beat1_settle" ||
-      finalePhase === "beat2_cross_dissolve");
+      finalePhase === "beat2_board");
   const canTapToSkipFinale =
     isWinFinaleActive &&
-    (finalePhase === "beat1_settle" || finalePhase === "beat2_cross_dissolve");
-  const showZeroGravityCards = isCleanCanvas && !reducedMotion;
+    !reviewMode &&
+    !reducedMotion &&
+    (finalePhase === "beat1_settle" ||
+      finalePhase === "beat2_board" ||
+      finalePhase === "beat3_hero" ||
+      finalePhase === "beat4_insight");
+  const showZeroGravityCards = isVictoryStageActive && !isTimeUpStageActive && !reducedMotion;
   const finaleDisplayStandings =
     roomSubmissionState && roomSubmissionState.standings.length > 0
       ? roomSubmissionState.standings
@@ -1633,12 +1771,42 @@ export const MemoryGameScreen: React.FC<MemoryGameScreenProps> = ({
           from { opacity: 1; transform: translate3d(0, 0px, 0) scale(1); }
           to { opacity: 0; transform: translate3d(0, -14px, 0) scale(1.03); }
         }
+        @keyframes memCtaSheen {
+          0%, 72% { transform: translateX(-140%) skewX(-18deg); opacity: 0; }
+          78% { opacity: 0.35; }
+          94% { transform: translateX(260%) skewX(-18deg); opacity: 0.25; }
+          100% { transform: translateX(260%) skewX(-18deg); opacity: 0; }
+        }
         @media (prefers-reduced-motion: reduce) {
-          .mem-zero-g-card { animation: none !important; }
+          .mem-zero-g-card, .mem-cta-sheen { animation: none !important; }
         }
       `}</style>
 
-      {/* Zero-Gravity Floating Silk-Porcelain Cards (Beats 2-4, gated on visibility + reduced motion) */}
+      {/* Live Mid-Game "NEW BEST!" Non-Blocking Celebratory Shimmer Banner */}
+      {showMidGameNewBestBanner && !engine.isComplete && (
+        <motion.div
+          id="memory-midgame-new-best-banner"
+          aria-live="polite"
+          initial={reducedMotion ? { opacity: 0 } : { opacity: 0, y: -14, scale: 0.9 }}
+          animate={{ opacity: 1, y: 0, scale: 1 }}
+          exit={{ opacity: 0, y: -8 }}
+          transition={{ duration: reducedMotion ? 0.1 : 0.28, ease: [0.16, 1, 0.3, 1] }}
+          className="pointer-events-none fixed left-1/2 -translate-x-1/2 top-[calc(64px+env(safe-area-inset-top,0px))] z-40"
+        >
+          <div
+            className={`relative overflow-hidden px-4 py-1.5 rounded-full inline-flex items-center gap-1.5 text-[11px] font-black uppercase tracking-[0.14em] shadow-lg ${
+              darkMode
+                ? "bg-gradient-to-r from-amber-400 via-yellow-300 to-amber-400 text-[#1A1305] shadow-[0_8px_24px_rgba(251,191,36,0.38)]"
+                : "bg-gradient-to-r from-amber-400 via-yellow-200 to-amber-400 text-[#451A03] shadow-[0_8px_24px_rgba(245,158,11,0.34)]"
+            }`}
+          >
+            <Award className="w-3.5 h-3.5 shrink-0" />
+            <span>{t("memory_new_best")}</span>
+          </div>
+        </motion.div>
+      )}
+
+      {/* Zero-Gravity Floating Porcelain ? Tokens (Ambient Opacity: 0.14–0.22 Light / 0.16–0.24 Dark) */}
       {showZeroGravityCards && (
         <div
           id="memory-zero-gravity-space"
@@ -1647,12 +1815,13 @@ export const MemoryGameScreen: React.FC<MemoryGameScreenProps> = ({
           style={{ animation: "memZeroGFadeIn 500ms ease-out forwards" }}
         >
           {[
-            { pos: "top-[13%] left-[5%] w-14 h-16", anim: "memZeroGDriftA 6.4s ease-in-out infinite", op: darkMode ? 0.3 : 0.62 },
-            { pos: "top-[16%] right-[6%] w-12 h-14", anim: "memZeroGDriftB 7.1s ease-in-out infinite", op: darkMode ? 0.28 : 0.56 },
-            { pos: "top-[48%] left-[3%] w-11 h-14", anim: "memZeroGDriftC 6.8s ease-in-out infinite", op: darkMode ? 0.24 : 0.48 },
-            { pos: "top-[46%] right-[4%] w-14 h-16", anim: "memZeroGDriftA 7.4s ease-in-out -1.8s infinite", op: darkMode ? 0.26 : 0.54 },
-            { pos: "bottom-[14%] left-[9%] w-12 h-15", anim: "memZeroGDriftB 6.9s ease-in-out -1.1s infinite", op: darkMode ? 0.28 : 0.58 },
-            { pos: "bottom-[12%] right-[8%] w-13 h-16", anim: "memZeroGDriftC 7.6s ease-in-out -2.2s infinite", op: darkMode ? 0.3 : 0.6 },
+            { pos: "top-[12%] left-[4%] w-14 h-16", scale: 0.92, anim: "memZeroGDriftA 6.4s ease-in-out infinite", op: darkMode ? 0.22 : 0.20 },
+            { pos: "top-[15%] right-[5%] w-12 h-14", scale: 0.80, anim: "memZeroGDriftB 7.1s ease-in-out infinite", op: darkMode ? 0.19 : 0.17 },
+            { pos: "top-[42%] left-[2%] w-11 h-14", scale: 0.76, anim: "memZeroGDriftC 6.8s ease-in-out infinite", op: darkMode ? 0.16 : 0.14 },
+            { pos: "top-[44%] right-[3%] w-14 h-16", scale: 1.08, anim: "memZeroGDriftA 7.4s ease-in-out -1.8s infinite", op: darkMode ? 0.20 : 0.18 },
+            { pos: "bottom-[22%] left-[7%] w-12 h-15", scale: 0.88, anim: "memZeroGDriftB 6.9s ease-in-out -1.1s infinite", op: darkMode ? 0.18 : 0.16 },
+            { pos: "bottom-[16%] right-[6%] w-13 h-16", scale: 1.12, anim: "memZeroGDriftC 7.6s ease-in-out -2.2s infinite", op: darkMode ? 0.24 : 0.22 },
+            { pos: "top-[28%] left-[12%] w-10 h-12", scale: 0.75, anim: "memZeroGDriftB 8.1s ease-in-out -0.6s infinite", op: darkMode ? 0.17 : 0.15 },
           ].map((slot, i) => (
             <div
               key={i}
@@ -1662,13 +1831,14 @@ export const MemoryGameScreen: React.FC<MemoryGameScreenProps> = ({
                 }`}
               style={{
                 opacity: slot.op,
+                transform: `scale(${slot.scale})`,
                 animation: slot.anim,
                 animationPlayState: isPageVisible && !reducedMotion ? "running" : "paused",
               }}
             >
               <svg
                 viewBox="0 0 24 24"
-                className={`w-6 h-6 ${darkMode ? "text-[#C4B5FD]/65" : "text-[#6D5BD0]/45"}`}
+                className={`w-6 h-6 ${darkMode ? "text-[#C4B5FD]/70" : "text-[#6D5BD0]/60"}`}
                 fill="none"
               >
                 <path
@@ -1686,10 +1856,11 @@ export const MemoryGameScreen: React.FC<MemoryGameScreenProps> = ({
       )}
 
       <MemoryCrystalRain
-        active={finaleRain.active}
+        active={finaleRain.active && !reviewMode}
         burstKey={finaleRain.burstKey}
         isDarkMode={darkMode}
         emitDurationMs={2600}
+        flakeCount={finaleRain.flakeCount}
       />
 
       {canTapToSkipFinale && (
@@ -1699,7 +1870,7 @@ export const MemoryGameScreen: React.FC<MemoryGameScreenProps> = ({
           aria-label="Skip celebration to summary"
           onPointerDown={(e) => {
             e.stopPropagation();
-            skipToBeat4Modal();
+            skipToBeat5();
           }}
           className="fixed inset-0 z-[10020] bg-transparent border-0 cursor-pointer"
         />
@@ -1784,8 +1955,8 @@ export const MemoryGameScreen: React.FC<MemoryGameScreenProps> = ({
                     title={engine.isComplete ? (activeRoom ? "Room Standings" : "Run Summary") : "Multiplayer"}
                     onClick={() => {
                       if (engine.isComplete) {
-                        if (finalePhase !== "beat4_modal") {
-                          skipToBeat4Modal();
+                        if (finalePhase !== "beat5_dock") {
+                          skipToBeat5();
                           return;
                         }
                         if (activeRoom && onOpenRoomStandings && finaleDisplayStandings.length > 0) {
@@ -1934,16 +2105,15 @@ export const MemoryGameScreen: React.FC<MemoryGameScreenProps> = ({
                       <span>
                         {config.mode === "flash"
                           ? t("memory_correct_of_total", {
-                              correct: engine.flashCorrectCount,
-                              total: engine.flashTotalCount,
-                            })
+                            correct: engine.flashCorrectCount,
+                            total: engine.flashTotalCount,
+                          })
                           : t("memory_pairs_count", { count: `${engine.matchedPairs}/${engine.totalPairs}` })}
                       </span>
                       {config.mode === "flash" && engine.flashMissedCount > 0 && (
                         <span
-                          className={`px-1.5 py-0.5 rounded-full text-[10px] font-bold ${
-                            darkMode ? "bg-rose-500/20 text-rose-300" : "bg-rose-100 text-rose-700"
-                          }`}
+                          className={`px-1.5 py-0.5 rounded-full text-[10px] font-bold ${darkMode ? "bg-rose-500/20 text-rose-300" : "bg-rose-100 text-rose-700"
+                            }`}
                         >
                           {engine.flashMissedCount} {t("memory_flash_missed")}
                         </span>
@@ -2098,120 +2268,118 @@ export const MemoryGameScreen: React.FC<MemoryGameScreenProps> = ({
                             }
                             transition={{ duration: 0.32, ease: "easeInOut" }}
                           >
-                          <div
-                            className="w-full h-full relative"
-                            style={{
-                              transformStyle: "preserve-3d",
-                              transition: "transform 260ms cubic-bezier(0.34, 1.56, 0.64, 1)",
-                              transitionDelay: applyRowCascadeDelay ? `${tileRowIdx * 35}ms` : "0ms",
-                              transform: isShown
-                                ? `rotateY(180deg) scale(${isSelectedClassic || isSelectedFlash ? 1.04 : 1})`
-                                : `rotateY(0deg) scale(${isSelectedFlash || isDropHovered ? 1.04 : 1})`,
-                            }}
-                          >
-                            {/* Back Face */}
                             <div
-                              style={{ backfaceVisibility: "hidden" }}
-                              className={`absolute inset-0 rounded-[24%] flex flex-col items-center justify-center transition-colors duration-150 ${isFlashWrongTap
-                                ? darkMode
-                                  ? "bg-[#3A1E2A] ring-2 ring-rose-400/80 shadow-[inset_0_1px_0_rgba(255,255,255,0.2),0_6px_16px_rgba(244,63,94,0.28)]"
-                                  : "bg-rose-50 border border-rose-300 ring-2 ring-rose-500/80 shadow-[inset_0_1px_0_rgba(255,255,255,0.85),0_6px_16px_rgba(244,63,94,0.2)]"
-                                : isDropHovered || isSelectedFlash
-                                  ? darkMode
-                                    ? "bg-[#31284F] ring-2 ring-[#A78BFA] shadow-[inset_0_1px_0_rgba(255,255,255,0.26),inset_0_-2px_0_rgba(91,33,182,0.55),0_8px_18px_rgba(167,139,250,0.28)]"
-                                    : "bg-[#EDE9FE] border border-[#C4B5FD] ring-2 ring-[#7C3AED] shadow-[inset_0_1px_0_rgba(255,255,255,0.95),inset_0_-2px_0_rgba(167,139,250,0.55),0_8px_18px_rgba(124,58,237,0.2)]"
-                                  : darkMode
-                                    ? "bg-gradient-to-b from-[#28223E] to-[#1E1932] hover:from-[#30284A] hover:to-[#241E3B] shadow-[inset_0_1px_0_rgba(255,255,255,0.24),inset_0_-2px_0_rgba(12,9,22,0.72),0_5px_14px_rgba(0,0,0,0.42)]"
-                                    : "bg-gradient-to-b from-white to-[#F3F0FF] border border-[#DDD6FE] hover:to-[#EDE9FE] shadow-[inset_0_1px_0_rgba(255,255,255,0.95),inset_0_-2px_0_rgba(221,214,254,0.72),0_5px_14px_rgba(124,58,237,0.09)]"
-                                }`}
-                            >
-                              {isFlashWrongTap && (
-                                <span
-                                  aria-hidden="true"
-                                  className={`absolute top-1.5 right-1.5 w-4 h-4 rounded-full flex items-center justify-center ${
-                                    darkMode ? "bg-rose-500 text-white" : "bg-rose-500 text-white"
-                                  }`}
-                                >
-                                  <X className="w-2.5 h-2.5 stroke-[3]" />
-                                </span>
-                              )}
-                              <svg
-                                viewBox="0 0 24 24"
-                                aria-hidden="true"
-                                className={`${config.mode === "flash"
-                                  ? "w-[44%] h-[44%]"
-                                  : "w-[49%] h-[49%]"
-                                  } ${isFlashWrongTap
-                                    ? darkMode
-                                      ? "text-rose-300"
-                                      : "text-rose-500"
-                                    : darkMode
-                                      ? "text-[#C4B5FD]"
-                                      : "text-[#6D5BD0]"
-                                  }`}
-                                fill="none"
-                              >
-                                <path
-                                  d="M8.8 9.1a3.2 3.2 0 0 1 6.1 1.35c0 1.95-2.9 2.55-2.9 4.25"
-                                  stroke="currentColor"
-                                  strokeWidth="2.8"
-                                  strokeLinecap="round"
-                                  strokeLinejoin="round"
-                                />
-                                <circle cx="12" cy="18.25" r="1.55" fill="currentColor" />
-                              </svg>
-                              {config.mode === "flash" && tile.slotNumber !== undefined && (
-                                <span
-                                  className={`mt-0.5 text-[11px] sm:text-xs font-black tabular-nums ${isFlashWrongTap
-                                    ? darkMode
-                                      ? "text-rose-300"
-                                      : "text-rose-600"
-                                    : darkMode
-                                      ? "text-[#C4B5FD]"
-                                      : "text-[#6D28D9]"
-                                    }`}
-                                >
-                                  {tile.slotNumber}
-                                </span>
-                              )}
-                            </div>
-
-                            {/* Front Face */}
-                            <div
+                              className="w-full h-full relative"
                               style={{
-                                backfaceVisibility: "hidden",
-                                transform: "rotateY(180deg)",
+                                transformStyle: "preserve-3d",
+                                transition: "transform 260ms cubic-bezier(0.34, 1.56, 0.64, 1)",
+                                transitionDelay: applyRowCascadeDelay ? `${tileRowIdx * 35}ms` : "0ms",
+                                transform: isShown
+                                  ? `rotateY(180deg) scale(${isSelectedClassic || isSelectedFlash ? 1.04 : 1})`
+                                  : `rotateY(0deg) scale(${isSelectedFlash || isDropHovered ? 1.04 : 1})`,
                               }}
-                              className={`absolute inset-0 rounded-[24%] flex items-center justify-center transition-colors duration-150 ${tile.isMatched
-                                ? darkMode
-                                  ? "bg-[#182928] ring-2 ring-emerald-400/55 shadow-[inset_0_1px_0_rgba(255,255,255,0.26),inset_0_-2px_0_rgba(6,78,59,0.72),0_4px_14px_rgba(16,185,129,0.16)]"
-                                  : "bg-emerald-50/95 ring-2 ring-emerald-400/60 shadow-[inset_0_1px_0_rgba(255,255,255,0.26),inset_0_-2px_0_rgba(167,243,208,0.85),0_4px_14px_rgba(16,185,129,0.12)]"
-                                : isMissedCard
-                                  ? darkMode
-                                    ? "bg-[#2C1B24]/85 ring-2 ring-rose-400/45 opacity-80 shadow-[inset_0_1px_0_rgba(255,255,255,0.14)]"
-                                    : "bg-rose-50/85 ring-2 ring-rose-400/50 opacity-80 shadow-[inset_0_1px_0_rgba(255,255,255,0.45)]"
-                                  : isMismatch
-                                    ? darkMode
-                                      ? "bg-[#3A1E2A] ring-2 ring-rose-400/70 shadow-[inset_0_1px_0_rgba(255,255,255,0.26),inset_0_-2px_0_rgba(136,19,55,0.75)]"
-                                      : "bg-rose-50 ring-2 ring-rose-400/75 shadow-[inset_0_1px_0_rgba(255,255,255,0.26),inset_0_-2px_0_rgba(254,205,211,0.85)]"
-                                    : darkMode
-                                      ? "bg-[#1E2533] shadow-[inset_0_1px_0_rgba(255,255,255,0.26),inset_0_-2px_0_rgba(11,15,23,0.72),0_6px_16px_rgba(0,0,0,0.42)]"
-                                      : "bg-white shadow-[inset_0_1px_0_rgba(255,255,255,0.26),inset_0_-2px_0_rgba(216,221,232,0.8),0_6px_16px_rgba(124,58,237,0.1)]"
-                                }`}
                             >
-                              {isMissedCard && (
-                                <span
-                                  aria-hidden="true"
-                                  className={`absolute top-1.5 right-1.5 w-4 h-4 rounded-full flex items-center justify-center ${
-                                    darkMode ? "bg-rose-500/80 text-white" : "bg-rose-500 text-white"
+                              {/* Back Face */}
+                              <div
+                                style={{ backfaceVisibility: "hidden" }}
+                                className={`absolute inset-0 rounded-[24%] flex flex-col items-center justify-center transition-colors duration-150 ${isFlashWrongTap
+                                  ? darkMode
+                                    ? "bg-[#3A1E2A] ring-2 ring-rose-400/80 shadow-[inset_0_1px_0_rgba(255,255,255,0.2),0_6px_16px_rgba(244,63,94,0.28)]"
+                                    : "bg-rose-50 border border-rose-300 ring-2 ring-rose-500/80 shadow-[inset_0_1px_0_rgba(255,255,255,0.85),0_6px_16px_rgba(244,63,94,0.2)]"
+                                  : isDropHovered || isSelectedFlash
+                                    ? darkMode
+                                      ? "bg-[#31284F] ring-2 ring-[#A78BFA] shadow-[inset_0_1px_0_rgba(255,255,255,0.26),inset_0_-2px_0_rgba(91,33,182,0.55),0_8px_18px_rgba(167,139,250,0.28)]"
+                                      : "bg-[#EDE9FE] border border-[#C4B5FD] ring-2 ring-[#7C3AED] shadow-[inset_0_1px_0_rgba(255,255,255,0.95),inset_0_-2px_0_rgba(167,139,250,0.55),0_8px_18px_rgba(124,58,237,0.2)]"
+                                    : darkMode
+                                      ? "bg-gradient-to-b from-[#28223E] to-[#1E1932] hover:from-[#30284A] hover:to-[#241E3B] shadow-[inset_0_1px_0_rgba(255,255,255,0.24),inset_0_-2px_0_rgba(12,9,22,0.72),0_5px_14px_rgba(0,0,0,0.42)]"
+                                      : "bg-gradient-to-b from-white to-[#F3F0FF] border border-[#DDD6FE] hover:to-[#EDE9FE] shadow-[inset_0_1px_0_rgba(255,255,255,0.95),inset_0_-2px_0_rgba(221,214,254,0.72),0_5px_14px_rgba(124,58,237,0.09)]"
                                   }`}
+                              >
+                                {isFlashWrongTap && (
+                                  <span
+                                    aria-hidden="true"
+                                    className={`absolute top-1.5 right-1.5 w-4 h-4 rounded-full flex items-center justify-center ${darkMode ? "bg-rose-500 text-white" : "bg-rose-500 text-white"
+                                      }`}
+                                  >
+                                    <X className="w-2.5 h-2.5 stroke-[3]" />
+                                  </span>
+                                )}
+                                <svg
+                                  viewBox="0 0 24 24"
+                                  aria-hidden="true"
+                                  className={`${config.mode === "flash"
+                                    ? "w-[44%] h-[44%]"
+                                    : "w-[49%] h-[49%]"
+                                    } ${isFlashWrongTap
+                                      ? darkMode
+                                        ? "text-rose-300"
+                                        : "text-rose-500"
+                                      : darkMode
+                                        ? "text-[#C4B5FD]"
+                                        : "text-[#6D5BD0]"
+                                    }`}
+                                  fill="none"
                                 >
-                                  <X className="w-2.5 h-2.5 stroke-[3]" />
-                                </span>
-                              )}
-                              {renderTileFace(tile.item, tile.kind)}
+                                  <path
+                                    d="M8.8 9.1a3.2 3.2 0 0 1 6.1 1.35c0 1.95-2.9 2.55-2.9 4.25"
+                                    stroke="currentColor"
+                                    strokeWidth="2.8"
+                                    strokeLinecap="round"
+                                    strokeLinejoin="round"
+                                  />
+                                  <circle cx="12" cy="18.25" r="1.55" fill="currentColor" />
+                                </svg>
+                                {config.mode === "flash" && tile.slotNumber !== undefined && (
+                                  <span
+                                    className={`mt-0.5 text-[11px] sm:text-xs font-black tabular-nums ${isFlashWrongTap
+                                      ? darkMode
+                                        ? "text-rose-300"
+                                        : "text-rose-600"
+                                      : darkMode
+                                        ? "text-[#C4B5FD]"
+                                        : "text-[#6D28D9]"
+                                      }`}
+                                  >
+                                    {tile.slotNumber}
+                                  </span>
+                                )}
+                              </div>
+
+                              {/* Front Face */}
+                              <div
+                                style={{
+                                  backfaceVisibility: "hidden",
+                                  transform: "rotateY(180deg)",
+                                }}
+                                className={`absolute inset-0 rounded-[24%] flex items-center justify-center transition-colors duration-150 ${tile.isMatched
+                                  ? darkMode
+                                    ? "bg-[#182928] ring-2 ring-emerald-400/55 shadow-[inset_0_1px_0_rgba(255,255,255,0.26),inset_0_-2px_0_rgba(6,78,59,0.72),0_4px_14px_rgba(16,185,129,0.16)]"
+                                    : "bg-emerald-50/95 ring-2 ring-emerald-400/60 shadow-[inset_0_1px_0_rgba(255,255,255,0.26),inset_0_-2px_0_rgba(167,243,208,0.85),0_4px_14px_rgba(16,185,129,0.12)]"
+                                  : isMissedCard
+                                    ? darkMode
+                                      ? "bg-[#2C1B24]/85 ring-2 ring-rose-400/45 opacity-80 shadow-[inset_0_1px_0_rgba(255,255,255,0.14)]"
+                                      : "bg-rose-50/85 ring-2 ring-rose-400/50 opacity-80 shadow-[inset_0_1px_0_rgba(255,255,255,0.45)]"
+                                    : isMismatch
+                                      ? darkMode
+                                        ? "bg-[#3A1E2A] ring-2 ring-rose-400/70 shadow-[inset_0_1px_0_rgba(255,255,255,0.26),inset_0_-2px_0_rgba(136,19,55,0.75)]"
+                                        : "bg-rose-50 ring-2 ring-rose-400/75 shadow-[inset_0_1px_0_rgba(255,255,255,0.26),inset_0_-2px_0_rgba(254,205,211,0.85)]"
+                                      : darkMode
+                                        ? "bg-[#1E2533] shadow-[inset_0_1px_0_rgba(255,255,255,0.26),inset_0_-2px_0_rgba(11,15,23,0.72),0_6px_16px_rgba(0,0,0,0.42)]"
+                                        : "bg-white shadow-[inset_0_1px_0_rgba(255,255,255,0.26),inset_0_-2px_0_rgba(216,221,232,0.8),0_6px_16px_rgba(124,58,237,0.1)]"
+                                  }`}
+                              >
+                                {isMissedCard && (
+                                  <span
+                                    aria-hidden="true"
+                                    className={`absolute top-1.5 right-1.5 w-4 h-4 rounded-full flex items-center justify-center ${darkMode ? "bg-rose-500/80 text-white" : "bg-rose-500 text-white"
+                                      }`}
+                                  >
+                                    <X className="w-2.5 h-2.5 stroke-[3]" />
+                                  </span>
+                                )}
+                                {renderTileFace(tile.item, tile.kind)}
+                              </div>
                             </div>
-                          </div>
                           </motion.div>
                         </button>
                       );
@@ -2307,15 +2475,14 @@ export const MemoryGameScreen: React.FC<MemoryGameScreenProps> = ({
                 {rearrangedPairGroups.map((pairGroup) => (
                   <div
                     key={pairGroup.key}
-                    className={`relative rounded-2xl p-1 border-2 overflow-hidden ${
-                      pairGroup.isMissed
-                        ? darkMode
-                          ? "border-rose-400/75 bg-rose-500/[0.14]"
-                          : "border-rose-400 bg-rose-50/90"
-                        : darkMode
-                          ? "border-[#34D399] bg-[#34D399]/[0.12]"
-                          : "border-[#10B981] bg-[#10B981]/[0.07]"
-                    }`}
+                    className={`relative rounded-2xl p-1 border-2 overflow-hidden ${pairGroup.isMissed
+                      ? darkMode
+                        ? "border-rose-400/75 bg-rose-500/[0.14]"
+                        : "border-rose-400 bg-rose-50/90"
+                      : darkMode
+                        ? "border-[#34D399] bg-[#34D399]/[0.12]"
+                        : "border-[#10B981] bg-[#10B981]/[0.07]"
+                      }`}
                   >
                     {pairGroup.isMissed && (
                       <span
@@ -2326,32 +2493,29 @@ export const MemoryGameScreen: React.FC<MemoryGameScreenProps> = ({
                       </span>
                     )}
                     <div
-                      className={`relative grid grid-cols-2 gap-1 items-center ${
-                        pairGroup.isMissed ? "opacity-80" : ""
-                      }`}
+                      className={`relative grid grid-cols-2 gap-1 items-center ${pairGroup.isMissed ? "opacity-80" : ""
+                        }`}
                     >
                       <span
                         aria-hidden="true"
-                        className={`pointer-events-none absolute top-1 bottom-1 left-1/2 -translate-x-1/2 w-[1px] ${
-                          pairGroup.isMissed
-                            ? "bg-rose-400/35"
-                            : darkMode
-                              ? "bg-[#34D399]/30"
-                              : "bg-[#10B981]/30"
-                        }`}
+                        className={`pointer-events-none absolute top-1 bottom-1 left-1/2 -translate-x-1/2 w-[1px] ${pairGroup.isMissed
+                          ? "bg-rose-400/35"
+                          : darkMode
+                            ? "bg-[#34D399]/30"
+                            : "bg-[#10B981]/30"
+                          }`}
                       />
                       {pairGroup.tiles.map((tile) => (
                         <div
                           key={tile.uid}
-                          className={`relative w-full aspect-square rounded-[20%] flex items-center justify-center overflow-hidden ${
-                            pairGroup.isMissed
-                              ? darkMode
-                                ? "bg-[#2A1922] shadow-[inset_0_1px_0_rgba(255,255,255,0.14)]"
-                                : "bg-rose-50/90 shadow-[inset_0_1px_0_rgba(255,255,255,0.85)]"
-                              : darkMode
-                                ? "bg-[#182928] shadow-[inset_0_1px_0_rgba(255,255,255,0.2)]"
-                                : "bg-white/95 shadow-[inset_0_1px_0_rgba(255,255,255,0.9)]"
-                          }`}
+                          className={`relative w-full aspect-square rounded-[20%] flex items-center justify-center overflow-hidden ${pairGroup.isMissed
+                            ? darkMode
+                              ? "bg-[#2A1922] shadow-[inset_0_1px_0_rgba(255,255,255,0.14)]"
+                              : "bg-rose-50/90 shadow-[inset_0_1px_0_rgba(255,255,255,0.85)]"
+                            : darkMode
+                              ? "bg-[#182928] shadow-[inset_0_1px_0_rgba(255,255,255,0.2)]"
+                              : "bg-white/95 shadow-[inset_0_1px_0_rgba(255,255,255,0.9)]"
+                            }`}
                         >
                           {renderTileFace(tile.item, tile.kind)}
                         </div>
@@ -2408,44 +2572,62 @@ export const MemoryGameScreen: React.FC<MemoryGameScreenProps> = ({
             }
           }
 
+          const isBeat3Visible =
+            finalePhase === "beat3_hero" ||
+            finalePhase === "beat4_insight" ||
+            finalePhase === "beat5_dock";
+          const isBeat4Visible =
+            finalePhase === "beat4_insight" || finalePhase === "beat5_dock";
+          const isBeat5Visible = finalePhase === "beat5_dock";
+          const beatTransitionSec = reducedMotion || reviewMode ? 0 : fastSkipActive ? 0.15 : 0.28;
+
           return (
-            <motion.section
+            <div
               id="memory-victory-dock"
               aria-label="Memory Sync Victory Results"
-              initial={reducedMotion ? { opacity: 0 } : { opacity: 0, y: 42 }}
-              animate={{ opacity: 1, y: 0 }}
-              transition={
-                reducedMotion
-                  ? { duration: 0.1 }
-                  : { duration: 0.4, delay: 0.13, ease: [0.16, 1, 0.3, 1] }
-              }
-              style={{ willChange: "transform, opacity" }}
               className="relative z-20 w-full flex-1 min-h-0 flex flex-col justify-between gap-2 pt-1 pb-[max(28px,calc(env(safe-area-inset-bottom)+22px))]"
             >
-              {/* Centered Hero Score Cluster + Percentile Proof & Momentum Hooks */}
-              <div
+              {/* Beat 3 + Beat 4: Centered Hero Score Cluster + Delayed Dopamine Punchline */}
+              <motion.div
                 data-endgame-zone="hero"
-                className="flex-1 flex flex-col items-center justify-center text-center py-[clamp(12px,3dvh,28px)] gap-[clamp(6px,1.5dvh,12px)]"
+                initial={false}
+                animate={
+                  isBeat3Visible
+                    ? { opacity: 1, y: 0 }
+                    : { opacity: 0, y: 14 }
+                }
+                transition={{ duration: beatTransitionSec, ease: [0.16, 1, 0.3, 1] }}
+                style={{ willChange: "transform, opacity" }}
+                className={`flex-1 flex flex-col items-center justify-center text-center py-[clamp(12px,3dvh,28px)] gap-[clamp(6px,1.5dvh,12px)] ${
+                  isBeat3Visible ? "" : "pointer-events-none"
+                }`}
               >
                 <div className="scale-90 sm:scale-100 -my-1">
                   <MemorySculptedGlint darkMode={darkMode} uidSuffix="dock" />
                 </div>
 
                 {/* Unified Mode · Grid · Achievement / New Best / Practice Pill */}
-                <div className="flex flex-wrap items-center justify-center gap-1.5">
+                <motion.div
+                  initial={false}
+                  animate={
+                    isBeat3Visible
+                      ? { opacity: 1, scale: 1 }
+                      : { opacity: 0, scale: 0.88 }
+                  }
+                  transition={{ duration: fastSkipActive ? 0.15 : 0.24, ease: [0.16, 1, 0.3, 1] }}
+                  className="flex flex-wrap items-center justify-center gap-1.5"
+                >
                   <span
-                    className={`px-2.5 py-0.5 rounded-full text-[10px] font-black uppercase tracking-wider ${
-                      darkMode ? "bg-[#262038] text-[#DDD6FE]" : "bg-[#EFEAFF] text-[#5B21B6]"
-                    }`}
+                    className={`px-2.5 py-0.5 rounded-full text-[10px] font-black uppercase tracking-wider ${darkMode ? "bg-[#262038] text-[#DDD6FE]" : "bg-[#EFEAFF] text-[#5B21B6]"
+                      }`}
                   >
                     {modeWord} · {sizeWord}
                     {achievementTag ? ` · ${achievementTag}` : ""}
                   </span>
                   {summary.isNewBest && !summary.isExhibition && (
                     <span
-                      className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-black uppercase tracking-wider ${
-                        darkMode ? "bg-amber-400/20 text-amber-300" : "bg-amber-100 text-amber-800"
-                      }`}
+                      className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-black uppercase tracking-wider ${darkMode ? "bg-amber-400/20 text-amber-300" : "bg-amber-100 text-amber-800"
+                        }`}
                     >
                       <Award className="w-3 h-3" />
                       {t("memory_new_best")}
@@ -2453,14 +2635,13 @@ export const MemoryGameScreen: React.FC<MemoryGameScreenProps> = ({
                   )}
                   {summary.isExhibition && (
                     <span
-                      className={`px-2.5 py-0.5 rounded-full text-[10px] font-bold ${
-                        darkMode ? "bg-white/10 text-slate-300" : "bg-slate-200/80 text-slate-700"
-                      }`}
+                      className={`px-2.5 py-0.5 rounded-full text-[10px] font-bold ${darkMode ? "bg-white/10 text-slate-300" : "bg-slate-200/80 text-slate-700"
+                        }`}
                     >
                       {t("memory_practice_unranked")}
                     </span>
                   )}
-                </div>
+                </motion.div>
 
                 <h2
                   className={`text-base sm:text-lg font-black uppercase tracking-[0.14em] bg-clip-text text-transparent leading-tight ${darkMode
@@ -2471,36 +2652,46 @@ export const MemoryGameScreen: React.FC<MemoryGameScreenProps> = ({
                   {victoryHeadline}
                 </h2>
 
-                {summary.mode === "flash" ? (
-                  <div className="flex flex-col items-center gap-0.5">
-                    <p className="text-2xl sm:text-3xl font-black tabular-nums tracking-tight leading-none uppercase">
-                      {t("memory_correct_of_total", {
-                        correct: summary.flashCorrectCount ?? summary.matchedPairs,
-                        total: summary.flashTotalCount ?? summary.totalPairs,
-                      })}
-                    </p>
-                    <p
-                      className={`text-xs sm:text-sm font-extrabold tabular-nums tracking-wide ${
-                        darkMode ? "text-[#C4B5FD]" : "text-[#5B21B6]"
-                      }`}
-                    >
-                      {t("memory_score_colon", {
-                        score: `${summary.score.toLocaleString()}${
-                          summary.maxPossibleScore ? ` / ${summary.maxPossibleScore.toLocaleString()}` : ""
-                        }`,
-                      })}
-                    </p>
-                  </div>
-                ) : (
-                  <div className="flex flex-col items-center gap-0.5">
-                    <span className="text-[10px] font-black uppercase tracking-[0.16em] opacity-60 leading-none">
-                      {t("memory_score_label")}
-                    </span>
-                    <p className="text-3xl sm:text-4xl font-black tabular-nums tracking-tight leading-none">
-                      {summary.score.toLocaleString()}
-                    </p>
-                  </div>
-                )}
+                <motion.div
+                  initial={false}
+                  animate={
+                    heroScoreSettled && !reducedMotion && !reviewMode && !fastSkipActive
+                      ? { scale: [1, 1.06, 1] }
+                      : { scale: 1 }
+                  }
+                  transition={{ duration: 0.24, ease: [0.22, 1, 0.36, 1] }}
+                >
+                  {summary.mode === "flash" ? (
+                    <div className="flex flex-col items-center gap-0.5">
+                      <p className="text-2xl sm:text-3xl font-black tabular-nums tracking-tight leading-none uppercase">
+                        {t("memory_correct_of_total", {
+                          correct: summary.flashCorrectCount ?? summary.matchedPairs,
+                          total: summary.flashTotalCount ?? summary.totalPairs,
+                        })}
+                      </p>
+                      <p
+                        className={`text-xs sm:text-sm font-extrabold tabular-nums tracking-wide ${
+                          darkMode ? "text-[#C4B5FD]" : "text-[#5B21B6]"
+                        }`}
+                      >
+                        {t("memory_score_colon", {
+                          score: `${displayedVictoryScore.toLocaleString()}${
+                            summary.maxPossibleScore ? ` / ${summary.maxPossibleScore.toLocaleString()}` : ""
+                          }`,
+                        })}
+                      </p>
+                    </div>
+                  ) : (
+                    <div className="flex flex-col items-center gap-0.5">
+                      <span className="text-[10px] font-black uppercase tracking-[0.16em] opacity-60 leading-none">
+                        {t("memory_score_label")}
+                      </span>
+                      <p className="text-3xl sm:text-4xl font-black tabular-nums tracking-tight leading-none">
+                        {displayedVictoryScore.toLocaleString()}
+                      </p>
+                    </div>
+                  )}
+                </motion.div>
 
                 {activeRoom &&
                   roomSubmissionState &&
@@ -2518,26 +2709,45 @@ export const MemoryGameScreen: React.FC<MemoryGameScreenProps> = ({
                     </span>
                   )}
 
-                {/* Comparative Percentile Strip + Near-Miss / Daily Streak Hook */}
-                <div
+                {/* Beat 4: Comparative Percentile Strip + Near-Miss / Daily Streak Hook */}
+                <motion.div
                   data-endgame-zone="insight"
-                  className="w-full max-w-[340px] flex flex-col items-center gap-1 pt-0.5"
+                  initial={false}
+                  animate={
+                    isBeat4Visible
+                      ? { opacity: 1, y: 0 }
+                      : { opacity: 0, y: 10 }
+                  }
+                  transition={{ duration: fastSkipActive ? 0.15 : 0.26, ease: [0.16, 1, 0.3, 1] }}
+                  style={{ willChange: "transform, opacity" }}
+                  className={`w-full max-w-[340px] flex flex-col items-center gap-1 pt-0.5 ${
+                    isBeat4Visible ? "" : "pointer-events-none"
+                  }`}
                 >
                   {insight.kind === "faster" || insight.kind === "better" ? (
                     <div
                       id="memory-victory-percentile-pill"
-                      className={`w-full px-3 py-1.5 rounded-2xl flex items-center justify-center gap-1.5 text-xs font-extrabold ${
+                      className={`relative overflow-hidden w-full px-3 py-1.5 rounded-2xl flex items-center justify-center gap-1.5 text-xs font-extrabold ${
                         darkMode
                           ? "bg-[#252038]/90 text-[#EDE9FE] ring-1 ring-[#A78BFA]/25"
                           : "bg-white/95 text-[#4C1D95] ring-1 ring-[#7C3AED]/15 shadow-[0_4px_12px_rgba(124,58,237,0.06)]"
                       }`}
                     >
+                      {isBeat4Visible && !reducedMotion && !reviewMode && (
+                        <motion.span
+                          aria-hidden="true"
+                          initial={{ x: "-120%", opacity: 0.4 }}
+                          animate={{ x: "220%", opacity: 0 }}
+                          transition={{ duration: 0.65, ease: "easeOut" }}
+                          className="pointer-events-none absolute inset-y-0 left-0 w-1/3 bg-gradient-to-r from-transparent via-white/35 to-transparent -skew-x-12"
+                        />
+                      )}
                       {insight.kind === "faster" ? (
                         <Zap className={`w-3.5 h-3.5 shrink-0 ${darkMode ? "text-amber-300" : "text-amber-500"}`} />
                       ) : (
                         <Trophy className={`w-3.5 h-3.5 shrink-0 ${darkMode ? "text-amber-300" : "text-amber-500"}`} />
                       )}
-                      <span className="truncate">
+                      <span className="relative truncate">
                         {insight.kind === "faster"
                           ? t("memory_faster_than_pct", { pct: insight.pct })
                           : t("memory_better_than_pct", { pct: insight.pct })}
@@ -2546,27 +2756,36 @@ export const MemoryGameScreen: React.FC<MemoryGameScreenProps> = ({
                   ) : (
                     <div
                       id="memory-victory-percentile-pill"
-                      className={`w-full px-3 py-1.5 rounded-2xl flex items-center justify-center gap-2 text-xs font-bold ${
+                      className={`relative overflow-hidden w-full px-3 py-1.5 rounded-2xl flex items-center justify-center gap-2 text-xs font-bold ${
                         darkMode
                           ? "bg-[#252038]/90 text-slate-200 ring-1 ring-white/10"
                           : "bg-white/95 text-[#4C3D6B] ring-1 ring-black/5 shadow-[0_4px_12px_rgba(124,58,237,0.05)]"
                       }`}
                     >
+                      {isBeat4Visible && !reducedMotion && !reviewMode && (
+                        <motion.span
+                          aria-hidden="true"
+                          initial={{ x: "-120%", opacity: 0.35 }}
+                          animate={{ x: "220%", opacity: 0 }}
+                          transition={{ duration: 0.65, ease: "easeOut" }}
+                          className="pointer-events-none absolute inset-y-0 left-0 w-1/3 bg-gradient-to-r from-transparent via-white/30 to-transparent -skew-x-12"
+                        />
+                      )}
                       <span
-                        className={`px-2 py-0.5 rounded-full text-[10px] font-black shrink-0 ${
+                        className={`relative px-2 py-0.5 rounded-full text-[10px] font-black shrink-0 ${
                           darkMode ? "bg-emerald-500/20 text-emerald-300" : "bg-emerald-100 text-emerald-800"
                         }`}
                       >
                         {achievementTag || t("memory_solid_finish_badge")}
                       </span>
-                      <span className="truncate">
+                      <span className="relative truncate">
                         {insight.top30ScoreTarget
                           ? t("memory_reach_top_30_score", {
-                              score: insight.top30ScoreTarget.toLocaleString(),
-                            })
+                            score: insight.top30ScoreTarget.toLocaleString(),
+                          })
                           : t("memory_reach_top_30_time", {
-                              time: formatTimerMMSS(insight.top30TimeSec ?? 30),
-                            })}
+                            time: formatTimerMMSS(insight.top30TimeSec ?? 30),
+                          })}
                       </span>
                     </div>
                   )}
@@ -2575,11 +2794,10 @@ export const MemoryGameScreen: React.FC<MemoryGameScreenProps> = ({
                     <div className="flex flex-wrap items-center justify-center gap-1.5 text-[11px] font-bold">
                       {dailyStreakCount >= 1 && (
                         <span
-                          className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full ${
-                            darkMode
-                              ? "bg-amber-500/20 text-amber-200"
-                              : "bg-amber-100 text-amber-900"
-                          }`}
+                          className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full ${darkMode
+                            ? "bg-amber-500/20 text-amber-200"
+                            : "bg-amber-100 text-amber-900"
+                            }`}
                         >
                           <Flame className="w-3 h-3 shrink-0" />
                           {t("memory_day_streak_hook", { count: dailyStreakCount })}
@@ -2594,66 +2812,79 @@ export const MemoryGameScreen: React.FC<MemoryGameScreenProps> = ({
                       )}
                     </div>
                   )}
-                </div>
-              </div>
+                </motion.div>
+              </motion.div>
 
-              {/* Bottom Controls Tier: 4-Column Stat Strip + Primary Play Again + Challenge/Setup Row */}
-              <div data-endgame-zone="dock" className="shrink-0 w-full flex flex-col gap-2">
-                  {/* Single-Row 4-Column Compact Stat Strip */}
-                  <div className="grid grid-cols-4 gap-1.5 w-full">
-                    <div
-                      className={`px-1.5 py-2 rounded-xl text-center ${darkMode
-                        ? "bg-[#1D2330] shadow-[inset_0_1px_0_rgba(255,255,255,0.08)]"
-                        : "bg-white shadow-[0_4px_12px_rgba(124,58,237,0.06)]"
-                        }`}
-                    >
-                      <span className="text-[9.5px] font-bold uppercase tracking-wider opacity-60 block truncate">
-                        {t("memory_moves_label")}
-                      </span>
-                      <span className="text-sm sm:text-base font-black tabular-nums">
-                        {summary.moves}
-                      </span>
-                    </div>
-                    <div
-                      className={`px-1.5 py-2 rounded-xl text-center ${darkMode
-                        ? "bg-[#1D2330] shadow-[inset_0_1px_0_rgba(255,255,255,0.08)]"
-                        : "bg-white shadow-[0_4px_12px_rgba(124,58,237,0.06)]"
-                        }`}
-                    >
-                      <span className="text-[9.5px] font-bold uppercase tracking-wider opacity-60 block truncate">
-                        {t("timeLabel")}
-                      </span>
-                      <span className="text-sm sm:text-base font-black tabular-nums">
-                        {formatTimerMMSS(summary.elapsedSeconds)}
-                      </span>
-                    </div>
-                    <div
-                      className={`px-1.5 py-2 rounded-xl text-center ${darkMode
-                        ? "bg-[#1D2330] shadow-[inset_0_1px_0_rgba(255,255,255,0.08)]"
-                        : "bg-white shadow-[0_4px_12px_rgba(124,58,237,0.06)]"
-                        }`}
-                    >
-                      <span className="text-[9.5px] font-bold uppercase tracking-wider opacity-60 block truncate">
-                        {t("memory_accuracy_label")}
-                      </span>
-                      <span className="text-sm sm:text-base font-black tabular-nums">
-                        {summary.accuracyPct}%
-                      </span>
-                    </div>
-                    <div
-                      className={`px-1.5 py-2 rounded-xl text-center ${darkMode
-                        ? "bg-[#1D2330] shadow-[inset_0_1px_0_rgba(255,255,255,0.08)]"
-                        : "bg-white shadow-[0_4px_12px_rgba(124,58,237,0.06)]"
-                        }`}
-                    >
-                      <span className="text-[9.5px] font-bold uppercase tracking-wider opacity-60 block truncate">
-                        {t("memory_max_streak")}
-                      </span>
-                      <span className="text-sm sm:text-base font-black tabular-nums">
-                        {summary.maxStreak}×
-                      </span>
-                    </div>
+              {/* Beat 5: 4-Column Stat Strip + Earning-First Primary PLAY AGAIN + Challenge/Setup Row */}
+              <motion.div
+                data-endgame-zone="dock"
+                initial={false}
+                animate={
+                  isBeat5Visible
+                    ? { opacity: 1, y: 0 }
+                    : { opacity: 0, y: 18 }
+                }
+                transition={{ duration: fastSkipActive ? 0.15 : 0.28, ease: [0.16, 1, 0.3, 1] }}
+                style={{ willChange: "transform, opacity" }}
+                className={`shrink-0 w-full flex flex-col gap-2 ${
+                  isBeat5Visible ? "" : "pointer-events-none"
+                }`}
+              >
+                {/* Single-Row 4-Column Compact Stat Strip */}
+                <div className="grid grid-cols-4 gap-1.5 w-full">
+                  <div
+                    className={`px-1.5 py-2 rounded-xl text-center ${darkMode
+                      ? "bg-[#1D2330] shadow-[inset_0_1px_0_rgba(255,255,255,0.08)]"
+                      : "bg-white shadow-[0_4px_12px_rgba(124,58,237,0.06)]"
+                      }`}
+                  >
+                    <span className="text-[9.5px] font-bold uppercase tracking-wider opacity-60 block truncate">
+                      {t("memory_moves_label")}
+                    </span>
+                    <span className="text-sm sm:text-base font-black tabular-nums">
+                      {summary.moves}
+                    </span>
                   </div>
+                  <div
+                    className={`px-1.5 py-2 rounded-xl text-center ${darkMode
+                      ? "bg-[#1D2330] shadow-[inset_0_1px_0_rgba(255,255,255,0.08)]"
+                      : "bg-white shadow-[0_4px_12px_rgba(124,58,237,0.06)]"
+                      }`}
+                  >
+                    <span className="text-[9.5px] font-bold uppercase tracking-wider opacity-60 block truncate">
+                      {t("timeLabel")}
+                    </span>
+                    <span className="text-sm sm:text-base font-black tabular-nums">
+                      {formatTimerMMSS(summary.elapsedSeconds)}
+                    </span>
+                  </div>
+                  <div
+                    className={`px-1.5 py-2 rounded-xl text-center ${darkMode
+                      ? "bg-[#1D2330] shadow-[inset_0_1px_0_rgba(255,255,255,0.08)]"
+                      : "bg-white shadow-[0_4px_12px_rgba(124,58,237,0.06)]"
+                      }`}
+                  >
+                    <span className="text-[9.5px] font-bold uppercase tracking-wider opacity-60 block truncate">
+                      {t("memory_accuracy_label")}
+                    </span>
+                    <span className="text-sm sm:text-base font-black tabular-nums">
+                      {summary.accuracyPct}%
+                    </span>
+                  </div>
+                  <div
+                    className={`px-1.5 py-2 rounded-xl text-center ${darkMode
+                      ? "bg-[#1D2330] shadow-[inset_0_1px_0_rgba(255,255,255,0.08)]"
+                      : "bg-white shadow-[0_4px_12px_rgba(124,58,237,0.06)]"
+                      }`}
+                  >
+                    <span className="text-[9.5px] font-bold uppercase tracking-wider opacity-60 block truncate">
+                      {t("memory_max_streak")}
+                    </span>
+                    <span className="text-sm sm:text-base font-black tabular-nums">
+                      {summary.maxStreak}×
+                    </span>
+                  </div>
+                </div>
 
                   {hasVictoryLeaderboard && (
                     <button
@@ -2674,18 +2905,28 @@ export const MemoryGameScreen: React.FC<MemoryGameScreenProps> = ({
                     </button>
                   )}
 
-                  {/* Full-Width Primary CTA: PLAY AGAIN */}
+                  {/* Full-Width Primary CTA: PLAY AGAIN with Periodic Specular Sheen */}
                   <button
                     id="memory-victory-play-again-btn"
                     type="button"
-                    onClick={onPlayAgain}
-                    className={`w-full min-h-[46px] px-5 rounded-2xl border-0 font-black text-xs sm:text-sm uppercase tracking-wider inline-flex items-center justify-center gap-2 cursor-pointer transition-all active:scale-[0.98] ${darkMode
+                    onClick={handlePlayAgainSafe}
+                    className={`relative overflow-hidden w-full min-h-[46px] px-5 rounded-2xl border-0 font-black text-xs sm:text-sm uppercase tracking-wider inline-flex items-center justify-center gap-2 cursor-pointer transition-all active:scale-[0.98] ${darkMode
                       ? "bg-[#A78BFA] text-[#13111C] hover:bg-[#B8A2FF] shadow-[0_8px_22px_rgba(167,139,250,0.3)]"
                       : "bg-[#7C3AED] text-white hover:bg-[#6D28D9] shadow-[0_8px_22px_rgba(124,58,237,0.28)]"
                       }`}
                   >
-                    <RotateCcw className="w-4 h-4" />
-                    <span>{activeRoom ? t("memory_replay_room") : t("memory_play_again")}</span>
+                    {isBeat5Visible && !reducedMotion && (
+                      <span
+                        aria-hidden="true"
+                        className="mem-cta-sheen pointer-events-none absolute inset-y-0 left-0 w-1/3 bg-gradient-to-r from-transparent via-white/40 to-transparent"
+                        style={{
+                          animation: "memCtaSheen 4.5s ease-in-out infinite",
+                          animationPlayState: isPageVisible ? "running" : "paused",
+                        }}
+                      />
+                    )}
+                    <RotateCcw className="relative w-4 h-4" />
+                    <span className="relative">{activeRoom ? t("memory_replay_room") : t("memory_play_again")}</span>
                   </button>
 
                   {/* Secondary Row: Challenge a Friend + Setup */}
@@ -2707,7 +2948,11 @@ export const MemoryGameScreen: React.FC<MemoryGameScreenProps> = ({
                     <button
                       id="memory-victory-setup-btn"
                       type="button"
-                      onClick={onBackToMemoryHome}
+                      onClick={() => {
+                        stopSustainedMemoryVoices(0.05);
+                        clearFinaleTimers();
+                        onBackToMemoryHome();
+                      }}
                       className={`min-h-[42px] px-3 rounded-2xl border-0 font-bold text-xs inline-flex items-center justify-center gap-1.5 cursor-pointer transition-all active:scale-[0.98] ${darkMode
                         ? "bg-[#252C3F] text-slate-200 hover:bg-[#2E364D]"
                         : "bg-[#EFEAFF] text-[#5B21B6] hover:bg-[#E6DDFE]"
@@ -2717,8 +2962,8 @@ export const MemoryGameScreen: React.FC<MemoryGameScreenProps> = ({
                       <span>{t("memory_setup_btn")}</span>
                     </button>
                   </div>
-                </div>
-            </motion.section>
+              </motion.div>
+            </div>
           );
         })()}
 
@@ -2750,16 +2995,14 @@ export const MemoryGameScreen: React.FC<MemoryGameScreenProps> = ({
               <div className="w-full flex items-center justify-between gap-2 shrink-0">
                 <div className="flex flex-wrap items-center gap-1.5">
                   <span
-                    className={`px-2.5 py-1 rounded-full text-[10px] font-black uppercase tracking-wider ${
-                      darkMode ? "bg-rose-500/20 text-rose-200" : "bg-rose-100 text-rose-800"
-                    }`}
+                    className={`px-2.5 py-1 rounded-full text-[10px] font-black uppercase tracking-wider ${darkMode ? "bg-rose-500/20 text-rose-200" : "bg-rose-100 text-rose-800"
+                      }`}
                   >
                     {t("memory_time_up_title")}
                   </span>
                   <span
-                    className={`px-2.5 py-1 rounded-full text-[10px] font-bold uppercase tracking-wider ${
-                      darkMode ? "bg-[#262038] text-[#DDD6FE]" : "bg-[#EFEAFF] text-[#5B21B6]"
-                    }`}
+                    className={`px-2.5 py-1 rounded-full text-[10px] font-bold uppercase tracking-wider ${darkMode ? "bg-[#262038] text-[#DDD6FE]" : "bg-[#EFEAFF] text-[#5B21B6]"
+                      }`}
                   >
                     {timeUpModeWord} · {timeUpSizeWord}
                   </span>
@@ -2769,11 +3012,10 @@ export const MemoryGameScreen: React.FC<MemoryGameScreenProps> = ({
                   type="button"
                   aria-label={t("close")}
                   onClick={onBackToMemoryHome}
-                  className={`min-w-[44px] min-h-[44px] rounded-full border-0 flex items-center justify-center cursor-pointer transition-all active:scale-90 ${
-                    darkMode
-                      ? "bg-[#252C3F]/80 text-slate-200 hover:bg-[#2E364D]"
-                      : "bg-white text-[#4C3D6B] hover:bg-[#EFEAFF] shadow-sm"
-                  }`}
+                  className={`min-w-[44px] min-h-[44px] rounded-full border-0 flex items-center justify-center cursor-pointer transition-all active:scale-90 ${darkMode
+                    ? "bg-[#252C3F]/80 text-slate-200 hover:bg-[#2E364D]"
+                    : "bg-white text-[#4C3D6B] hover:bg-[#EFEAFF] shadow-sm"
+                    }`}
                 >
                   <X className="w-4 h-4" />
                 </button>
@@ -2782,9 +3024,8 @@ export const MemoryGameScreen: React.FC<MemoryGameScreenProps> = ({
               {/* Centered Progress Summary & Plain Score */}
               <div className="flex-1 flex flex-col items-center justify-center text-center py-[clamp(12px,3dvh,28px)] gap-2">
                 <div
-                  className={`w-14 h-14 rounded-3xl flex items-center justify-center ${
-                    darkMode ? "bg-rose-500/15 text-rose-300" : "bg-rose-100 text-rose-600"
-                  }`}
+                  className={`w-14 h-14 rounded-3xl flex items-center justify-center ${darkMode ? "bg-rose-500/15 text-rose-300" : "bg-rose-100 text-rose-600"
+                    }`}
                 >
                   <Clock className="w-7 h-7" />
                 </div>
@@ -2794,12 +3035,12 @@ export const MemoryGameScreen: React.FC<MemoryGameScreenProps> = ({
                 <p className="text-sm font-bold tabular-nums opacity-75">
                   {summary.mode === "flash"
                     ? t("memory_correct_of_total", {
-                        correct: summary.flashCorrectCount ?? summary.matchedPairs,
-                        total: summary.flashTotalCount ?? summary.totalPairs,
-                      })
+                      correct: summary.flashCorrectCount ?? summary.matchedPairs,
+                      total: summary.flashTotalCount ?? summary.totalPairs,
+                    })
                     : t("memory_pairs_count", {
-                        count: `${summary.matchedPairs}/${summary.totalPairs}`,
-                      })}
+                      count: `${summary.matchedPairs}/${summary.totalPairs}`,
+                    })}
                 </p>
                 <div className="flex flex-col items-center gap-0.5 pt-1">
                   <span className="text-[10px] font-black uppercase tracking-[0.16em] opacity-60 leading-none">
@@ -2815,11 +3056,10 @@ export const MemoryGameScreen: React.FC<MemoryGameScreenProps> = ({
               <div className="shrink-0 w-full flex flex-col gap-2">
                 <div className="grid grid-cols-4 gap-1.5 w-full">
                   <div
-                    className={`px-1.5 py-2 rounded-xl text-center ${
-                      darkMode
-                        ? "bg-[#1D2330] shadow-[inset_0_1px_0_rgba(255,255,255,0.08)]"
-                        : "bg-white shadow-[0_4px_12px_rgba(124,58,237,0.06)]"
-                    }`}
+                    className={`px-1.5 py-2 rounded-xl text-center ${darkMode
+                      ? "bg-[#1D2330] shadow-[inset_0_1px_0_rgba(255,255,255,0.08)]"
+                      : "bg-white shadow-[0_4px_12px_rgba(124,58,237,0.06)]"
+                      }`}
                   >
                     <span className="text-[9.5px] font-bold uppercase tracking-wider opacity-60 block truncate">
                       {t("memory_moves_label")}
@@ -2829,11 +3069,10 @@ export const MemoryGameScreen: React.FC<MemoryGameScreenProps> = ({
                     </span>
                   </div>
                   <div
-                    className={`px-1.5 py-2 rounded-xl text-center ${
-                      darkMode
-                        ? "bg-[#1D2330] shadow-[inset_0_1px_0_rgba(255,255,255,0.08)]"
-                        : "bg-white shadow-[0_4px_12px_rgba(124,58,237,0.06)]"
-                    }`}
+                    className={`px-1.5 py-2 rounded-xl text-center ${darkMode
+                      ? "bg-[#1D2330] shadow-[inset_0_1px_0_rgba(255,255,255,0.08)]"
+                      : "bg-white shadow-[0_4px_12px_rgba(124,58,237,0.06)]"
+                      }`}
                   >
                     <span className="text-[9.5px] font-bold uppercase tracking-wider opacity-60 block truncate">
                       {t("timeLabel")}
@@ -2843,11 +3082,10 @@ export const MemoryGameScreen: React.FC<MemoryGameScreenProps> = ({
                     </span>
                   </div>
                   <div
-                    className={`px-1.5 py-2 rounded-xl text-center ${
-                      darkMode
-                        ? "bg-[#1D2330] shadow-[inset_0_1px_0_rgba(255,255,255,0.08)]"
-                        : "bg-white shadow-[0_4px_12px_rgba(124,58,237,0.06)]"
-                    }`}
+                    className={`px-1.5 py-2 rounded-xl text-center ${darkMode
+                      ? "bg-[#1D2330] shadow-[inset_0_1px_0_rgba(255,255,255,0.08)]"
+                      : "bg-white shadow-[0_4px_12px_rgba(124,58,237,0.06)]"
+                      }`}
                   >
                     <span className="text-[9.5px] font-bold uppercase tracking-wider opacity-60 block truncate">
                       {t("memory_accuracy_label")}
@@ -2857,11 +3095,10 @@ export const MemoryGameScreen: React.FC<MemoryGameScreenProps> = ({
                     </span>
                   </div>
                   <div
-                    className={`px-1.5 py-2 rounded-xl text-center ${
-                      darkMode
-                        ? "bg-[#1D2330] shadow-[inset_0_1px_0_rgba(255,255,255,0.08)]"
-                        : "bg-white shadow-[0_4px_12px_rgba(124,58,237,0.06)]"
-                    }`}
+                    className={`px-1.5 py-2 rounded-xl text-center ${darkMode
+                      ? "bg-[#1D2330] shadow-[inset_0_1px_0_rgba(255,255,255,0.08)]"
+                      : "bg-white shadow-[0_4px_12px_rgba(124,58,237,0.06)]"
+                      }`}
                   >
                     <span className="text-[9.5px] font-bold uppercase tracking-wider opacity-60 block truncate">
                       {t("memory_max_streak")}
@@ -2885,11 +3122,10 @@ export const MemoryGameScreen: React.FC<MemoryGameScreenProps> = ({
                           : roomStandings
                       )
                     }
-                    className={`w-full min-h-[38px] rounded-full border font-bold text-xs uppercase tracking-wider inline-flex items-center justify-center gap-1.5 cursor-pointer ${
-                      darkMode
-                        ? "bg-[#A78BFA]/[0.18] border-[#A78BFA]/45 text-[#DDD6FE]"
-                        : "bg-[#8B5CF6]/[0.14] border-[#8B5CF6]/40 text-[#5B21B6]"
-                    }`}
+                    className={`w-full min-h-[38px] rounded-full border font-bold text-xs uppercase tracking-wider inline-flex items-center justify-center gap-1.5 cursor-pointer ${darkMode
+                      ? "bg-[#A78BFA]/[0.18] border-[#A78BFA]/45 text-[#DDD6FE]"
+                      : "bg-[#8B5CF6]/[0.14] border-[#8B5CF6]/40 text-[#5B21B6]"
+                      }`}
                   >
                     <Users className="w-4 h-4" />
                     <span>{t("memory_view_leaderboard")}</span>
@@ -2900,11 +3136,10 @@ export const MemoryGameScreen: React.FC<MemoryGameScreenProps> = ({
                   id="memory-times-up-try-again-btn"
                   type="button"
                   onClick={onPlayAgain}
-                  className={`w-full min-h-[46px] px-5 rounded-2xl border-0 font-black text-xs sm:text-sm uppercase tracking-wider inline-flex items-center justify-center gap-2 cursor-pointer transition-all active:scale-[0.98] ${
-                    darkMode
-                      ? "bg-[#A78BFA] text-[#13111C] hover:bg-[#B8A2FF] shadow-[0_8px_22px_rgba(167,139,250,0.3)]"
-                      : "bg-[#7C3AED] text-white hover:bg-[#6D28D9] shadow-[0_8px_22px_rgba(124,58,237,0.28)]"
-                  }`}
+                  className={`w-full min-h-[46px] px-5 rounded-2xl border-0 font-black text-xs sm:text-sm uppercase tracking-wider inline-flex items-center justify-center gap-2 cursor-pointer transition-all active:scale-[0.98] ${darkMode
+                    ? "bg-[#A78BFA] text-[#13111C] hover:bg-[#B8A2FF] shadow-[0_8px_22px_rgba(167,139,250,0.3)]"
+                    : "bg-[#7C3AED] text-white hover:bg-[#6D28D9] shadow-[0_8px_22px_rgba(124,58,237,0.28)]"
+                    }`}
                 >
                   <RotateCcw className="w-4 h-4" />
                   <span>{t("memory_try_again")}</span>
@@ -2916,11 +3151,10 @@ export const MemoryGameScreen: React.FC<MemoryGameScreenProps> = ({
                       id="memory-times-up-challenge-btn"
                       type="button"
                       onClick={onOpenMultiplayer}
-                      className={`min-h-[42px] px-3 rounded-2xl border-0 font-bold text-xs inline-flex items-center justify-center gap-1.5 cursor-pointer transition-all active:scale-[0.98] ${
-                        darkMode
-                          ? "bg-[#252C3F] text-[#DDD6FE] hover:bg-[#2E364D]"
-                          : "bg-white text-[#5B21B6] hover:bg-[#F3EEFF] shadow-[0_4px_12px_rgba(124,58,237,0.07)]"
-                      }`}
+                      className={`min-h-[42px] px-3 rounded-2xl border-0 font-bold text-xs inline-flex items-center justify-center gap-1.5 cursor-pointer transition-all active:scale-[0.98] ${darkMode
+                        ? "bg-[#252C3F] text-[#DDD6FE] hover:bg-[#2E364D]"
+                        : "bg-white text-[#5B21B6] hover:bg-[#F3EEFF] shadow-[0_4px_12px_rgba(124,58,237,0.07)]"
+                        }`}
                     >
                       <Users className="w-3.5 h-3.5 shrink-0" />
                       <span className="truncate">{t("memory_challenge_friend_btn")}</span>
@@ -2929,11 +3163,10 @@ export const MemoryGameScreen: React.FC<MemoryGameScreenProps> = ({
                   <button
                     type="button"
                     onClick={onBackToMemoryHome}
-                    className={`min-h-[42px] px-3 rounded-2xl border-0 font-bold text-xs inline-flex items-center justify-center gap-1.5 cursor-pointer transition-all active:scale-[0.98] ${
-                      darkMode
-                        ? "bg-[#252C3F] text-slate-200 hover:bg-[#2E364D]"
-                        : "bg-[#EFEAFF] text-[#5B21B6] hover:bg-[#E6DDFE]"
-                    }`}
+                    className={`min-h-[42px] px-3 rounded-2xl border-0 font-bold text-xs inline-flex items-center justify-center gap-1.5 cursor-pointer transition-all active:scale-[0.98] ${darkMode
+                      ? "bg-[#252C3F] text-slate-200 hover:bg-[#2E364D]"
+                      : "bg-[#EFEAFF] text-[#5B21B6] hover:bg-[#E6DDFE]"
+                      }`}
                   >
                     <Home className="w-3.5 h-3.5 shrink-0" />
                     <span>{t("memory_setup_btn")}</span>
