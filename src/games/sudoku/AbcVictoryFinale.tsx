@@ -113,6 +113,14 @@ interface AbcDiffPalette {
   ctaSecondaryBg: string;
   ctaSecondaryText: string;
   accentHex: string;
+  jumboRowBg: string;
+  jumboRowBorder: string;
+  jumboRowRing: string;
+  jumboRowTopRing: string;
+  jumboSubText: string;
+  jumboSubTextMuted: string;
+  jumboShadow: string;
+  jumboTopShadow: string;
 }
 
 interface AbcZeroGravitySlot {
@@ -227,6 +235,14 @@ const ABC_DIFFICULTY_THEMES: Record<Difficulty, { light: AbcDiffPalette; dark: A
       ctaSecondaryBg: "bg-[#D1FAE5] hover:bg-[#A7F3D0]",
       ctaSecondaryText: "text-[#065F46]",
       accentHex: "#059669",
+      jumboRowBg: "bg-emerald-50/90",
+      jumboRowBorder: "border-l-[3px] border-emerald-500",
+      jumboRowRing: "ring-emerald-400/35",
+      jumboRowTopRing: "ring-emerald-400/45",
+      jumboSubText: "text-emerald-700",
+      jumboSubTextMuted: "text-emerald-800/80",
+      jumboShadow: "shadow-[0_4px_14px_rgba(16,185,129,0.10)]",
+      jumboTopShadow: "shadow-[0_6px_18px_rgba(16,185,129,0.16)]",
     },
     dark: {
       backdrop: "bg-[#0B1612]",
@@ -244,6 +260,14 @@ const ABC_DIFFICULTY_THEMES: Record<Difficulty, { light: AbcDiffPalette; dark: A
       ctaSecondaryBg: "bg-[#064E3B] hover:bg-[#065F46]",
       ctaSecondaryText: "text-[#D1FAE5]",
       accentHex: "#34D399",
+      jumboRowBg: "bg-emerald-500/15",
+      jumboRowBorder: "border-l-[3px] border-emerald-400",
+      jumboRowRing: "ring-emerald-400/30",
+      jumboRowTopRing: "ring-emerald-400/40",
+      jumboSubText: "text-emerald-300",
+      jumboSubTextMuted: "text-emerald-200/85",
+      jumboShadow: "shadow-[0_4px_14px_rgba(16,185,129,0.12)]",
+      jumboTopShadow: "shadow-[0_0_22px_rgba(52,211,153,0.20)]",
     },
   },
   MEDIUM: {
@@ -263,6 +287,14 @@ const ABC_DIFFICULTY_THEMES: Record<Difficulty, { light: AbcDiffPalette; dark: A
       ctaSecondaryBg: "bg-[#FEF3C7] hover:bg-[#FDE68A]",
       ctaSecondaryText: "text-[#854D0E]",
       accentHex: "#D97706",
+      jumboRowBg: "bg-amber-50/90",
+      jumboRowBorder: "border-l-[3px] border-amber-500",
+      jumboRowRing: "ring-amber-400/35",
+      jumboRowTopRing: "ring-amber-400/50",
+      jumboSubText: "text-amber-800",
+      jumboSubTextMuted: "text-amber-800/80",
+      jumboShadow: "shadow-[0_4px_14px_rgba(217,119,6,0.10)]",
+      jumboTopShadow: "shadow-[0_6px_18px_rgba(217,119,6,0.16)]",
     },
     dark: {
       backdrop: "bg-[#171209]",
@@ -280,6 +312,14 @@ const ABC_DIFFICULTY_THEMES: Record<Difficulty, { light: AbcDiffPalette; dark: A
       ctaSecondaryBg: "bg-[#451A03] hover:bg-[#713F12]",
       ctaSecondaryText: "text-[#FEF08A]",
       accentHex: "#FBBF24",
+      jumboRowBg: "bg-amber-500/15",
+      jumboRowBorder: "border-l-[3px] border-amber-400",
+      jumboRowRing: "ring-amber-400/30",
+      jumboRowTopRing: "ring-amber-400/45",
+      jumboSubText: "text-amber-300",
+      jumboSubTextMuted: "text-amber-200/85",
+      jumboShadow: "shadow-[0_4px_14px_rgba(245,158,11,0.12)]",
+      jumboTopShadow: "shadow-[0_0_22px_rgba(251,191,36,0.20)]",
     },
   },
   HARD: {
@@ -299,6 +339,14 @@ const ABC_DIFFICULTY_THEMES: Record<Difficulty, { light: AbcDiffPalette; dark: A
       ctaSecondaryBg: "bg-[#F3E8FF] hover:bg-[#E9D5FF]",
       ctaSecondaryText: "text-[#6B21A8]",
       accentHex: "#7C3AED",
+      jumboRowBg: "bg-purple-50/90",
+      jumboRowBorder: "border-l-[3px] border-purple-500",
+      jumboRowRing: "ring-purple-400/35",
+      jumboRowTopRing: "ring-purple-400/50",
+      jumboSubText: "text-purple-700",
+      jumboSubTextMuted: "text-purple-800/80",
+      jumboShadow: "shadow-[0_4px_14px_rgba(124,58,237,0.10)]",
+      jumboTopShadow: "shadow-[0_6px_18px_rgba(124,58,237,0.16)]",
     },
     dark: {
       backdrop: "bg-[#130F1D]",
@@ -316,6 +364,14 @@ const ABC_DIFFICULTY_THEMES: Record<Difficulty, { light: AbcDiffPalette; dark: A
       ctaSecondaryBg: "bg-[#2E1065] hover:bg-[#3B0764]",
       ctaSecondaryText: "text-[#E9D5FF]",
       accentHex: "#A78BFA",
+      jumboRowBg: "bg-purple-500/15",
+      jumboRowBorder: "border-l-[3px] border-purple-400",
+      jumboRowRing: "ring-purple-400/30",
+      jumboRowTopRing: "ring-purple-400/45",
+      jumboSubText: "text-purple-300",
+      jumboSubTextMuted: "text-purple-200/85",
+      jumboShadow: "shadow-[0_4px_14px_rgba(168,85,247,0.12)]",
+      jumboTopShadow: "shadow-[0_0_22px_rgba(167,139,250,0.22)]",
     },
   },
   EXPERT: {
@@ -335,6 +391,14 @@ const ABC_DIFFICULTY_THEMES: Record<Difficulty, { light: AbcDiffPalette; dark: A
       ctaSecondaryBg: "bg-[#FFE4E6] hover:bg-[#FECDD3]",
       ctaSecondaryText: "text-[#9D174D]",
       accentHex: "#E11D48",
+      jumboRowBg: "bg-rose-50/90",
+      jumboRowBorder: "border-l-[3px] border-rose-500",
+      jumboRowRing: "ring-rose-400/35",
+      jumboRowTopRing: "ring-rose-400/50",
+      jumboSubText: "text-rose-700",
+      jumboSubTextMuted: "text-rose-800/80",
+      jumboShadow: "shadow-[0_4px_14px_rgba(225,29,72,0.10)]",
+      jumboTopShadow: "shadow-[0_6px_18px_rgba(225,29,72,0.16)]",
     },
     dark: {
       backdrop: "bg-[#190C12]",
@@ -352,6 +416,14 @@ const ABC_DIFFICULTY_THEMES: Record<Difficulty, { light: AbcDiffPalette; dark: A
       ctaSecondaryBg: "bg-[#4C0519] hover:bg-[#881337]",
       ctaSecondaryText: "text-[#FECDD3]",
       accentHex: "#FB7185",
+      jumboRowBg: "bg-rose-500/15",
+      jumboRowBorder: "border-l-[3px] border-rose-400",
+      jumboRowRing: "ring-rose-400/30",
+      jumboRowTopRing: "ring-rose-400/45",
+      jumboSubText: "text-rose-300",
+      jumboSubTextMuted: "text-rose-200/85",
+      jumboShadow: "shadow-[0_4px_14px_rgba(244,63,94,0.12)]",
+      jumboTopShadow: "shadow-[0_0_22px_rgba(251,113,133,0.22)]",
     },
   },
 };
@@ -466,34 +538,129 @@ const ABC_FROST_ACCENT: Record<
   },
 };
 
-function calculateAbcSolvePercentile(
-  diff: Difficulty,
-  timeSec: number
-): { fasterThanPercent: number; topPercent: number } {
-  const safe = Math.max(0, timeSec);
-  const anchors: Record<Difficulty, { fast95: number; median50: number; slow12: number }> = {
-    EASY: { fast95: 45, median50: 120, slow12: 260 },
-    MEDIUM: { fast95: 95, median50: 240, slow12: 480 },
-    HARD: { fast95: 180, median50: 420, slow12: 840 },
-    EXPERT: { fast95: 270, median50: 600, slow12: 1200 },
-  };
-  const { fast95, median50, slow12 } = anchors[diff] || anchors.EASY;
+interface AbcPercentileCurve {
+  fastSec: number;
+  midHighSec: number;
+  midHighPct: number;
+  midLowSec: number;
+  midLowPct: number;
+  top30TargetSec: number;
+  slow18Sec: number;
+}
 
-  let rawPct: number;
-  if (safe <= fast95) {
-    rawPct = 95 + (1 - safe / fast95) * 4;
-  } else if (safe <= median50) {
-    rawPct = 50 + ((median50 - safe) / (median50 - fast95)) * 45;
-  } else if (safe <= slow12) {
-    rawPct = 12 + ((slow12 - safe) / (slow12 - median50)) * 38;
+const ABC_PERCENTILE_CURVES: Record<Difficulty, AbcPercentileCurve> = {
+  EASY: {
+    fastSec: 45,
+    midHighSec: 75,
+    midHighPct: 91,
+    midLowSec: 105,
+    midLowPct: 83,
+    top30TargetSec: 140,
+    slow18Sec: 280,
+  },
+  MEDIUM: {
+    fastSec: 95,
+    midHighSec: 135,
+    midHighPct: 90,
+    midLowSec: 180,
+    midLowPct: 81,
+    top30TargetSec: 230,
+    slow18Sec: 460,
+  },
+  HARD: {
+    fastSec: 150,
+    midHighSec: 210,
+    midHighPct: 90,
+    midLowSec: 285,
+    midLowPct: 80,
+    top30TargetSec: 360,
+    slow18Sec: 720,
+  },
+  EXPERT: {
+    fastSec: 220,
+    midHighSec: 315,
+    midHighPct: 90,
+    midLowSec: 425,
+    midLowPct: 80,
+    top30TargetSec: 540,
+    slow18Sec: 1080,
+  },
+};
+
+const EXTRA_TIER_CURVE: AbcPercentileCurve = {
+  fastSec: 320,
+  midHighSec: 455,
+  midHighPct: 90,
+  midLowSec: 615,
+  midLowPct: 80,
+  top30TargetSec: 780,
+  slow18Sec: 1560,
+};
+
+function calculateAbcSolvePercentile(
+  diff: Difficulty | string,
+  timeSec: number,
+  mistakes = 0,
+  hintsUsed = 0
+): {
+  fasterThanPercent: number;
+  topPercent: number;
+  top30TargetSec: number;
+  isTop30OrBetter: boolean;
+  sub70BarPercent: number;
+} {
+  const safe = Math.max(0, Number.isFinite(timeSec) ? timeSec : 0);
+  const key = String(diff || "EASY").toUpperCase();
+  const curve =
+    key in ABC_PERCENTILE_CURVES
+      ? ABC_PERCENTILE_CURVES[key as Difficulty]
+      : EXTRA_TIER_CURVE;
+
+  const {
+    fastSec,
+    midHighSec,
+    midHighPct,
+    midLowSec,
+    midLowPct,
+    top30TargetSec,
+    slow18Sec,
+  } = curve;
+
+  let basePct: number;
+  if (safe <= fastSec) {
+    basePct = 98 + (1 - safe / fastSec);
+  } else if (safe <= midHighSec) {
+    basePct =
+      midHighPct +
+      ((midHighSec - safe) / (midHighSec - fastSec)) * (98 - midHighPct);
+  } else if (safe <= midLowSec) {
+    basePct =
+      midLowPct +
+      ((midLowSec - safe) / (midLowSec - midHighSec)) * (midHighPct - midLowPct);
+  } else if (safe <= top30TargetSec) {
+    basePct =
+      70 + ((top30TargetSec - safe) / (top30TargetSec - midLowSec)) * (midLowPct - 70);
+  } else if (safe <= slow18Sec) {
+    basePct = 18 + ((slow18Sec - safe) / (slow18Sec - top30TargetSec)) * (70 - 18);
   } else {
-    rawPct = 12;
+    basePct = 18;
   }
 
-  const fasterThanPercent = Math.max(12, Math.min(99, Math.round(rawPct)));
+  const flawlessBonus = mistakes === 0 && hintsUsed === 0 ? 2 : 0;
+  const fasterThanPercent = Math.max(18, Math.min(99, Math.round(basePct) + flawlessBonus));
+  const topPercent = Math.max(1, 100 - fasterThanPercent);
+  const isTop30OrBetter = fasterThanPercent >= 70;
+  const sub70BarPercent = Math.max(
+    24,
+    Math.min(68, Math.round((top30TargetSec / Math.max(safe, top30TargetSec + 1)) * 68))
+  );
+
   return {
     fasterThanPercent,
-    topPercent: Math.max(1, 100 - fasterThanPercent),
+    topPercent,
+    top30TargetSec,
+    isTop30OrBetter,
+    sub70BarPercent,
   };
 }
 
@@ -1185,7 +1352,12 @@ export const AbcVictoryFinale: React.FC<AbcVictoryFinaleProps> = ({
 
   // Solo ABC past runs sorted fastest-first + deterministic percentile benchmark (computed before Beats)
   const { soloRunsSorted, currentRunRank, nearMissTargetRank, gapToTargetSec, abcPercentile } = useMemo(() => {
-    const percentile = calculateAbcSolvePercentile(activeDiff, sessionSeconds);
+    const percentile = calculateAbcSolvePercentile(
+      activeDiff,
+      sessionSeconds,
+      boardState?.currentMistakesCount ?? 0,
+      boardState?.hintsCount ?? 0
+    );
     if (isMultiplayer) {
       return {
         soloRunsSorted: [] as AbcSoloRunItem[],
@@ -1268,7 +1440,15 @@ export const AbcVictoryFinale: React.FC<AbcVictoryFinaleProps> = ({
       gapToTargetSec: Math.max(0, sessionSeconds - targetTime),
       abcPercentile: percentile,
     };
-  }, [activeDiff, bestTime, completedGames, isMultiplayer, sessionSeconds]);
+  }, [
+    activeDiff,
+    bestTime,
+    boardState?.currentMistakesCount,
+    boardState?.hintsCount,
+    completedGames,
+    isMultiplayer,
+    sessionSeconds,
+  ]);
 
   const isTopSpotSlam = Boolean(
     !isMultiplayer &&
@@ -1937,7 +2117,7 @@ export const AbcVictoryFinale: React.FC<AbcVictoryFinaleProps> = ({
             ? { duration: 0.08 }
             : { duration: 0.28, ease: [0.22, 1, 0.36, 1] }
         }
-        className={`fixed inset-0 z-[10010] w-full h-[100dvh] flex flex-col items-center justify-center overflow-y-auto overscroll-contain pt-[max(44px,calc(env(safe-area-inset-top,0px)+24px))] pb-[max(24px,calc(env(safe-area-inset-bottom,0px)+18px))] select-none ${theme.backdrop}`}
+        className={`fixed inset-0 z-[10010] w-full h-[100dvh] flex flex-col items-center justify-center overflow-y-auto overscroll-contain pt-[max(36px,calc(env(safe-area-inset-top,0px)+14px))] pb-[max(22px,calc(env(safe-area-inset-bottom,0px)+16px))] select-none ${theme.backdrop}`}
       >
         <style>{`
           @keyframes abcZeroGDriftA {
@@ -2188,7 +2368,7 @@ export const AbcVictoryFinale: React.FC<AbcVictoryFinaleProps> = ({
             className="w-full flex flex-col items-center"
           >
             {/* Unified Hero Score Cluster */}
-            <div className="mt-3 w-full flex flex-col items-center text-center gap-1">
+            <div className="mt-[clamp(18px,2.6dvh,26px)] w-full flex flex-col items-center text-center gap-1">
               {/* Mode & Achievement Pill directly unified above PUZZLE SOLVED! */}
               <div className="flex flex-wrap items-center justify-center gap-1.5">
                 <span
@@ -2216,9 +2396,8 @@ export const AbcVictoryFinale: React.FC<AbcVictoryFinaleProps> = ({
                 <div className="flex items-center justify-center gap-1.5 mt-0.5">
                   {isNewRecordAchieved || (isMultiplayer && myRank === 1) ? (
                     <Trophy
-                      className={`w-4 h-4 shrink-0 ${
-                        darkMode ? "text-amber-300" : "text-amber-600"
-                      }`}
+                      className={`w-4 h-4 shrink-0 ${darkMode ? "text-amber-300" : "text-amber-600"
+                        }`}
                       strokeWidth={2.3}
                     />
                   ) : (
@@ -2229,15 +2408,14 @@ export const AbcVictoryFinale: React.FC<AbcVictoryFinaleProps> = ({
                     />
                   )}
                   <h2
-                    className={`text-xs sm:text-sm font-black uppercase tracking-[0.14em] leading-none ${
-                      isNewRecordAchieved && !isMultiplayer
-                        ? darkMode
-                          ? "text-amber-300"
-                          : "text-amber-700"
-                        : darkMode
-                          ? "text-stone-200"
-                          : "text-stone-700"
-                    }`}
+                    className={`text-xs sm:text-sm font-black uppercase tracking-[0.14em] leading-none ${isNewRecordAchieved && !isMultiplayer
+                      ? darkMode
+                        ? "text-amber-300"
+                        : "text-amber-700"
+                      : darkMode
+                        ? "text-stone-200"
+                        : "text-stone-700"
+                      }`}
                   >
                     {headlineText}
                   </h2>
@@ -2247,7 +2425,7 @@ export const AbcVictoryFinale: React.FC<AbcVictoryFinaleProps> = ({
               {/* Hero Time (40–48px ExtraBold, tabular-nums) */}
               <div
                 id="abc-victory-hero-time"
-                className={`text-[40px] sm:text-[46px] font-extrabold tracking-tight leading-none tabular-nums ${darkMode ? "text-white" : "text-stone-900"
+                className={`mt-[clamp(8px,1.2dvh,12px)] mb-[clamp(8px,1.2dvh,12px)] text-[40px] sm:text-[46px] font-extrabold tracking-tight leading-[1.08] tabular-nums ${darkMode ? "text-white" : "text-stone-900"
                   }`}
                 style={{ fontVariantNumeric: "tabular-nums" }}
               >
@@ -2309,7 +2487,7 @@ export const AbcVictoryFinale: React.FC<AbcVictoryFinaleProps> = ({
             {/* Beat B + Beat C: Frosted Percentile Card + Inline 3-Row Solo Podium (OR Multiplayer Room Standings) */}
             {!isMultiplayer ? (
               <div
-                className={`mt-3 w-full rounded-2xl px-3.5 py-2.5 flex flex-col gap-2 text-left transition-[opacity,transform] ${isSkipping || instantReveal ? "duration-[150ms]" : "duration-[280ms]"
+                className={`mt-[clamp(18px,2.6dvh,26px)] w-full rounded-2xl px-3.5 py-2.5 flex flex-col gap-2 text-left transition-[opacity,transform] ${isSkipping || instantReveal ? "duration-[150ms]" : "duration-[280ms]"
                   } ease-out ${cardVisible ? "opacity-100 translate-y-0" : "opacity-0 translate-y-2.5"} ${darkMode ? frostTheme.darkCard : frostTheme.lightCard
                   }`}
               >
@@ -2325,7 +2503,11 @@ export const AbcVictoryFinale: React.FC<AbcVictoryFinaleProps> = ({
                       className={`text-[11.5px] font-semibold truncate tabular-nums ${darkMode ? "text-stone-100" : "text-stone-800"
                         }`}
                     >
-                      {t("abc_faster_than_players", { pct: pctAnimatedValue })}
+                      {abcPercentile.isTop30OrBetter
+                        ? t("abc_faster_than_players", { pct: pctAnimatedValue })
+                        : t("abc_reach_top_30", {
+                            time: formatTimer(abcPercentile.top30TargetSec),
+                          })}
                     </span>
                   </div>
                   <span
@@ -2337,7 +2519,11 @@ export const AbcVictoryFinale: React.FC<AbcVictoryFinaleProps> = ({
                     className={`shrink-0 px-2 py-0.5 rounded-full text-[9.5px] font-black uppercase tracking-wider tabular-nums transition-opacity duration-150 ${topPillPopped ? "opacity-100" : "opacity-0"
                       } ${theme.pillBg} ${theme.pillText}`}
                   >
-                    {t("blocks_top_percent", { pct: abcPercentile.topPercent })}
+                    {abcPercentile.isTop30OrBetter
+                      ? t("blocks_top_percent", { pct: abcPercentile.topPercent })
+                      : errorsCount === 0 && hintsCount === 0
+                        ? t("flawless")
+                        : t("abc_solid_solve_badge")}
                   </span>
                 </div>
 
@@ -2351,8 +2537,13 @@ export const AbcVictoryFinale: React.FC<AbcVictoryFinaleProps> = ({
                       : "transition-transform duration-[520ms]"
                       } ${darkMode ? frostTheme.darkBar : frostTheme.lightBar}`}
                     style={{
-                      transform: `scaleX(${stripBarFilled ? Math.max(0.06, abcPercentile.fasterThanPercent / 100) : 0
-                        })`,
+                      transform: `scaleX(${
+                        stripBarFilled
+                          ? abcPercentile.isTop30OrBetter
+                            ? Math.max(0.06, abcPercentile.fasterThanPercent / 100)
+                            : abcPercentile.sub70BarPercent / 100
+                          : 0
+                      })`,
                     }}
                   />
                 </div>
@@ -2369,9 +2560,8 @@ export const AbcVictoryFinale: React.FC<AbcVictoryFinaleProps> = ({
                     }`}
                 >
                   <div
-                    className={`w-full flex items-center justify-between gap-2 px-0.5 text-[10px] font-bold uppercase tracking-[0.10em] ${
-                      darkMode ? "text-stone-400" : "text-stone-500"
-                    }`}
+                    className={`w-full flex items-center justify-between gap-2 px-0.5 text-[10px] font-bold uppercase tracking-[0.10em] ${darkMode ? "text-stone-400" : "text-stone-500"
+                      }`}
                   >
                     <span>{t("abc_top_runs_title")}</span>
                     <ChevronRight className="w-3.5 h-3.5 shrink-0" strokeWidth={2.2} aria-hidden="true" />
@@ -2406,14 +2596,10 @@ export const AbcVictoryFinale: React.FC<AbcVictoryFinaleProps> = ({
                           showRow ? "opacity-100 translate-y-0" : "opacity-0 translate-y-2"
                         } ${
                           isJumbo
-                            ? `py-2.5 px-3 border-l-[3px] border-emerald-400 ring-1 ${
+                            ? `py-2.5 px-3 ${theme.jumboRowBorder} ring-1 ${theme.jumboRowBg} ${
                                 isTopSpotJumbo
-                                  ? darkMode
-                                    ? "bg-emerald-500/15 ring-emerald-400/40 shadow-[0_0_22px_rgba(52,211,153,0.2)]"
-                                    : "bg-emerald-50/90 ring-emerald-400/45 shadow-[0_6px_18px_rgba(16,185,129,0.16)]"
-                                  : darkMode
-                                    ? "bg-emerald-500/15 ring-emerald-400/30 shadow-[0_4px_14px_rgba(16,185,129,0.12)]"
-                                    : "bg-emerald-50/90 ring-emerald-400/35 shadow-[0_4px_14px_rgba(16,185,129,0.10)]"
+                                  ? `${theme.jumboRowTopRing} ${theme.jumboTopShadow}`
+                                  : `${theme.jumboRowRing} ${theme.jumboShadow}`
                               }`
                             : `py-1.5 px-2.5 ${
                                 darkMode
@@ -2491,13 +2677,7 @@ export const AbcVictoryFinale: React.FC<AbcVictoryFinaleProps> = ({
                             {isJumbo && (
                               <span
                                 className={`text-[10px] font-semibold truncate ${
-                                  isTopSpotJumbo
-                                    ? darkMode
-                                      ? "text-emerald-300"
-                                      : "text-emerald-700"
-                                    : darkMode
-                                      ? "text-emerald-200/85"
-                                      : "text-emerald-800/80"
+                                  isTopSpotJumbo ? theme.jumboSubText : theme.jumboSubTextMuted
                                 }`}
                               >
                                 {soloRunsSorted.length === 1
@@ -2505,9 +2685,9 @@ export const AbcVictoryFinale: React.FC<AbcVictoryFinaleProps> = ({
                                   : entry.rank === 1
                                     ? t("abc_trophy_king_sub")
                                     : t("abc_just_behind_rank", {
-                                        gap: formatTimer(gapToTargetSec),
-                                        rank: nearMissTargetRank,
-                                      })}
+                                      gap: formatTimer(gapToTargetSec),
+                                      rank: nearMissTargetRank,
+                                    })}
                               </span>
                             )}
                           </div>
@@ -2530,7 +2710,7 @@ export const AbcVictoryFinale: React.FC<AbcVictoryFinaleProps> = ({
                 </button>
               </div>
             ) : (
-              <div className="mt-3 w-full flex flex-col items-center">
+              <div className="mt-[clamp(18px,2.6dvh,26px)] w-full flex flex-col items-center">
                 {wasDisconnectedMultiplayer && (
                   <div
                     className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[10px] font-semibold mb-1.5 ${darkMode ? "bg-amber-950/50 text-amber-200" : "bg-amber-50 text-amber-800"
@@ -2618,7 +2798,7 @@ export const AbcVictoryFinale: React.FC<AbcVictoryFinaleProps> = ({
 
             {/* Beat D (1520–1780ms): Earning & Session-Velocity Bottom Dock */}
             <div
-              className={`mt-4 w-full shrink-0 flex flex-col gap-2.5 transition-[opacity,transform] ${isSkipping || instantReveal ? "duration-[150ms]" : "duration-[260ms]"
+              className={`mt-[clamp(18px,2.4dvh,24px)] w-full shrink-0 flex flex-col gap-2.5 transition-[opacity,transform] ${isSkipping || instantReveal ? "duration-[150ms]" : "duration-[260ms]"
                 } ease-out ${dockVisible ? "opacity-100 translate-y-0" : "opacity-0 translate-y-4 pointer-events-none"}`}
             >
               {/* Full-Width Primary Pill: ▶ NEW PUZZLE */}

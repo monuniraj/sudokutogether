@@ -385,6 +385,8 @@ export type TranslationKey =
   | "abc_just_behind_first"
   | "abc_just_behind_rank"
   | "abc_trophy_king_sub"
+  | "abc_reach_top_30"
+  | "abc_solid_solve_badge"
   | "solveWithFriends"
   | "fastFillToastOn"
   | "fastFillToastOff"
@@ -1314,6 +1316,8 @@ export const translations: Record<Language, Record<TranslationKey, string>> = {
     abc_just_behind_first: "Just {gap} behind #1",
     abc_just_behind_rank: "Just {gap} behind #{rank}",
     abc_trophy_king_sub: "Fastest ABC time locked",
+    abc_reach_top_30: "Solve under {time} for Top 30%",
+    abc_solid_solve_badge: "Solid Solve",
     solveWithFriends: "Solve with Friends",
     fastFillToastOn: "Fast Fill ON: Select number, tap cells",
     fastFillToastOff: "Fast Fill OFF",
@@ -2210,6 +2214,8 @@ export const translations: Record<Language, Record<TranslationKey, string>> = {
     abc_just_behind_first: "#1 से बस {gap} पीछे",
     abc_just_behind_rank: "#{rank} से बस {gap} पीछे",
     abc_trophy_king_sub: "सबसे तेज़ ABC रिकॉर्ड सेट",
+    abc_reach_top_30: "Top 30% के लिए {time} से कम में हल करें",
+    abc_solid_solve_badge: "बढ़िया हल",
     solveWithFriends: "दोस्तों के साथ सुलझाएँ",
     fastFillToastOn: "फ़ास्ट फ़िल चालू: नंबर चुनकर बॉक्स पर टैप करें",
     fastFillToastOff: "फ़ास्ट फ़िल बंद",
@@ -3106,6 +3112,8 @@ export const translations: Record<Language, Record<TranslationKey, string>> = {
     abc_just_behind_first: "Nur {gap} hinter #1",
     abc_just_behind_rank: "Nur {gap} hinter #{rank}",
     abc_trophy_king_sub: "Schnellste ABC-Zeit gesichert",
+    abc_reach_top_30: "Unter {time} lösen für Top 30%",
+    abc_solid_solve_badge: "Solide gelöst",
     solveWithFriends: "Mit Freunden lösen",
     fastFillToastOn: "Schnellfüllen AN: Zahl wählen, Felder antippen",
     fastFillToastOff: "Schnellfüllen AUS",
@@ -4002,6 +4010,8 @@ export const translations: Record<Language, Record<TranslationKey, string>> = {
     abc_just_behind_first: "#1 まであと {gap}",
     abc_just_behind_rank: "#{rank} まであと {gap}",
     abc_trophy_king_sub: "最速 ABC タイム達成",
+    abc_reach_top_30: "上位30%は {time} 以内が目標",
+    abc_solid_solve_badge: "ナイス解決",
     solveWithFriends: "友達と一緒に解く",
     fastFillToastOn: "ファストフィル ON: 数字を選んでマスをタップ",
     fastFillToastOff: "ファストフィル OFF",
@@ -4898,6 +4908,8 @@ export const translations: Record<Language, Record<TranslationKey, string>> = {
     abc_just_behind_first: "#1까지 단 {gap} 차이",
     abc_just_behind_rank: "#{rank}까지 단 {gap} 차이",
     abc_trophy_king_sub: "최고 ABC 속도 달성",
+    abc_reach_top_30: "상위 30% 목표: {time} 이내 해결",
+    abc_solid_solve_badge: "안정적 해결",
     solveWithFriends: "친구와 함께 풀기",
     fastFillToastOn: "빠른 채우기 ON: 숫자를 선택 후 셀 탭",
     fastFillToastOff: "빠른 채우기 OFF",
@@ -5794,6 +5806,8 @@ export const translations: Record<Language, Record<TranslationKey, string>> = {
     abc_just_behind_first: "A solo {gap} del #1",
     abc_just_behind_rank: "A solo {gap} del #{rank}",
     abc_trophy_king_sub: "Mejor tiempo ABC fijado",
+    abc_reach_top_30: "Resuelve bajo {time} para Top 30%",
+    abc_solid_solve_badge: "Buen ritmo",
     solveWithFriends: "Resolver con amigos",
     fastFillToastOn: "Relleno rápido ACTIVO: Elige un número y toca celdas",
     fastFillToastOff: "Relleno rápido DESACTIVADO",
@@ -6690,6 +6704,8 @@ export const translations: Record<Language, Record<TranslationKey, string>> = {
     abc_just_behind_first: "À seulement {gap} du #1",
     abc_just_behind_rank: "À seulement {gap} du #{rank}",
     abc_trophy_king_sub: "Meilleur temps ABC établi",
+    abc_reach_top_30: "Sous {time} pour le Top 30%",
+    abc_solid_solve_badge: "Belle partie",
     solveWithFriends: "Résoudre avec des amis",
     fastFillToastOn: "Remplissage rapide ACTIVÉ : Choisissez un chiffre, touchez les cases",
     fastFillToastOff: "Remplissage rapide DÉSACTIVÉ",
@@ -7586,6 +7602,8 @@ export const translations: Record<Language, Record<TranslationKey, string>> = {
     abc_just_behind_first: "A soli {gap} dal #1",
     abc_just_behind_rank: "A soli {gap} dal #{rank}",
     abc_trophy_king_sub: "Miglior tempo ABC fissato",
+    abc_reach_top_30: "Sotto {time} per la Top 30%",
+    abc_solid_solve_badge: "Ottima partita",
     solveWithFriends: "Risolvi con amici",
     fastFillToastOn: "Riempimento rapido ATTIVO: Scegli un numero e tocca le caselle",
     fastFillToastOff: "Riempimento rapido DISATTIVATO",
@@ -8482,6 +8500,8 @@ export const translations: Record<Language, Record<TranslationKey, string>> = {
     abc_just_behind_first: "A apenas {gap} do #1",
     abc_just_behind_rank: "A apenas {gap} do #{rank}",
     abc_trophy_king_sub: "Melhor tempo ABC garantido",
+    abc_reach_top_30: "Resolva em menos de {time} p/ Top 30%",
+    abc_solid_solve_badge: "Boa jogada",
     solveWithFriends: "Resolver com Amigos",
     fastFillToastOn: "Preenchimento rápido LIGADO: Escolha um número e toque nas células",
     fastFillToastOff: "Preenchimento rápido DESLIGADO",
