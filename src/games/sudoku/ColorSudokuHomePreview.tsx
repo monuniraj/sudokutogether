@@ -58,19 +58,19 @@ const FLOATING_CHIPS: ReadonlyArray<{
   anim: string;
 }> = [
   {
-    val: 7, // Blue Heart
+    val: 1, // Rose-Berry Heart
     posCls: "-top-2.5 -left-2.5 sm:-top-3 sm:-left-3",
     sizeCls: "w-9 h-9 sm:w-10 sm:h-10",
     anim: "homeDigitBobA 3.1s ease-in-out infinite",
   },
   {
-    val: 3, // Red Star
+    val: 9, // Ocean-Sky Star
     posCls: "-top-2 -right-3 sm:-top-2.5 sm:-right-3.5",
     sizeCls: "w-9 h-9 sm:w-10 sm:h-10",
     anim: "homeDigitBobB 3.7s ease-in-out -0.9s infinite",
   },
   {
-    val: 2, // Red Circle
+    val: 5, // Golden Amber Circle
     posCls: "-bottom-2.5 -right-2.5 sm:-bottom-3 sm:-right-3",
     sizeCls: "w-9 h-9 sm:w-10 sm:h-10",
     anim: "homeDigitBobC 4.2s ease-in-out -1.6s infinite",
@@ -260,7 +260,7 @@ export const ColorSudokuHomePreview: React.FC<ColorSudokuHomePreviewProps> = ({
         )}
       </div>
 
-      {/* 3 Floating Player-Placed Chips (7: Sky Heart, 3: Rose Star, 2: Rose Circle) */}
+      {/* 3 Floating Player-Placed Chips (1: Rose-Berry Heart, 9: Ocean-Sky Star, 5: Golden Amber Circle) */}
       {FLOATING_CHIPS.map((chip) => {
         const swatch = getColorSudokuSwatch(chip.val, darkMode);
         const chipGradId = `hp-chip-grad-${chip.val}`;

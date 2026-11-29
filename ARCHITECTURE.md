@@ -1506,6 +1506,9 @@
     * **Live `muteUntilRef` Check in `routeInviteNotification` (`src/App.tsx`):** Added `muteUntilRef` mirrored synchronously to `muteUntil` (including on cloud hydration and mute writes) and enforced `Date.now() < muteUntilRef.current` inside `routeInviteNotification`, so muted incoming invites still park into Bell via `upsertBellChallenge` and silently pulse `#global-top-right-bell-button` (`triggerBellWiggle(false)`) without popping the Live Invite Toast or playing `playInviteChime`, while leaving explicit deep-link/OS notification taps and Sudoku's in-game Bell dock untouched.
     * **Popup + Live Toast Decline Alignment (`src/App.tsx`, `src/i18n/translations.ts`):** Unified `handleMaybeLaterChallenge` and the Live Invite Toast Decline button onto `activateFifteenMinuteInviteMute()` (`Date.now() + 15 * 60 * 1000` persisted via `getScopedKey("invite_mute_until")`), parked declined Live Toast invites into Bell via `upsertBellChallenge`, updated `savedPendingMuted1hToast` across all 9 languages to `"Invites silenced for 15 min • Saved in Bell"` (`0`-sound `2800ms` mini-toast via `showToast(..., "info", 2800)`), kept `handleDeclineBellInvite` free of cooldowns, and verified `#global-top-right-bell-button` shares identical `isBellWiggling`/`bellPing` glow/wiggle styling across Sudoku, Block Sync, and Memory Sync headers.
 
+221. **Home Color (`♥●★`) Showcase Outer Floating Shapes Option A Color Alignment (`src/games/sudoku/ColorSudokuHomePreview.tsx`):**
+    * Updated `FLOATING_CHIPS` in `ColorSudokuHomePreview.tsx` to map the 3 outer floating demo chips cleanly onto the Option A color families across both Light and Dark themes (`val: 1` Rose-Berry Red Heart `♥`, `val: 9` Ocean-Sky Blue Star `★`, `val: 5` Golden Amber Circle `●`) while preserving exact sizes, positions, floating bob animations, and center dots.
+
 ---
 
 ## New Game Integration Contract (24-Point Gate)
