@@ -369,6 +369,7 @@ export type TranslationKey =
   | "newRecord"
   | "beatMyScore"
   | "challengeFriends"
+  | "challengeSocialHook"
   | "solveWithFriends"
   | "fastFillToastOn"
   | "fastFillToastOff"
@@ -1281,6 +1282,7 @@ export const translations: Record<Language, Record<TranslationKey, string>> = {
     newRecord: "NEW RECORD!",
     beatMyScore: "Beat My Score",
     challengeFriends: "Challenge Friends",
+    challengeSocialHook: "Can a friend beat your time?",
     solveWithFriends: "Solve with Friends",
     fastFillToastOn: "Fast Fill ON: Select number, tap cells",
     fastFillToastOff: "Fast Fill OFF",
@@ -2160,6 +2162,7 @@ export const translations: Record<Language, Record<TranslationKey, string>> = {
     newRecord: "नया रिकॉर्ड!",
     beatMyScore: "मेरा स्कोर तोड़ें",
     challengeFriends: "दोस्तों को चुनौती दें",
+    challengeSocialHook: "क्या कोई दोस्त आपका समय तोड़ पाएगा?",
     solveWithFriends: "दोस्तों के साथ सुलझाएँ",
     fastFillToastOn: "फ़ास्ट फ़िल चालू: नंबर चुनकर बॉक्स पर टैप करें",
     fastFillToastOff: "फ़ास्ट फ़िल बंद",
@@ -3039,6 +3042,7 @@ export const translations: Record<Language, Record<TranslationKey, string>> = {
     newRecord: "NEUER REKORD!",
     beatMyScore: "Schlag meinen Rekord",
     challengeFriends: "Freunde herausfordern",
+    challengeSocialHook: "Schafft ein Freund deine Zeit?",
     solveWithFriends: "Mit Freunden lösen",
     fastFillToastOn: "Schnellfüllen AN: Zahl wählen, Felder antippen",
     fastFillToastOff: "Schnellfüllen AUS",
@@ -3918,6 +3922,7 @@ export const translations: Record<Language, Record<TranslationKey, string>> = {
     newRecord: "新記録!",
     beatMyScore: "スコアに挑戦",
     challengeFriends: "友達に対戦を挑む",
+    challengeSocialHook: "友達はこのタイムを超えられるかな？",
     solveWithFriends: "友達と一緒に解く",
     fastFillToastOn: "ファストフィル ON: 数字を選んでマスをタップ",
     fastFillToastOff: "ファストフィル OFF",
@@ -4797,6 +4802,7 @@ export const translations: Record<Language, Record<TranslationKey, string>> = {
     newRecord: "신기록!",
     beatMyScore: "내 기록 깨기",
     challengeFriends: "친구에게 도전하기",
+    challengeSocialHook: "친구가 이 기록을 깰 수 있을까요?",
     solveWithFriends: "친구와 함께 풀기",
     fastFillToastOn: "빠른 채우기 ON: 숫자를 선택 후 셀 탭",
     fastFillToastOff: "빠른 채우기 OFF",
@@ -5676,6 +5682,7 @@ export const translations: Record<Language, Record<TranslationKey, string>> = {
     newRecord: "¡NUEVO RÉCORD!",
     beatMyScore: "Supera mi récord",
     challengeFriends: "Desafiar amigos",
+    challengeSocialHook: "¿Podrá un amigo superar tu tiempo?",
     solveWithFriends: "Resolver con amigos",
     fastFillToastOn: "Relleno rápido ACTIVO: Elige un número y toca celdas",
     fastFillToastOff: "Relleno rápido DESACTIVADO",
@@ -6555,6 +6562,7 @@ export const translations: Record<Language, Record<TranslationKey, string>> = {
     newRecord: "NOUVEAU RECORD !",
     beatMyScore: "Bats mon record",
     challengeFriends: "Défier des amis",
+    challengeSocialHook: "Un ami peut-il battre votre temps ?",
     solveWithFriends: "Résoudre avec des amis",
     fastFillToastOn: "Remplissage rapide ACTIVÉ : Choisissez un chiffre, touchez les cases",
     fastFillToastOff: "Remplissage rapide DÉSACTIVÉ",
@@ -7434,6 +7442,7 @@ export const translations: Record<Language, Record<TranslationKey, string>> = {
     newRecord: "NUOVO RECORD!",
     beatMyScore: "Batti il mio record",
     challengeFriends: "Sfida amici",
+    challengeSocialHook: "Un amico riuscirà a battere il tuo tempo?",
     solveWithFriends: "Risolvi con amici",
     fastFillToastOn: "Riempimento rapido ATTIVO: Scegli un numero e tocca le caselle",
     fastFillToastOff: "Riempimento rapido DISATTIVATO",
@@ -8313,6 +8322,7 @@ export const translations: Record<Language, Record<TranslationKey, string>> = {
     newRecord: "NOVO RECORDE!",
     beatMyScore: "Bata Meu Recorde",
     challengeFriends: "Desafiar Amigos",
+    challengeSocialHook: "Algum amigo consegue bater o seu tempo?",
     solveWithFriends: "Resolver com Amigos",
     fastFillToastOn: "Preenchimento rápido LIGADO: Escolha um número e toque nas células",
     fastFillToastOff: "Preenchimento rápido DESLIGADO",
