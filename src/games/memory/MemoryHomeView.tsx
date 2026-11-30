@@ -1259,7 +1259,7 @@ export const MemoryHomeView: React.FC<MemoryHomeViewProps> = ({
                         <div className={`absolute ${shouldFloatIdle ? "mem-home-float-down" : ""}`}>
                           <div
                             style={{
-                              transform: "rotate(-14deg) translate(-42px, 6px) translateZ(4px)",
+                              transform: "rotate(12deg) translate(38px, 6px) translateZ(4px)",
                               backgroundColor: getPastelHaloBackground(
                                 showcaseCompAHex,
                                 darkMode ? 0.20 : 0.14

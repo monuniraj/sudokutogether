@@ -961,7 +961,7 @@ const MemoryHowToPlayVisualDemo: React.FC<MemoryHowToPlayVisualDemoProps> = ({
               backfaceVisibility: "hidden",
               transform: "rotateY(180deg)",
             }}
-            className={`relative absolute inset-0 rounded-[22%] flex items-center justify-center ${renderCardFrontSurface(
+            className={`absolute inset-0 rounded-[22%] flex items-center justify-center ${renderCardFrontSurface(
               isMatched,
               isSelected
             )}`}
@@ -1116,7 +1116,7 @@ const MemoryHowToPlayVisualDemo: React.FC<MemoryHowToPlayVisualDemoProps> = ({
                         backfaceVisibility: "hidden",
                         transform: "rotateY(180deg)",
                       }}
-                      className={`relative absolute inset-0 rounded-[22%] flex items-center justify-center ${renderCardFrontSurface(
+                      className={`absolute inset-0 rounded-[22%] flex items-center justify-center ${renderCardFrontSurface(
                         isSlotMatched,
                         false
                       )}`}
@@ -1211,7 +1211,14 @@ export const MemoryGameScreen: React.FC<MemoryGameScreenProps> = ({
     playerName && playerName !== "Player"
       ? playerName
       : getOrCreateGuestIdentity().displayName;
-  const [showHowToPlay, setShowHowToPlay] = useState<boolean>(false);
+  const shouldOpenTutorialBeforeStart =
+    !reviewMode &&
+    !isExternalModalOpen &&
+    !config.resumeSession &&
+    !hasSeenMemoryTutorial(uid);
+  const [showHowToPlay, setShowHowToPlay] = useState<boolean>(
+    () => shouldOpenTutorialBeforeStart
+  );
   const [tutorialTab, setTutorialTab] = useState<MemoryMode>(config.mode);
   const [focusedTileIdx, setFocusedTileIdx] = useState<number>(0);
   const [keyboardNavActive, setKeyboardNavActive] = useState<boolean>(false);
@@ -1327,24 +1334,35 @@ export const MemoryGameScreen: React.FC<MemoryGameScreenProps> = ({
     isDaily: config.isDaily,
     dailyDateKey: config.dailyDateKey,
     isPaused: showHowToPlay || isExternalModalOpen,
+    deferInitialPeek: showHowToPlay,
     resumeSession: config.resumeSession,
     soundEffects,
     vibrations,
   });
 
-  // Strictly auto-open on genuine first visit (never marks seen until explicit dismissal)
+  // Strictly auto-open on genuine first visit without pre-start race (never marks seen until dismissal)
   useEffect(() => {
-    if (reviewMode || isExternalModalOpen || engine.isComplete || hasSeenMemoryTutorial(uid)) {
+    if (
+      showHowToPlay ||
+      reviewMode ||
+      isExternalModalOpen ||
+      config.resumeSession ||
+      engine.isComplete ||
+      hasSeenMemoryTutorial(uid)
+    ) {
       return;
     }
-    const timer = window.setTimeout(() => {
-      if (!hasSeenMemoryTutorial(uid)) {
-        setTutorialTab(config.mode);
-        setShowHowToPlay(true);
-      }
-    }, 350);
-    return () => window.clearTimeout(timer);
-  }, [uid, reviewMode, isExternalModalOpen, engine.isComplete, config.mode]);
+    setTutorialTab(config.mode);
+    setShowHowToPlay(true);
+  }, [
+    uid,
+    showHowToPlay,
+    reviewMode,
+    isExternalModalOpen,
+    config.resumeSession,
+    engine.isComplete,
+    config.mode,
+  ]);
 
   useEffect(() => {
     if (showHowToPlay) {

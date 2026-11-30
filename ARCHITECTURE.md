@@ -1612,12 +1612,7 @@
     * **StrictMode-Safe Dismiss-Only Tutorial Tracking (`MemoryGameScreen.tsx`):** Removed `markMemoryTutorialSeen(uid)` from manual `#memory-hud-help-btn` opening (calling `markMemoryTutorialSeen(uid)` strictly inside `dismissHowToPlay` on `Got It` / `×` / `Escape` / `Backspace` / backdrop dismiss) so React `<StrictMode>` double-mounts and scoped `Reset Memory Sync Progress` reliably auto-open on the next fresh run while `isPaused: showHowToPlay || isExternalModalOpen` pauses board timers and inputs.
     * **Interactive 3-Mode Visual Animated Tutorial (`MemoryGameScreen.tsx:#memory-how-to-play`, `src/i18n/translations.ts`):** Added `tutorialTab` (`"classic" | "smart" | "flash"`, defaulting to active `config.mode` on open) and `MemoryHowToPlayVisualDemo` using real `MEMORY_CARD_ITEMS` (`<MemoryVectorIcon />` + color-matched underline bars) inside a Light-Mode high-contrast tray (`bg-[#EDE9FE]/80 ring-1 ring-[#7C3AED]/15` vs Dark `bg-[#1B1728]/90`), looping `Classic` `2×2` icon-pair flips, `Smart` `2×2` Icon ↔ Name matches, and `Flash Match` 3-card Peek → zero-auto-select chip match (`prefers-reduced-motion` static match state), paired with concise 2-line rules + 1-line tip across all 9 locales (`memory_tut_*` & `memory_mute_toggle_label`).
 
----
-
-## New Game Integration Contract (24-Point Gate)
-
-Every new Mo Logic puzzle game integrated alongside Sudoku Sync & Block Sync must satisfy all 24 gates before release:
-1. **4 UID-Isolated Storage Keys:** Namespace Vault, Match History, Solo Saved Session, and Per-Room Pending Sessions separately per `uid` (`guest` vs `${uid}`) so accounts never bleed.
+243. **Memory Sync Mute-Reset Fix, Pre-Start First-Time Tutorial Gate, Uncropped Tutorial Flips & Smart Showcase Right-Tilt (`useMemoryEngine.ts`, `MemoryGameScreen.tsx`, `MemoryHomeView.tsx`):**
 2. **Last-Active-Game Cold-Start Tracking:** Sync `${uid}_lastActiveGame` cleanly while yielding to deep links (`?room=`, `?challenge=`) and explicit SEO sub-routes.
 3. **Deterministic Seeded Multiplayer Engine:** Derive room trays/boards purely from `(roomSeed, index)` independent of local RNG drift.
 4. **Dual-Track Entry Fork Modal:** Present Resume Multiplayer Room vs Play Solo without wiping active multiplayer progress.

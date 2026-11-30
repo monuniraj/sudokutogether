@@ -48,6 +48,7 @@ export interface UseMemoryEngineOptions {
   isDaily?: boolean;
   dailyDateKey?: string;
   isPaused?: boolean;
+  deferInitialPeek?: boolean;
   resumeSession?: MemorySavedSoloSession | null;
   soundEffects: boolean;
   vibrations: boolean;
@@ -114,6 +115,7 @@ export function useMemoryEngine(options: UseMemoryEngineOptions) {
     isDaily = false,
     dailyDateKey,
     isPaused = false,
+    deferInitialPeek = false,
     resumeSession = null,
     soundEffects,
     vibrations,
@@ -241,6 +243,11 @@ export function useMemoryEngine(options: UseMemoryEngineOptions) {
   isTimeUpRef.current = isTimeUp;
   const onCompleteRef = useRef(onComplete);
   onCompleteRef.current = onComplete;
+  const soundEffectsRef = useRef(soundEffects);
+  soundEffectsRef.current = soundEffects;
+  const deferInitialPeekRef = useRef(Boolean(deferInitialPeek));
+  deferInitialPeekRef.current = Boolean(deferInitialPeek);
+  const pendingInitialPeekRef = useRef<boolean>(false);
 
   const mismatchTimerRef = useRef<number | null>(null);
   const peekTimerRef = useRef<number | null>(null);
@@ -277,7 +284,7 @@ export function useMemoryEngine(options: UseMemoryEngineOptions) {
       setWavePeekUsed(true);
       wavePeekUsedRef.current = true;
       if (playSound) {
-        playFlashWave(soundEffects);
+        playFlashWave(soundEffectsRef.current);
       }
       const durationMs = getWavePeekDurationMs(mode, wavePeekDurationMs);
       peekTimerRef.current = window.setTimeout(() => {
@@ -286,8 +293,11 @@ export function useMemoryEngine(options: UseMemoryEngineOptions) {
         setIsWavePeeking(false);
       }, durationMs);
     },
-    [mode, soundEffects, wavePeekDurationMs]
+    [mode, wavePeekDurationMs]
   );
+
+  const triggerInitialWavePeekRef = useRef(triggerInitialWavePeek);
+  triggerInitialWavePeekRef.current = triggerInitialWavePeek;
 
   // Reset or hydrate board cleanly whenever seed/mode/size/categories/resume change
   useEffect(() => {
@@ -370,6 +380,7 @@ export function useMemoryEngine(options: UseMemoryEngineOptions) {
       flashWaveRef.current = hydrateSource.flashWave;
       setWaveBreakdown(hydrateSource.waveBreakdown);
       waveBreakdownRef.current = hydrateSource.waveBreakdown;
+      pendingInitialPeekRef.current = false;
       isWavePeekingRef.current = false;
       setIsWavePeeking(false);
     } else {
@@ -415,8 +426,16 @@ export function useMemoryEngine(options: UseMemoryEngineOptions) {
       waveBreakdownRef.current = { wave1: 0, wave2: 0, wave3: 0 };
 
       if (enableTimer && resolvedWavePeekDefault) {
-        triggerInitialWavePeek(true, false);
+        if (deferInitialPeekRef.current) {
+          pendingInitialPeekRef.current = true;
+          isWavePeekingRef.current = false;
+          setIsWavePeeking(false);
+        } else {
+          pendingInitialPeekRef.current = false;
+          triggerInitialWavePeekRef.current(true, false);
+        }
       } else {
+        pendingInitialPeekRef.current = false;
         isWavePeekingRef.current = false;
         setIsWavePeeking(false);
       }
@@ -449,8 +468,15 @@ export function useMemoryEngine(options: UseMemoryEngineOptions) {
     uid,
     resumeSession,
     clearPendingTimers,
-    triggerInitialWavePeek,
   ]);
+
+  // Launch deferred initial Memorize Peek cleanly once How-to-Play closes
+  useEffect(() => {
+    if (!deferInitialPeek && pendingInitialPeekRef.current && !isComplete) {
+      pendingInitialPeekRef.current = false;
+      triggerInitialWavePeekRef.current(true, false);
+    }
+  }, [deferInitialPeek, isComplete]);
 
   // Persist active in-progress Solo or Multiplayer Room state in isolated UID vault buckets
   useEffect(() => {
