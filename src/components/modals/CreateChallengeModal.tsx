@@ -302,9 +302,7 @@ export const CreateChallengeModal: React.FC<CreateChallengeModalProps> = ({
   const effectiveMemoryGridSize: MemoryClassicGridSize = memoryRoomGridSize ?? localMemoryGridSize;
   const effectiveMemoryTileCount: MemoryFlashTileCount = memoryRoomTileCount ?? localMemoryTileCount;
   const effectiveMemoryCategories: MemoryCategoryId[] =
-    memoryRoomCategories && memoryRoomCategories.length > 0
-      ? memoryRoomCategories
-      : localMemoryCategories;
+    memoryRoomCategories ?? localMemoryCategories;
   // Anti-cheat lock: Wave Peek strictly defaults OFF unless explicitly toggled
   const effectiveMemoryWavePeek: boolean = memoryRoomWavePeek ?? localMemoryWavePeek;
   const effectiveMemoryTimeRush: boolean = memoryRoomTimeRush ?? localMemoryTimeRush;
@@ -479,14 +477,12 @@ export const CreateChallengeModal: React.FC<CreateChallengeModalProps> = ({
   };
 
   const handleSetMemoryCategories = (cats: MemoryCategoryId[]) => {
-    const normalized = cats.length > 0 ? cats : [...ALL_MEMORY_CATEGORY_IDS];
-    setLocalMemoryCategories(normalized);
-    onChangeMemoryRoomCategories?.(normalized);
+    setLocalMemoryCategories(cats);
+    onChangeMemoryRoomCategories?.(cats);
   };
 
   const handleToggleMemoryCategory = (catId: MemoryCategoryId) => {
     const exists = effectiveMemoryCategories.includes(catId);
-    if (exists && effectiveMemoryCategories.length <= 1) return;
     const next = exists
       ? effectiveMemoryCategories.filter((c) => c !== catId)
       : [...effectiveMemoryCategories, catId];
@@ -1318,7 +1314,11 @@ export const CreateChallengeModal: React.FC<CreateChallengeModalProps> = ({
                       disabled={isLobbyLocked}
                       onClick={() => {
                         playClickSound();
-                        handleSetMemoryCategories([...ALL_MEMORY_CATEGORY_IDS]);
+                        const isAllSelected =
+                          effectiveMemoryCategories.length >= ALL_MEMORY_CATEGORY_IDS.length;
+                        handleSetMemoryCategories(
+                          isAllSelected ? [] : [...ALL_MEMORY_CATEGORY_IDS]
+                        );
                       }}
                       className={`px-2.5 py-0.5 rounded-full text-[10px] font-bold border-none cursor-pointer transition-all ${
                         effectiveMemoryCategories.length >= ALL_MEMORY_CATEGORY_IDS.length
@@ -1591,28 +1591,41 @@ export const CreateChallengeModal: React.FC<CreateChallengeModalProps> = ({
 
           {/* Pinned Bottom Done Button */}
           <div data-kbd-row="rules-footer" className="shrink-0 pt-1">
-            <button
-              type="button"
-              onClick={() => {
-                playClickSound();
-                returnToMainFromSubView("rules");
-              }}
-              className={`w-full py-3 rounded-2xl border-none font-sans font-black text-xs uppercase tracking-wider cursor-pointer transition-all active:scale-[0.98] ${
-                isMemoryTheme
-                  ? darkMode
-                    ? "bg-[#A78BFA] hover:bg-[#C4B5FD] text-[#13111C]"
-                    : "bg-[#7C3AED] hover:bg-[#6D28D9] text-white"
-                  : isBlocksTheme
-                    ? darkMode
-                      ? "bg-[#0EA5E9] hover:bg-[#38BDF8] text-[#082032]"
-                      : "bg-[#2B8CEE] hover:bg-[#1D7AD9] text-white"
-                    : darkMode
-                      ? "bg-[#022c22] hover:bg-[#064e3b] text-[#d1fae5]"
-                      : "bg-[#D1FAE5] hover:bg-[#A7F3D0] text-[#065F46]"
-                }`}
-            >
-              {isMemoryTheme ? t("memory_done") : isBlocksTheme ? t("blocks_got_it") : "Done"}
-            </button>
+            {(() => {
+              const isMemoryRulesEmpty =
+                effectiveSelectedGame === "memory" &&
+                effectiveMemoryCategories.length === 0;
+              return (
+                <button
+                  type="button"
+                  disabled={isMemoryRulesEmpty}
+                  onClick={() => {
+                    if (isMemoryRulesEmpty) return;
+                    playClickSound();
+                    returnToMainFromSubView("rules");
+                  }}
+                  className={`w-full py-3 rounded-2xl border-none font-sans font-black text-xs uppercase tracking-wider transition-all ${
+                    isMemoryRulesEmpty
+                      ? "opacity-45 cursor-not-allowed"
+                      : "cursor-pointer active:scale-[0.98]"
+                  } ${
+                    isMemoryTheme
+                      ? darkMode
+                        ? "bg-[#A78BFA] hover:bg-[#C4B5FD] text-[#13111C]"
+                        : "bg-[#7C3AED] hover:bg-[#6D28D9] text-white"
+                      : isBlocksTheme
+                        ? darkMode
+                          ? "bg-[#0EA5E9] hover:bg-[#38BDF8] text-[#082032]"
+                          : "bg-[#2B8CEE] hover:bg-[#1D7AD9] text-white"
+                        : darkMode
+                          ? "bg-[#022c22] hover:bg-[#064e3b] text-[#d1fae5]"
+                          : "bg-[#D1FAE5] hover:bg-[#A7F3D0] text-[#065F46]"
+                  }`}
+                >
+                  {isMemoryTheme ? t("memory_done") : isBlocksTheme ? t("blocks_got_it") : "Done"}
+                </button>
+              );
+            })()}
           </div>
         </div>
       )}

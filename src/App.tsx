@@ -13476,17 +13476,32 @@ export default function App() {
       return;
     }
 
-    void setDoc(
-      doc(db, "rooms", cleanCode, "players", activeUid),
-      {
-        status: "left",
-        leftAt: serverTimestamp(),
-        updatedAt: serverTimestamp(),
-      },
-      { merge: true }
-    ).catch((err) => {
-      console.warn("[Firestore] leaveSecondaryMultiplayerRoom (blocks) notice:", err);
-    });
+    void (async () => {
+      try {
+        const playerRef = doc(db, "rooms", cleanCode, "players", activeUid);
+        const snap = await getDoc(playerRef);
+        const d = snap.exists() ? (snap.data() as Record<string, any>) : undefined;
+        const isTerminal =
+          Boolean(d) &&
+          (d?.completed === true ||
+            d?.isPending === false ||
+            ["completed", "won", "victory", "failed", "mistake_game_over"].includes(
+              String(d?.status || "").toLowerCase()
+            ));
+        if (isTerminal) return;
+        await setDoc(
+          playerRef,
+          {
+            status: "left",
+            leftAt: serverTimestamp(),
+            updatedAt: serverTimestamp(),
+          },
+          { merge: true }
+        );
+      } catch (err) {
+        console.warn("[Firestore] leaveSecondaryMultiplayerRoom (blocks) notice:", err);
+      }
+    })();
   };
   leaveSecondaryMultiplayerRoomRef.current = leaveSecondaryMultiplayerRoom;
 
@@ -15916,7 +15931,10 @@ export default function App() {
       const effMode = memoryRoomModeRef.current;
       const effGridSize =
         effMode === "flash" ? memoryRoomTileCountRef.current : memoryRoomGridSizeRef.current;
-      const effCategories = [...memoryRoomCategoriesRef.current];
+      const effCategories =
+        memoryRoomCategoriesRef.current.length > 0
+          ? [...memoryRoomCategoriesRef.current]
+          : MEMORY_CATEGORIES.map((c) => c.id);
       const effWavePeek = Boolean(memoryRoomWavePeekRef.current);
       const effTimeRush = effMode === "classic" && Boolean(memoryRoomTimeRushRef.current);
       const hostDisplayName =
@@ -18617,8 +18635,20 @@ export default function App() {
         const uAuth = data.authUid;
         if (!uId || selfIds.has(uId) || (uAuth && selfIds.has(uAuth))) return;
 
-        const isLeft = data.status === "left" || data.status === "abandoned" || data.status === "disconnected";
-        const isActive = data.status === "active" || data.status === "joined" || data.status === "playing";
+        const stLower = String(data.status || "").toLowerCase();
+        const isTerminated =
+          data.completed === true ||
+          stLower === "completed" ||
+          stLower === "won" ||
+          stLower === "victory" ||
+          stLower === "failed" ||
+          stLower === "mistake_game_over" ||
+          (data.isPending === false &&
+            (data.score !== undefined ||
+              data.isWon !== undefined ||
+              data.timeTaken !== undefined));
+        const isLeft = !isTerminated && (data.status === "left" || data.status === "abandoned" || data.status === "disconnected");
+        const isActive = !isTerminated && (data.status === "active" || data.status === "joined" || data.status === "playing");
 
         if (isActive) {
           joined.push({ id: uId, name: data.name || "Player", authUid: uAuth, updatedAt: data.updatedAt });
@@ -18721,7 +18751,8 @@ export default function App() {
       showMultiplayerForkModal ||
       showBellInvitesModal ||
       showJoinRoomModal ||
-      showInviteModal
+      showInviteModal ||
+      Boolean(memoryMultiplayerModalMode)
     );
 
     if (!isAnyLobbyOrInviteModalOpen) return;
@@ -18753,7 +18784,8 @@ export default function App() {
     showMultiplayerForkModal,
     showBellInvitesModal,
     showJoinRoomModal,
-    showInviteModal
+    showInviteModal,
+    memoryMultiplayerModalMode
   ]);
 
   // Auto-cancel any ongoing batch invitation loop if all invite modals are closed
@@ -18876,7 +18908,18 @@ export default function App() {
         const data = docSnap.data();
         const uId = data.userId || docSnap.id;
         if (uId && uId !== userProfile?.id) {
-          const isTerminated = data.status === "completed" || data.status === "victory" || data.status === "mistake_game_over" || (!data.isPending && (data.isWon !== undefined || data.timeTaken !== undefined));
+          const stLower = String(data.status || "").toLowerCase();
+          const isTerminated =
+            data.completed === true ||
+            stLower === "completed" ||
+            stLower === "won" ||
+            stLower === "victory" ||
+            stLower === "failed" ||
+            stLower === "mistake_game_over" ||
+            (data.isPending === false &&
+              (data.score !== undefined ||
+                data.isWon !== undefined ||
+                data.timeTaken !== undefined));
           if (isTerminated) {
             finished.add(uId);
           } else if (data.status === "left" || data.status === "abandoned" || data.status === "disconnected" || data.status === "forfeited") {
@@ -18945,7 +18988,18 @@ export default function App() {
         const uId = data.id || docSnap.id;
         const uAuth = data.authUid;
         if (uId && !selfIds.has(uId) && (!uAuth || !selfIds.has(uAuth))) {
-          const isTerminated = data.status === "completed" || data.status === "victory" || data.status === "mistake_game_over";
+          const stLower = String(data.status || "").toLowerCase();
+          const isTerminated =
+            data.completed === true ||
+            stLower === "completed" ||
+            stLower === "won" ||
+            stLower === "victory" ||
+            stLower === "failed" ||
+            stLower === "mistake_game_over" ||
+            (data.isPending === false &&
+              (data.score !== undefined ||
+                data.isWon !== undefined ||
+                data.timeTaken !== undefined));
           if (isTerminated) {
             roomFinished.add(uId);
           } else if (data.status === "left" || data.status === "abandoned" || data.status === "disconnected") {
@@ -27785,6 +27839,18 @@ export default function App() {
                   setMemoryRunKey((k) => k + 1);
                 }}
                 onBackToMemoryHome={() => exitMemoryBoardToHome(false)}
+                onCreateNewMultiplayerRoom={() => {
+                  if (!isOnline || (typeof navigator !== "undefined" && navigator.onLine === false)) {
+                    triggerHapticTap(vibrations);
+                    showToast(t("noInternetConnection") || "No internet connection", "offline");
+                    return;
+                  }
+                  playMemorySignatureModalCue(true, soundEffects);
+                  exitMemoryBoardToHome(false);
+                  openMultiplayerForGame("memory", () => {
+                    openCreateRoomModal(difficulty, timerEnabled);
+                  });
+                }}
                 onOpenMultiplayer={() => {
                   triggerHapticTap(vibrations);
                   playMemorySignatureModalCue(true, soundEffects);

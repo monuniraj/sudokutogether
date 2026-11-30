@@ -78,6 +78,7 @@ export interface MemoryGameScreenProps {
   roomStandings?: MemoryRoomStandingEntry[];
   onPlayAgain: () => void;
   onBackToMemoryHome: () => void;
+  onCreateNewMultiplayerRoom?: () => void;
   onOpenMultiplayer?: () => void;
   onOpenRoomStandings?: (
     roomCode: string,
@@ -1201,6 +1202,7 @@ export const MemoryGameScreen: React.FC<MemoryGameScreenProps> = ({
   roomStandings = [],
   onPlayAgain,
   onBackToMemoryHome,
+  onCreateNewMultiplayerRoom,
   onOpenMultiplayer,
   onOpenRoomStandings,
   onModalOpenChange,
@@ -3731,29 +3733,54 @@ export const MemoryGameScreen: React.FC<MemoryGameScreenProps> = ({
               >
                 {renderEndGameStatBar(summary, sizeWord)}
 
-                {/* Row 1: Primary PLAY AGAIN / REPLAY ROOM CTA */}
-                <button
-                  id="memory-victory-play-again-btn"
-                  type="button"
-                  onClick={handlePlayAgainSafe}
-                  className={`relative overflow-hidden w-full h-11 sm:h-12 px-5 rounded-2xl border-0 font-black text-xs sm:text-sm uppercase tracking-wider inline-flex items-center justify-center gap-2 cursor-pointer transition-all active:scale-[0.98] ${darkMode
-                    ? "bg-[#A78BFA] text-[#13111C] hover:bg-[#B8A2FF] shadow-[0_8px_22px_rgba(167,139,250,0.3)]"
-                    : "bg-[#7C3AED] text-white hover:bg-[#6D28D9] shadow-[0_8px_22px_rgba(124,58,237,0.28)]"
-                    }`}
-                >
-                  {isBeat5Visible && !reducedMotion && !isPoorSoloRun && (
-                    <span
-                      aria-hidden="true"
-                      className="mem-cta-sheen pointer-events-none absolute inset-y-0 left-0 w-1/3 bg-gradient-to-r from-transparent via-white/40 to-transparent"
-                      style={{
-                        animation: "memCtaSheen 4.5s ease-in-out infinite",
-                        animationPlayState: isPageVisible ? "running" : "paused",
-                      }}
-                    />
-                  )}
-                  <RotateCcw className="relative w-4 h-4" />
-                  <span className="relative">{activeRoom ? t("memory_replay_room") : t("memory_play_again")}</span>
-                </button>
+                {/* Row 1: Primary PLAY AGAIN (Solo/Daily) or NEW ROOM (Multiplayer) CTA */}
+                {activeRoom ? (
+                  <button
+                    id="memory-victory-new-room-btn"
+                    type="button"
+                    onClick={() => (onCreateNewMultiplayerRoom ? onCreateNewMultiplayerRoom() : onOpenMultiplayer?.())}
+                    className={`relative overflow-hidden w-full h-11 sm:h-12 px-5 rounded-2xl border-0 font-black text-xs sm:text-sm uppercase tracking-wider inline-flex items-center justify-center gap-2 cursor-pointer transition-all active:scale-[0.98] ${darkMode
+                      ? "bg-[#A78BFA] text-[#13111C] hover:bg-[#B8A2FF] shadow-[0_8px_22px_rgba(167,139,250,0.3)]"
+                      : "bg-[#7C3AED] text-white hover:bg-[#6D28D9] shadow-[0_8px_22px_rgba(124,58,237,0.28)]"
+                      }`}
+                  >
+                    {isBeat5Visible && !reducedMotion && !isPoorSoloRun && (
+                      <span
+                        aria-hidden="true"
+                        className="mem-cta-sheen pointer-events-none absolute inset-y-0 left-0 w-1/3 bg-gradient-to-r from-transparent via-white/40 to-transparent"
+                        style={{
+                          animation: "memCtaSheen 4.5s ease-in-out infinite",
+                          animationPlayState: isPageVisible ? "running" : "paused",
+                        }}
+                      />
+                    )}
+                    <Users className="relative w-4 h-4" />
+                    <span className="relative">{t("memory_new_room")}</span>
+                  </button>
+                ) : (
+                  <button
+                    id="memory-victory-play-again-btn"
+                    type="button"
+                    onClick={handlePlayAgainSafe}
+                    className={`relative overflow-hidden w-full h-11 sm:h-12 px-5 rounded-2xl border-0 font-black text-xs sm:text-sm uppercase tracking-wider inline-flex items-center justify-center gap-2 cursor-pointer transition-all active:scale-[0.98] ${darkMode
+                      ? "bg-[#A78BFA] text-[#13111C] hover:bg-[#B8A2FF] shadow-[0_8px_22px_rgba(167,139,250,0.3)]"
+                      : "bg-[#7C3AED] text-white hover:bg-[#6D28D9] shadow-[0_8px_22px_rgba(124,58,237,0.28)]"
+                      }`}
+                  >
+                    {isBeat5Visible && !reducedMotion && !isPoorSoloRun && (
+                      <span
+                        aria-hidden="true"
+                        className="mem-cta-sheen pointer-events-none absolute inset-y-0 left-0 w-1/3 bg-gradient-to-r from-transparent via-white/40 to-transparent"
+                        style={{
+                          animation: "memCtaSheen 4.5s ease-in-out infinite",
+                          animationPlayState: isPageVisible ? "running" : "paused",
+                        }}
+                      />
+                    )}
+                    <RotateCcw className="relative w-4 h-4" />
+                    <span className="relative">{t("memory_play_again")}</span>
+                  </button>
+                )}
 
                 {/* Row 2: Slim 2-Row Action Dock with ← Back Arrow */}
                 <div className="flex items-center gap-2 shrink-0 w-full">
@@ -3764,7 +3791,7 @@ export const MemoryGameScreen: React.FC<MemoryGameScreenProps> = ({
                         type="button"
                         aria-label={t("mo_home")}
                         onClick={handleExitToHome}
-                        className={`w-11 h-11 shrink-0 rounded-2xl border-0 inline-flex items-center justify-center cursor-pointer transition-all active:scale-[0.96] ${darkMode
+                        className={`w-12 h-12 shrink-0 rounded-2xl border-0 inline-flex items-center justify-center cursor-pointer transition-all active:scale-[0.96] ${darkMode
                           ? "bg-[#252C3F] text-slate-200 hover:bg-[#2E364D]"
                           : "bg-[#EFEAFF] text-[#5B21B6] hover:bg-[#E6DDFE]"
                           }`}
@@ -3779,7 +3806,7 @@ export const MemoryGameScreen: React.FC<MemoryGameScreenProps> = ({
                           setShowVictoryLeaderboardModal(true);
                           playModalCue(true, soundEffects);
                         }}
-                        className={`flex-1 min-w-0 h-11 px-3 rounded-2xl border-0 font-bold text-xs uppercase tracking-wider inline-flex items-center justify-center gap-1.5 cursor-pointer transition-all active:scale-[0.98] ${darkMode
+                        className={`flex-1 min-w-0 h-12 px-3 rounded-2xl border-0 font-bold text-xs uppercase tracking-wider inline-flex items-center justify-center gap-1.5 cursor-pointer transition-all active:scale-[0.98] ${darkMode
                           ? "bg-[#252C3F] text-[#DDD6FE] hover:bg-[#2E364D]"
                           : "bg-white text-[#5B21B6] hover:bg-[#F3EEFF] shadow-[0_4px_12px_rgba(124,58,237,0.07)]"
                           }`}
@@ -3787,19 +3814,35 @@ export const MemoryGameScreen: React.FC<MemoryGameScreenProps> = ({
                         <Trophy className="w-4 h-4 shrink-0" />
                         <span className="truncate">{t("memory_leaderboard_short")}</span>
                       </button>
-                      {onOpenMultiplayer && (
+                      {activeRoom ? (
                         <button
-                          id="memory-victory-challenge-btn"
+                          id="memory-victory-play-again-btn"
                           type="button"
-                          aria-label={t("memory_challenge_friend_btn")}
-                          onClick={onOpenMultiplayer}
-                          className={`w-11 h-11 shrink-0 rounded-2xl border-0 inline-flex items-center justify-center cursor-pointer transition-all active:scale-[0.96] ${darkMode
+                          aria-label={t("memory_replay_room")}
+                          title={t("memory_replay_room")}
+                          onClick={handlePlayAgainSafe}
+                          className={`w-12 h-12 shrink-0 rounded-2xl border-0 inline-flex items-center justify-center cursor-pointer transition-all active:scale-[0.96] ${darkMode
                             ? "bg-[#252C3F] text-[#DDD6FE] hover:bg-[#2E364D]"
                             : "bg-white text-[#5B21B6] hover:bg-[#F3EEFF] shadow-[0_4px_12px_rgba(124,58,237,0.07)]"
                             }`}
                         >
-                          <Users className="w-4 h-4" />
+                          <RotateCcw className="w-4 h-4" />
                         </button>
+                      ) : (
+                        onOpenMultiplayer && (
+                          <button
+                            id="memory-victory-challenge-btn"
+                            type="button"
+                            aria-label={t("memory_challenge_friend_btn")}
+                            onClick={onOpenMultiplayer}
+                            className={`w-12 h-12 shrink-0 rounded-2xl border-0 inline-flex items-center justify-center cursor-pointer transition-all active:scale-[0.96] ${darkMode
+                              ? "bg-[#252C3F] text-[#DDD6FE] hover:bg-[#2E364D]"
+                              : "bg-white text-[#5B21B6] hover:bg-[#F3EEFF] shadow-[0_4px_12px_rgba(124,58,237,0.07)]"
+                              }`}
+                          >
+                            <Users className="w-4 h-4" />
+                          </button>
+                        )
                       )}
                     </>
                   ) : (

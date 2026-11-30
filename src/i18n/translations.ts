@@ -867,6 +867,7 @@ export type TranslationKey =
   | "memory_view_leaderboard"
   | "memory_setup_btn"
   | "memory_replay_room"
+  | "memory_new_room"
   | "memory_play_again"
   | "memory_max_streak"
   | "memory_global_top20"
@@ -1823,6 +1824,7 @@ export const translations: Record<Language, Record<TranslationKey, string>> = {
     memory_view_leaderboard: "View Leaderboard",
     memory_setup_btn: "Setup",
     memory_replay_room: "Replay Room",
+    memory_new_room: "New Room",
     memory_play_again: "Play Again",
     memory_max_streak: "Max Streak",
     memory_global_top20: "Global Top 20",
@@ -2770,6 +2772,7 @@ export const translations: Record<Language, Record<TranslationKey, string>> = {
     memory_view_leaderboard: "लीडरबोर्ड देखें",
     memory_setup_btn: "सेटअप",
     memory_replay_room: "रूम फिर खेलें",
+    memory_new_room: "नया रूम",
     memory_play_again: "फिर से खेलें",
     memory_max_streak: "अधिकतम स्ट्रीक",
     memory_global_top20: "ग्लोबल टॉप 20",
@@ -3717,6 +3720,7 @@ export const translations: Record<Language, Record<TranslationKey, string>> = {
     memory_view_leaderboard: "Rangliste ansehen",
     memory_setup_btn: "Setup",
     memory_replay_room: "Raum wiederholen",
+    memory_new_room: "Neuer Raum",
     memory_play_again: "Nochmal spielen",
     memory_max_streak: "Max. Serie",
     memory_global_top20: "Globale Top 20",
@@ -4664,6 +4668,7 @@ export const translations: Record<Language, Record<TranslationKey, string>> = {
     memory_view_leaderboard: "順位表を見る",
     memory_setup_btn: "設定",
     memory_replay_room: "ルーム再挑戦",
+    memory_new_room: "新しいルーム",
     memory_play_again: "もう一度",
     memory_max_streak: "最大連続",
     memory_global_top20: "世界トップ20",
@@ -5611,6 +5616,7 @@ export const translations: Record<Language, Record<TranslationKey, string>> = {
     memory_view_leaderboard: "순위표 보기",
     memory_setup_btn: "설정",
     memory_replay_room: "방 다시 하기",
+    memory_new_room: "새 방 만들기",
     memory_play_again: "다시 하기",
     memory_max_streak: "최대 연속",
     memory_global_top20: "글로벌 Top 20",
@@ -6558,6 +6564,7 @@ export const translations: Record<Language, Record<TranslationKey, string>> = {
     memory_view_leaderboard: "Ver Clasificación",
     memory_setup_btn: "Ajustes",
     memory_replay_room: "Rejugar Sala",
+    memory_new_room: "Nueva sala",
     memory_play_again: "Jugar de Nuevo",
     memory_max_streak: "Racha Máx.",
     memory_global_top20: "Top 20 Global",
@@ -7505,6 +7512,7 @@ export const translations: Record<Language, Record<TranslationKey, string>> = {
     memory_view_leaderboard: "Voir Classement",
     memory_setup_btn: "Config",
     memory_replay_room: "Rejouer le Salon",
+    memory_new_room: "Nouvelle salle",
     memory_play_again: "Rejouer",
     memory_max_streak: "Série Max",
     memory_global_top20: "Top 20 Mondial",
@@ -8452,6 +8460,7 @@ export const translations: Record<Language, Record<TranslationKey, string>> = {
     memory_view_leaderboard: "Vedi Classifica",
     memory_setup_btn: "Setup",
     memory_replay_room: "Rigioca Stanza",
+    memory_new_room: "Nuova stanza",
     memory_play_again: "Gioca Ancora",
     memory_max_streak: "Serie Max",
     memory_global_top20: "Top 20 Globale",
@@ -9399,6 +9408,7 @@ export const translations: Record<Language, Record<TranslationKey, string>> = {
     memory_view_leaderboard: "Ver Ranking",
     memory_setup_btn: "Ajustes",
     memory_replay_room: "Jogar Sala Novamente",
+    memory_new_room: "Nova sala",
     memory_play_again: "Jogar Novamente",
     memory_max_streak: "Seq. Máx.",
     memory_global_top20: "Top 20 Global",

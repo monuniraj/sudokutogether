@@ -474,7 +474,22 @@ export async function leaveMemoryRoom(
     (await resolveCanonicalMemoryAuthUid());
   if (!canonicalAuthUid) return;
 
+  const isTerminalRoomDoc = (d?: Record<string, any>): boolean =>
+    Boolean(d) &&
+    (d?.completed === true ||
+      ["completed", "won", "victory", "failed", "mistake_game_over"].includes(
+        String(d?.status || "").toLowerCase()
+      ));
+
   const docId = getMemorySeedDocId(cleanCode);
+  const playerRef = doc(db, "rooms", cleanCode, "players", canonicalAuthUid);
+  const participantRef = doc(
+    db,
+    "challenge_results",
+    docId,
+    "participants",
+    canonicalAuthUid
+  );
   const leavePayload = {
     status: "left",
     leftAt: serverTimestamp(),
@@ -482,18 +497,30 @@ export async function leaveMemoryRoom(
   };
 
   try {
-    await Promise.all([
-      setDoc(
-        doc(db, "rooms", cleanCode, "players", canonicalAuthUid),
-        leavePayload,
-        { merge: true }
-      ),
-      setDoc(
-        doc(db, "challenge_results", docId, "participants", canonicalAuthUid),
-        leavePayload,
-        { merge: true }
-      ),
+    const [playerSnap, participantSnap] = await Promise.all([
+      getDoc(playerRef),
+      getDoc(participantRef),
     ]);
+    const writes: Promise<void>[] = [];
+    if (
+      !isTerminalRoomDoc(
+        playerSnap.exists() ? (playerSnap.data() as Record<string, any>) : undefined
+      )
+    ) {
+      writes.push(setDoc(playerRef, leavePayload, { merge: true }));
+    }
+    if (
+      !isTerminalRoomDoc(
+        participantSnap.exists()
+          ? (participantSnap.data() as Record<string, any>)
+          : undefined
+      )
+    ) {
+      writes.push(setDoc(participantRef, leavePayload, { merge: true }));
+    }
+    if (writes.length > 0) {
+      await Promise.all(writes);
+    }
   } catch (err) {
     console.warn("[MemoryMultiplayer] leaveMemoryRoom notice:", err);
   }

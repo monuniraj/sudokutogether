@@ -1192,9 +1192,7 @@ export const MemoryHomeView: React.FC<MemoryHomeViewProps> = ({
                           ? darkMode
                             ? "bg-[#1E2533] border border-violet-200/30 border-t-white/40 shadow-[inset_0_2px_3px_rgba(255,255,255,0.28),inset_0_-3px_5px_rgba(15,23,42,0.55),0_16px_30px_rgba(0,0,0,0.6)]"
                             : "bg-white border border-white shadow-[inset_0_2px_4px_rgba(255,255,255,0.96),inset_0_-3px_5px_rgba(124,58,237,0.16),0_16px_30px_rgba(124,58,237,0.2)]"
-                          : darkMode
-                            ? "bg-gradient-to-b from-[#28223E] to-[#1E1932] border border-violet-200/30 border-t-white/40 shadow-[inset_0_2px_3px_rgba(255,255,255,0.24),inset_0_-3px_5px_rgba(12,9,22,0.68),0_16px_30px_rgba(0,0,0,0.6)]"
-                            : "bg-gradient-to-b from-white to-[#F3F0FF] border border-[#DDD6FE] shadow-[inset_0_2px_4px_rgba(255,255,255,0.96),inset_0_-3px_5px_rgba(124,58,237,0.16),0_16px_30px_rgba(124,58,237,0.2)]";
+                          : "bg-white/80 dark:bg-[#231E38]/82 backdrop-blur-md border border-white/85 dark:border-white/15 shadow-[inset_0_1px_0_rgba(255,255,255,0.45),0_16px_30px_rgba(124,58,237,0.16)] dark:shadow-[inset_0_1px_0_rgba(255,255,255,0.18),0_16px_30px_rgba(0,0,0,0.55)]";
 
                       return (
                         <>
@@ -1202,7 +1200,7 @@ export const MemoryHomeView: React.FC<MemoryHomeViewProps> = ({
                           <div className={`absolute ${shouldFloatIdle ? "mem-home-float-down" : ""}`}>
                             <div
                               style={{
-                                transform: "rotate(-11deg) translate(-38px, 6px) translateZ(8px)",
+                                transform: "rotate(-13deg) translate(-56px, 6px) translateZ(6px)",
                                 backgroundColor: getPastelHaloBackground(
                                   leftBackHex,
                                   darkMode ? 0.22 : 0.16
@@ -1222,7 +1220,7 @@ export const MemoryHomeView: React.FC<MemoryHomeViewProps> = ({
                           <div className={`absolute ${shouldFloatIdle ? "mem-home-float-down" : ""}`}>
                             <div
                               style={{
-                                transform: "rotate(11deg) translate(38px, 6px) translateZ(8px)",
+                                transform: "rotate(13deg) translate(56px, 6px) translateZ(6px)",
                                 backgroundColor: getPastelHaloBackground(
                                   rightBackHex,
                                   darkMode ? 0.22 : 0.16
@@ -1255,23 +1253,14 @@ export const MemoryHomeView: React.FC<MemoryHomeViewProps> = ({
                               className={`relative w-[78px] h-[94px] rounded-[24%] p-1.5 flex items-center justify-center overflow-visible ${frontHeroSurfaceCls}`}
                             >
                               {settings.preferredMode === "classic" ? (
-                                <svg
-                                  viewBox="0 0 24 24"
+                                <span
                                   aria-hidden="true"
-                                  className={`w-[54%] h-[54%] ${
+                                  className={`text-[38px] font-extrabold leading-none select-none ${
                                     darkMode ? "text-[#C4B5FD]" : "text-[#6D5BD0]"
                                   }`}
-                                  fill="none"
                                 >
-                                  <path
-                                    d="M8.8 9.1a3.2 3.2 0 0 1 6.1 1.35c0 1.95-2.9 2.55-2.9 4.25"
-                                    stroke="currentColor"
-                                    strokeWidth="2.8"
-                                    strokeLinecap="round"
-                                    strokeLinejoin="round"
-                                  />
-                                  <circle cx="12" cy="18.25" r="1.55" fill="currentColor" />
-                                </svg>
+                                  ?
+                                </span>
                               ) : settings.preferredMode === "smart" ? (
                                 <div className="w-full h-full px-1.5 flex flex-col items-center justify-center gap-1.5">
                                   <span
