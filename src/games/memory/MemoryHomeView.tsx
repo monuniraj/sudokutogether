@@ -1173,241 +1173,143 @@ export const MemoryHomeView: React.FC<MemoryHomeViewProps> = ({
                     style={{ transformStyle: "preserve-3d" }}
                     className="relative w-52 sm:w-56 h-[112px] sm:h-[124px] flex items-center justify-center transform-gpu overflow-visible"
                   >
-                    {settings.preferredMode === "classic" ? (
-                      /* Classic (Icon Pairs): 3 layered tactile cards with oversized Pop-Out front hero */
-                      <>
-                        <div className={`absolute ${shouldFloatIdle ? "mem-home-float-down" : ""}`}>
-                          <div
-                            style={{
-                              transform: "rotate(-12deg) translate(-34px, 6px) translateZ(6px)",
-                              backgroundColor: getPastelHaloBackground(
-                                showcaseCompAHex,
-                                darkMode ? 0.22 : 0.16
-                              ),
-                            }}
-                            className={`w-[68px] h-[84px] rounded-[24%] p-1.5 flex items-center justify-center ${
-                              darkMode
-                                ? "border border-violet-300/20 shadow-[inset_0_2px_3px_rgba(255,255,255,0.2),inset_0_-3px_5px_rgba(0,0,0,0.45),0_10px_20px_rgba(0,0,0,0.48)]"
-                                : "bg-white border border-white shadow-[inset_0_2px_3px_rgba(255,255,255,0.9),inset_0_-2px_4px_rgba(124,58,237,0.14),0_8px_18px_rgba(124,58,237,0.12)]"
-                            }`}
-                          >
-                            <MemoryVectorIcon
-                              item={showcaseCompanionA}
-                              darkMode={darkMode}
-                              className="w-[86%] h-[86%]"
-                            />
-                          </div>
-                        </div>
+                    {(() => {
+                      const leftBackItem =
+                        settings.preferredMode === "flash"
+                          ? showcaseCompanionA
+                          : showcaseHeroItem;
+                      const rightBackItem =
+                        settings.preferredMode === "flash"
+                          ? showcaseCompanionB
+                          : showcaseCompanionA;
+                      const leftBackHex = darkMode ? leftBackItem.hexDark : leftBackItem.hexLight;
+                      const rightBackHex = darkMode ? rightBackItem.hexDark : rightBackItem.hexLight;
+                      const backCardShadowCls = darkMode
+                        ? "border border-violet-300/20 shadow-[inset_0_2px_3px_rgba(255,255,255,0.2),0_10px_20px_rgba(0,0,0,0.48)]"
+                        : "bg-white border border-white shadow-[inset_0_2px_3px_rgba(255,255,255,0.92),0_10px_20px_rgba(124,58,237,0.14)]";
+                      const frontHeroSurfaceCls =
+                        settings.preferredMode === "flash"
+                          ? darkMode
+                            ? "bg-[#1E2533] border border-violet-200/30 border-t-white/40 shadow-[inset_0_2px_3px_rgba(255,255,255,0.28),inset_0_-3px_5px_rgba(15,23,42,0.55),0_16px_30px_rgba(0,0,0,0.6)]"
+                            : "bg-white border border-white shadow-[inset_0_2px_4px_rgba(255,255,255,0.96),inset_0_-3px_5px_rgba(124,58,237,0.16),0_16px_30px_rgba(124,58,237,0.2)]"
+                          : darkMode
+                            ? "bg-gradient-to-b from-[#28223E] to-[#1E1932] border border-violet-200/30 border-t-white/40 shadow-[inset_0_2px_3px_rgba(255,255,255,0.24),inset_0_-3px_5px_rgba(12,9,22,0.68),0_16px_30px_rgba(0,0,0,0.6)]"
+                            : "bg-gradient-to-b from-white to-[#F3F0FF] border border-[#DDD6FE] shadow-[inset_0_2px_4px_rgba(255,255,255,0.96),inset_0_-3px_5px_rgba(124,58,237,0.16),0_16px_30px_rgba(124,58,237,0.2)]";
 
-                        <div className={`absolute ${shouldFloatIdle ? "mem-home-float-down" : ""}`}>
-                          <div
-                            style={{
-                              transform: "rotate(10deg) translate(32px, 5px) translateZ(10px)",
-                            }}
-                            className={`w-[68px] h-[84px] rounded-[24%] p-1.5 flex items-center justify-center opacity-95 ${
-                              darkMode
-                                ? "bg-gradient-to-b from-[#28223E] to-[#1E1932] border border-violet-300/22 shadow-[inset_0_2px_3px_rgba(255,255,255,0.22),inset_0_-3px_5px_rgba(12,9,22,0.68),0_10px_22px_rgba(0,0,0,0.5)]"
-                                : "bg-gradient-to-b from-white to-[#F3F0FF] border border-[#DDD6FE] shadow-[inset_0_2px_3px_rgba(255,255,255,0.92),inset_0_-2px_4px_rgba(124,58,237,0.16),0_10px_22px_rgba(124,58,237,0.14)]"
-                            }`}
-                          >
-                            <svg
-                              viewBox="0 0 24 24"
-                              aria-hidden="true"
-                              className={`w-[54%] h-[54%] ${
-                                darkMode ? "text-[#C4B5FD]" : "text-[#6D5BD0]"
-                              }`}
-                              fill="none"
+                      return (
+                        <>
+                          {/* Left Back Card */}
+                          <div className={`absolute ${shouldFloatIdle ? "mem-home-float-down" : ""}`}>
+                            <div
+                              style={{
+                                transform: "rotate(-11deg) translate(-38px, 6px) translateZ(8px)",
+                                backgroundColor: getPastelHaloBackground(
+                                  leftBackHex,
+                                  darkMode ? 0.22 : 0.16
+                                ),
+                              }}
+                              className={`w-[66px] h-[82px] rounded-[24%] p-1.5 flex items-center justify-center ${backCardShadowCls}`}
                             >
-                              <path
-                                d="M8.8 9.1a3.2 3.2 0 0 1 6.1 1.35c0 1.95-2.9 2.55-2.9 4.25"
-                                stroke="currentColor"
-                                strokeWidth="2.8"
-                                strokeLinecap="round"
-                                strokeLinejoin="round"
+                              <MemoryVectorIcon
+                                item={leftBackItem}
+                                darkMode={darkMode}
+                                className="w-[86%] h-[86%]"
                               />
-                              <circle cx="12" cy="18.25" r="1.55" fill="currentColor" />
-                            </svg>
+                            </div>
                           </div>
-                        </div>
 
-                        <div className={`relative ${shouldFloatIdle ? "mem-home-float-up" : ""}`}>
-                          <div
-                            style={{
-                              transform: "rotate(-2deg) translateY(2px) translateZ(22px)",
-                              backgroundColor: getPastelHaloBackground(
-                                showcaseHeroHex,
-                                darkMode ? 0.28 : 0.20
-                              ),
-                            }}
-                            className={`w-[78px] h-[94px] rounded-[24%] p-1.5 flex items-center justify-center overflow-visible ${
-                              darkMode
-                                ? "bg-[#1E2533] border border-violet-200/30 border-t-white/40 shadow-[inset_0_2px_3px_rgba(255,255,255,0.28),inset_0_-3px_5px_rgba(15,23,42,0.55),0_16px_30px_rgba(0,0,0,0.58)]"
-                                : "bg-white border border-white shadow-[inset_0_2px_4px_rgba(255,255,255,0.96),inset_0_-3px_5px_rgba(124,58,237,0.16),0_16px_30px_rgba(124,58,237,0.18)]"
-                            }`}
-                          >
-                            <MemoryVectorIcon
-                              item={showcaseHeroItem}
-                              darkMode={darkMode}
-                              className="w-[90%] h-[90%] scale-[1.12] -translate-y-2.5 drop-shadow-[0_10px_14px_rgba(0,0,0,0.32)]"
-                            />
-                          </div>
-                        </div>
-                      </>
-                    ) : settings.preferredMode === "smart" ? (
-                      /* Smart (Icon ↔ Name): Fanned companion + Pop-Out Hero Card paired with Bold Word + Accent Bar Card */
-                      <>
-                        <div className={`absolute ${shouldFloatIdle ? "mem-home-float-down" : ""}`}>
-                          <div
-                            style={{
-                              transform: "rotate(-15deg) translate(-84px, 4px) translateZ(4px)",
-                              backgroundColor: getPastelHaloBackground(
-                                showcaseCompAHex,
-                                darkMode ? 0.20 : 0.14
-                              ),
-                            }}
-                            className={`w-[60px] h-[76px] rounded-[24%] p-1.5 flex items-center justify-center opacity-85 ${
-                              darkMode
-                                ? "border border-violet-300/18 shadow-[0_8px_18px_rgba(0,0,0,0.45)]"
-                                : "bg-white border border-white shadow-[0_8px_18px_rgba(124,58,237,0.12)]"
-                            }`}
-                          >
-                            <MemoryVectorIcon
-                              item={showcaseCompanionA}
-                              darkMode={darkMode}
-                              className="w-[84%] h-[84%]"
-                            />
-                          </div>
-                        </div>
-
-                        <div className={`relative ${shouldFloatIdle ? "mem-home-float-up" : ""}`}>
-                          <div
-                            style={{
-                              transform: "rotate(-6deg) translate(-16px, 2px) translateZ(18px)",
-                              backgroundColor: getPastelHaloBackground(
-                                showcaseHeroHex,
-                                darkMode ? 0.26 : 0.19
-                              ),
-                            }}
-                            className={`w-[76px] h-[90px] rounded-[24%] p-1.5 flex items-center justify-center overflow-visible ${
-                              darkMode
-                                ? "bg-[#1E2533] border border-violet-200/28 border-t-white/40 shadow-[inset_0_2px_3px_rgba(255,255,255,0.28),inset_0_-3px_5px_rgba(15,23,42,0.52),0_14px_28px_rgba(0,0,0,0.56)]"
-                                : "bg-white border border-white shadow-[inset_0_2px_4px_rgba(255,255,255,0.95),inset_0_-3px_4px_rgba(124,58,237,0.15),0_14px_26px_rgba(124,58,237,0.16)]"
-                            }`}
-                          >
-                            <MemoryVectorIcon
-                              item={showcaseHeroItem}
-                              darkMode={darkMode}
-                              className="w-[90%] h-[90%] scale-[1.12] -translate-y-2.5 drop-shadow-[0_10px_14px_rgba(0,0,0,0.32)]"
-                            />
-                          </div>
-                        </div>
-
-                        <div className={`relative ${shouldFloatIdle ? "mem-home-float-down" : ""}`}>
-                          <div
-                            style={{ transform: "rotate(6deg) translate(16px, 0px) translateZ(20px)" }}
-                            className={`w-[76px] h-[90px] rounded-[24%] px-2 py-3 flex flex-col items-center justify-center gap-1.5 ${
-                              darkMode
-                                ? "bg-[#1E2533] border border-violet-300/25 shadow-[inset_0_2px_3px_rgba(255,255,255,0.24),inset_0_-3px_5px_rgba(76,29,149,0.48),0_14px_28px_rgba(0,0,0,0.56)]"
-                                : "bg-white border border-violet-100 shadow-[inset_0_2px_3px_rgba(255,255,255,0.95),inset_0_-3px_4px_rgba(124,58,237,0.14),0_12px_26px_rgba(124,58,237,0.16)]"
-                            }`}
-                          >
-                            <span
-                              className={`text-xs font-extrabold tracking-tight truncate max-w-full ${
-                                darkMode ? "text-slate-100" : "text-[#1E1633]"
-                              }`}
+                          {/* Right Back Card */}
+                          <div className={`absolute ${shouldFloatIdle ? "mem-home-float-down" : ""}`}>
+                            <div
+                              style={{
+                                transform: "rotate(11deg) translate(38px, 6px) translateZ(8px)",
+                                backgroundColor: getPastelHaloBackground(
+                                  rightBackHex,
+                                  darkMode ? 0.22 : 0.16
+                                ),
+                              }}
+                              className={`w-[66px] h-[82px] rounded-[24%] p-1.5 flex items-center justify-center ${backCardShadowCls}`}
                             >
-                              {showcaseHeroItem.label}
-                            </span>
-                            <span
-                              className="w-8 h-[3px] rounded-full"
-                              style={{ backgroundColor: showcaseHeroHex }}
-                            />
+                              <MemoryVectorIcon
+                                item={rightBackItem}
+                                darkMode={darkMode}
+                                className="w-[86%] h-[86%]"
+                              />
+                            </div>
                           </div>
-                        </div>
-                      </>
-                    ) : (
-                      /* Flash Match (3 Waves): Dynamic 3-item multi-pack fan + Pop-Out Center Hero + In-Theme 👁 Peek Pill */
-                      <>
-                        <div className={`absolute ${shouldFloatIdle ? "mem-home-float-down" : ""}`}>
-                          <div
-                            style={{
-                              transform: "rotate(-11deg) translate(-38px, 6px) translateZ(8px)",
-                              backgroundColor: getPastelHaloBackground(
-                                showcaseCompAHex,
-                                darkMode ? 0.22 : 0.16
-                              ),
-                            }}
-                            className={`w-[66px] h-[82px] rounded-[24%] p-1.5 flex items-center justify-center ${
-                              darkMode
-                                ? "border border-violet-300/20 shadow-[inset_0_2px_3px_rgba(255,255,255,0.2),0_10px_20px_rgba(0,0,0,0.48)]"
-                                : "bg-white border border-white shadow-[inset_0_2px_3px_rgba(255,255,255,0.92),0_10px_20px_rgba(124,58,237,0.14)]"
-                            }`}
-                          >
-                            <MemoryVectorIcon
-                              item={showcaseCompanionA}
-                              darkMode={darkMode}
-                              className="w-[86%] h-[86%]"
-                            />
-                          </div>
-                        </div>
 
-                        <div className={`absolute ${shouldFloatIdle ? "mem-home-float-down" : ""}`}>
-                          <div
-                            style={{
-                              transform: "rotate(11deg) translate(38px, 6px) translateZ(8px)",
-                              backgroundColor: getPastelHaloBackground(
-                                showcaseCompBHex,
-                                darkMode ? 0.22 : 0.16
-                              ),
-                            }}
-                            className={`w-[66px] h-[82px] rounded-[24%] p-1.5 flex items-center justify-center ${
-                              darkMode
-                                ? "border border-violet-300/20 shadow-[inset_0_2px_3px_rgba(255,255,255,0.2),0_10px_20px_rgba(0,0,0,0.48)]"
-                                : "bg-white border border-white shadow-[inset_0_2px_3px_rgba(255,255,255,0.92),0_10px_20px_rgba(124,58,237,0.14)]"
-                            }`}
-                          >
-                            <MemoryVectorIcon
-                              item={showcaseCompanionB}
-                              darkMode={darkMode}
-                              className="w-[86%] h-[86%]"
-                            />
-                          </div>
-                        </div>
-
-                        <div className={`relative ${shouldFloatIdle ? "mem-home-float-up" : ""}`}>
-                          <div
-                            style={{
-                              transform: "translateY(2px) translateZ(22px)",
-                              backgroundColor: getPastelHaloBackground(
-                                showcaseHeroHex,
-                                darkMode ? 0.28 : 0.20
-                              ),
-                            }}
-                            className={`relative w-[78px] h-[94px] rounded-[24%] p-1.5 flex items-center justify-center overflow-visible ${
-                              darkMode
-                                ? "bg-[#1E2533] border border-violet-200/30 border-t-white/40 shadow-[inset_0_2px_3px_rgba(255,255,255,0.28),inset_0_-3px_5px_rgba(15,23,42,0.55),0_16px_30px_rgba(0,0,0,0.6)]"
-                                : "bg-white border border-white shadow-[inset_0_2px_4px_rgba(255,255,255,0.96),inset_0_-3px_5px_rgba(124,58,237,0.16),0_16px_30px_rgba(124,58,237,0.2)]"
-                            }`}
-                          >
-                            <span
-                              className={`absolute -top-2.5 right-[-14px] z-20 inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-black tabular-nums shadow-md ${
-                                darkMode
-                                  ? "bg-gradient-to-r from-[#5B35D5] to-[#7C3AED] text-white ring-1 ring-[#C4B5FD]/70"
-                                  : "bg-gradient-to-r from-[#EDE9FE] to-[#DDD6FE] text-[#4C1D95] ring-1 ring-[#7C3AED]/55"
-                              }`}
+                          {/* Center Front Hero Card (identical Flash Match 3-card geometry across all 3 modes) */}
+                          <div className={`relative ${shouldFloatIdle ? "mem-home-float-up" : ""}`}>
+                            <div
+                              style={{
+                                transform: "translateY(2px) translateZ(22px)",
+                                ...(settings.preferredMode === "flash"
+                                  ? {
+                                      backgroundColor: getPastelHaloBackground(
+                                        showcaseHeroHex,
+                                        darkMode ? 0.28 : 0.20
+                                      ),
+                                    }
+                                  : {}),
+                              }}
+                              className={`relative w-[78px] h-[94px] rounded-[24%] p-1.5 flex items-center justify-center overflow-visible ${frontHeroSurfaceCls}`}
                             >
-                              <Eye className="w-2.5 h-2.5 shrink-0" />
-                              {settings.flashTileCount}×3
-                            </span>
-                            <MemoryVectorIcon
-                              item={showcaseHeroItem}
-                              darkMode={darkMode}
-                              className="w-[90%] h-[90%] scale-[1.12] -translate-y-2.5 drop-shadow-[0_10px_14px_rgba(0,0,0,0.32)]"
-                            />
+                              {settings.preferredMode === "classic" ? (
+                                <svg
+                                  viewBox="0 0 24 24"
+                                  aria-hidden="true"
+                                  className={`w-[54%] h-[54%] ${
+                                    darkMode ? "text-[#C4B5FD]" : "text-[#6D5BD0]"
+                                  }`}
+                                  fill="none"
+                                >
+                                  <path
+                                    d="M8.8 9.1a3.2 3.2 0 0 1 6.1 1.35c0 1.95-2.9 2.55-2.9 4.25"
+                                    stroke="currentColor"
+                                    strokeWidth="2.8"
+                                    strokeLinecap="round"
+                                    strokeLinejoin="round"
+                                  />
+                                  <circle cx="12" cy="18.25" r="1.55" fill="currentColor" />
+                                </svg>
+                              ) : settings.preferredMode === "smart" ? (
+                                <div className="w-full h-full px-1.5 flex flex-col items-center justify-center gap-1.5">
+                                  <span
+                                    className={`text-xs font-extrabold tracking-tight truncate max-w-full ${
+                                      darkMode ? "text-slate-100" : "text-[#1E1633]"
+                                    }`}
+                                  >
+                                    {showcaseHeroItem.label}
+                                  </span>
+                                  <span
+                                    className="w-8 h-[3px] rounded-full"
+                                    style={{ backgroundColor: showcaseHeroHex }}
+                                  />
+                                </div>
+                              ) : (
+                                <>
+                                  <span
+                                    className={`absolute -top-2.5 right-[-14px] z-20 inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-black tabular-nums shadow-md ${
+                                      darkMode
+                                        ? "bg-gradient-to-r from-[#5B35D5] to-[#7C3AED] text-white ring-1 ring-[#C4B5FD]/70"
+                                        : "bg-gradient-to-r from-[#EDE9FE] to-[#DDD6FE] text-[#4C1D95] ring-1 ring-[#7C3AED]/55"
+                                    }`}
+                                  >
+                                    <Eye className="w-2.5 h-2.5 shrink-0" />
+                                    {settings.flashTileCount}×3
+                                  </span>
+                                  <MemoryVectorIcon
+                                    item={showcaseHeroItem}
+                                    darkMode={darkMode}
+                                    className="w-[90%] h-[90%] scale-[1.12] -translate-y-2.5 drop-shadow-[0_10px_14px_rgba(0,0,0,0.32)]"
+                                  />
+                                </>
+                              )}
+                            </div>
                           </div>
-                        </div>
-                      </>
-                    )}
+                        </>
+                      );
+                    })()}
                   </motion.div>
                 </AnimatePresence>
               </motion.div>

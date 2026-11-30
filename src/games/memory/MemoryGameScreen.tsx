@@ -1646,7 +1646,7 @@ export const MemoryGameScreen: React.FC<MemoryGameScreenProps> = ({
     const insight = computeMemoryPercentileInsight(summary);
     const insightTier = insight.tier;
     const isPoorRun = insightTier === "poor" && !hasActiveRoom;
-    const hasSpotlightBeat = insight.pct >= 50 && !isPoorRun;
+    const hasSpotlightBeat = true;
     const beat4HeroMeta = resolveMemoryHeroLine1({
       summary,
       insight,
@@ -3482,7 +3482,15 @@ export const MemoryGameScreen: React.FC<MemoryGameScreenProps> = ({
             mpRank: activeRoom ? (selfLeaderboardRow?.rank ?? null) : null,
           });
           const isPoorSoloRun = insight.tier === "poor" && !activeRoom;
-          const showPercentileSpotlight = insight.pct >= 50 && !isPoorSoloRun;
+          const isBestOrFlawless = Boolean(
+            summary.isNewBest ||
+            summary.accuracyPct >= 100 ||
+            (summary.mode === "flash" && (summary.flashMissedCount ?? 0) === 0)
+          );
+          const displayPct = isBestOrFlawless
+            ? Math.max(75, Math.min(99, insight.pct))
+            : Math.max(52, Math.min(99, insight.pct));
+          const showPercentileSpotlight = true;
 
           const line1DisplayText = (() => {
             switch (heroLine1.kind) {
@@ -3674,8 +3682,8 @@ export const MemoryGameScreen: React.FC<MemoryGameScreenProps> = ({
                     )}
                     <span className="relative">
                       {summary.mode === "flash"
-                        ? t("memory_better_than_pct", { pct: insight.pct })
-                        : t("memory_faster_than_pct", { pct: insight.pct })}
+                        ? t("memory_better_than_pct", { pct: displayPct })
+                        : t("memory_faster_than_pct", { pct: displayPct })}
                     </span>
                   </motion.div>
                 )}
