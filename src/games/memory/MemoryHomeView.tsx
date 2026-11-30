@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { animate, AnimatePresence, motion, useMotionValue, useReducedMotion } from "framer-motion";
 import {
+  ArrowLeft,
   Award,
   BarChart2,
   Calendar,
@@ -16,9 +17,8 @@ import {
   Target,
   Users,
   X,
-  Zap,
 } from "lucide-react";
-import { MEMORY_CATEGORIES, MEMORY_CARD_BACK_DIAMOND_PATH, MEMORY_CARD_ITEMS } from "./cardPacks";
+import { MEMORY_CATEGORIES, MEMORY_CARD_ITEMS } from "./cardPacks";
 import {
   playMemoryGameStart,
   playMemorySignatureModalCue,
@@ -41,6 +41,7 @@ import type {
   ClassicGridSize,
   FlashSpeedMs,
   FlashTileCount,
+  MemoryCardItem,
   MemoryCategoryId,
   MemoryMode,
   MemoryPendingRoomSession,
@@ -179,6 +180,17 @@ function getLocalizedCategoryLabel(
   }
 }
 
+function getPackPreviewItems(
+  categoryId: MemoryCategoryId
+): readonly [MemoryCardItem, MemoryCardItem, MemoryCardItem] {
+  const pool = MEMORY_CARD_ITEMS.filter((item) => item.category === categoryId);
+  const safePool = pool.length > 0 ? pool : MEMORY_CARD_ITEMS;
+  const hero = safePool[0];
+  const left = safePool[1] ?? hero;
+  const right = safePool[2] ?? left;
+  return [hero, left, right];
+}
+
 const CLASSIC_SIZES: readonly ClassicGridSize[] = ["4x4", "4x5", "6x6"];
 const FLASH_SIZES: readonly FlashTileCount[] = [6, 8, 10];
 const MEMORY_SHOWCASE_MODES: readonly MemoryMode[] = ["classic", "smart", "flash"];
@@ -222,6 +234,7 @@ export const MemoryHomeView: React.FC<MemoryHomeViewProps> = ({
   const [settings, setSettings] = useState<MemorySettingsData>(() => loadMemorySettings(uid));
   const [vault, setVault] = useState<MemoryVaultData>(() => loadMemoryVault(uid));
   const [showPlaySheet, setShowPlaySheet] = useState<boolean>(false);
+  const [showAllPacksSubView, setShowAllPacksSubView] = useState<boolean>(false);
   const [showStatsModal, setShowStatsModal] = useState<boolean>(false);
   const [showDailySummaryModal, setShowDailySummaryModal] = useState<boolean>(false);
   const [dailyTop20, setDailyTop20] = useState<MemoryDailyLeaderboardEntry[]>([]);
@@ -302,9 +315,15 @@ export const MemoryHomeView: React.FC<MemoryHomeViewProps> = ({
     setSettings(loadMemorySettings(uid));
     setVault(loadMemoryVault(uid));
     setShowPlaySheet(false);
+    setShowAllPacksSubView(false);
     setShowStatsModal(false);
     setShowDailySummaryModal(false);
   }, [uid]);
+
+  const closePlaySheetModal = useCallback(() => {
+    setShowAllPacksSubView(false);
+    setShowPlaySheet(false);
+  }, []);
 
   useEffect(() => {
     if (typeof window === "undefined") return;
@@ -353,7 +372,11 @@ export const MemoryHomeView: React.FC<MemoryHomeViewProps> = ({
     if (!closeModalRef) return;
     closeModalRef.current = () => {
       if (showPlaySheet) {
-        setShowPlaySheet(false);
+        if (showAllPacksSubView) {
+          setShowAllPacksSubView(false);
+        } else {
+          closePlaySheetModal();
+        }
         playMemorySignatureModalCue(false, soundEffects);
         return true;
       }
@@ -374,6 +397,8 @@ export const MemoryHomeView: React.FC<MemoryHomeViewProps> = ({
     };
   }, [
     closeModalRef,
+    closePlaySheetModal,
+    showAllPacksSubView,
     showPlaySheet,
     showStatsModal,
     showDailySummaryModal,
@@ -389,11 +414,19 @@ export const MemoryHomeView: React.FC<MemoryHomeViewProps> = ({
     priority: 45,
     containerRef: playSheetRef,
     onEscape: () => {
-      setShowPlaySheet(false);
+      if (showAllPacksSubView) {
+        setShowAllPacksSubView(false);
+      } else {
+        closePlaySheetModal();
+      }
       playMemorySignatureModalCue(false, soundEffects);
     },
     onBackspace: () => {
-      setShowPlaySheet(false);
+      if (showAllPacksSubView) {
+        setShowAllPacksSubView(false);
+      } else {
+        closePlaySheetModal();
+      }
       playMemorySignatureModalCue(false, soundEffects);
     },
   });
@@ -657,11 +690,26 @@ export const MemoryHomeView: React.FC<MemoryHomeViewProps> = ({
       ? t("memory_tiles_suffix", { count: settings.flashTileCount })
       : formatClassicGridLabel(settings.classicGridSize);
 
-  const showcaseItem = useMemo(() => {
-    const firstCat = settings.selectedCategories[0] || "nature";
-    return (
-      MEMORY_CARD_ITEMS.find((item) => item.category === firstCat) || MEMORY_CARD_ITEMS[0]
-    );
+  const showcaseItems = useMemo<
+    readonly [MemoryCardItem, MemoryCardItem, MemoryCardItem]
+  >(() => {
+    const activeCats =
+      settings.selectedCategories.length > 0
+        ? settings.selectedCategories
+        : (["nature"] as const);
+    if (activeCats.length === 1) {
+      return getPackPreviewItems(activeCats[0]);
+    }
+    if (activeCats.length === 2) {
+      const firstPack = getPackPreviewItems(activeCats[0]);
+      const secondPack = getPackPreviewItems(activeCats[1]);
+      return [firstPack[0], secondPack[0], firstPack[1]];
+    }
+    return [
+      getPackPreviewItems(activeCats[0])[0],
+      getPackPreviewItems(activeCats[1])[0],
+      getPackPreviewItems(activeCats[2])[0],
+    ];
   }, [settings.selectedCategories]);
 
   const activeModeRecord = vault.bestByMode[settings.preferredMode];
@@ -669,6 +717,7 @@ export const MemoryHomeView: React.FC<MemoryHomeViewProps> = ({
 
   const handleOpenPlaySheet = () => {
     ensureKeyboardZoneAudio("zone2-open");
+    setShowAllPacksSubView(false);
     setShowPlaySheet(true);
   };
 
@@ -679,7 +728,7 @@ export const MemoryHomeView: React.FC<MemoryHomeViewProps> = ({
     }
     const unifiedPeekMs = settings.wavePeekDurationMs ?? 3000;
     ensureKeyboardZoneAudio("game-start");
-    setShowPlaySheet(false);
+    closePlaySheetModal();
     onStartGame({
       mode: settings.preferredMode,
       gridSize: activeGridSize,
@@ -768,7 +817,12 @@ export const MemoryHomeView: React.FC<MemoryHomeViewProps> = ({
 
   const mutedTextCls = darkMode ? "text-slate-400" : "text-[#6B5B8A]";
 
-  const showcaseAccentHex = darkMode ? showcaseItem.hexDark : showcaseItem.hexLight;
+  const showcaseHeroItem = showcaseItems[0];
+  const showcaseCompanionA = showcaseItems[1];
+  const showcaseCompanionB = showcaseItems[2];
+  const showcaseHeroHex = darkMode ? showcaseHeroItem.hexDark : showcaseHeroItem.hexLight;
+  const showcaseCompAHex = darkMode ? showcaseCompanionA.hexDark : showcaseCompanionA.hexLight;
+  const showcaseCompBHex = darkMode ? showcaseCompanionB.hexDark : showcaseCompanionB.hexLight;
 
   const tumblerVariants = {
     enter: (dir: number) =>
@@ -1039,7 +1093,7 @@ export const MemoryHomeView: React.FC<MemoryHomeViewProps> = ({
                 rotateShowcaseMode(1);
               }
             }}
-            className={`relative overflow-hidden touch-pan-y w-full py-4 sm:py-5 px-8 rounded-3xl border-0 flex flex-col items-center justify-center text-center gap-3 cursor-pointer transition-all active:scale-[0.99] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset ${
+            className={`relative overflow-hidden touch-pan-y w-full pt-6 pb-4 sm:pt-7 sm:pb-5 px-8 rounded-3xl border-0 flex flex-col items-center justify-center text-center gap-3 cursor-pointer transition-all active:scale-[0.99] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset ${
               darkMode
                 ? "focus-visible:ring-[#A78BFA]"
                 : "focus-visible:ring-[#7C3AED]"
@@ -1090,9 +1144,9 @@ export const MemoryHomeView: React.FC<MemoryHomeViewProps> = ({
               <ChevronRight className="w-5 h-5 stroke-[2.2] opacity-[0.32] group-hover:opacity-[0.78] group-active:opacity-[0.85] transition-opacity" />
             </button>
 
-            {/* In-Place 3D Silk-Porcelain Cylinder Stage with Live Finger-Tracking Tilt */}
+            {/* In-Place 3D Silk-Porcelain Cylinder Stage with Live Finger-Tracking Tilt & Pop-Out */}
             <div
-              className="relative w-full h-[96px] sm:h-[104px] flex items-center justify-center pointer-events-none"
+              className="relative w-full h-[120px] sm:h-[132px] flex items-center justify-center pointer-events-none overflow-visible"
               style={{ perspective: "900px" }}
               aria-hidden="true"
             >
@@ -1101,7 +1155,7 @@ export const MemoryHomeView: React.FC<MemoryHomeViewProps> = ({
                   transformStyle: "preserve-3d",
                   rotateY: dragRotateY,
                 }}
-                className="relative flex items-center justify-center transform-gpu"
+                className="relative flex items-center justify-center transform-gpu overflow-visible"
               >
                 <AnimatePresence mode="popLayout" custom={tumblerDirection} initial={false}>
                   <motion.div
@@ -1117,145 +1171,231 @@ export const MemoryHomeView: React.FC<MemoryHomeViewProps> = ({
                         : { type: "spring", duration: 0.3, bounce: 0.22 }
                     }
                     style={{ transformStyle: "preserve-3d" }}
-                    className="relative w-40 h-24 flex items-center justify-center transform-gpu"
+                    className="relative w-52 sm:w-56 h-[112px] sm:h-[124px] flex items-center justify-center transform-gpu overflow-visible"
                   >
                     {settings.preferredMode === "classic" ? (
-                      /* Classic: Silk-Porcelain Diamond Back + Specular Icon Card (uninterrupted outer float) */
+                      /* Classic (Icon Pairs): 3 layered tactile cards with oversized Pop-Out front hero */
                       <>
                         <div className={`absolute ${shouldFloatIdle ? "mem-home-float-down" : ""}`}>
                           <div
-                            style={{ transform: "rotate(-11deg) translate(-18px, 4px) translateZ(8px)" }}
-                            className={`w-16 h-20 rounded-[24%] flex items-center justify-center ${
+                            style={{
+                              transform: "rotate(-12deg) translate(-34px, 6px) translateZ(6px)",
+                              backgroundColor: getPastelHaloBackground(
+                                showcaseCompAHex,
+                                darkMode ? 0.22 : 0.16
+                              ),
+                            }}
+                            className={`w-[68px] h-[84px] rounded-[24%] p-1.5 flex items-center justify-center ${
                               darkMode
-                                ? "bg-[#161B24] border border-violet-300/20 shadow-[inset_0_2px_3px_rgba(255,255,255,0.26),inset_0_-3px_5px_rgba(91,33,182,0.45),0_10px_20px_rgba(0,0,0,0.48)]"
-                                : "bg-[#EAE0FE] border border-violet-300/60 shadow-[inset_0_2px_3px_rgba(255,255,255,0.85),inset_0_-2px_4px_rgba(124,58,237,0.18),0_8px_18px_rgba(124,58,237,0.14)]"
+                                ? "border border-violet-300/20 shadow-[inset_0_2px_3px_rgba(255,255,255,0.2),inset_0_-3px_5px_rgba(0,0,0,0.45),0_10px_20px_rgba(0,0,0,0.48)]"
+                                : "bg-white border border-white shadow-[inset_0_2px_3px_rgba(255,255,255,0.9),inset_0_-2px_4px_rgba(124,58,237,0.14),0_8px_18px_rgba(124,58,237,0.12)]"
                             }`}
                           >
-                            <svg viewBox="0 0 24 24" className="w-7 h-7" fill="none">
-                              <path
-                                d={MEMORY_CARD_BACK_DIAMOND_PATH}
-                                fill={darkMode ? "#A78BFA" : "#7C3AED"}
-                                opacity={0.62}
-                              />
-                            </svg>
+                            <MemoryVectorIcon
+                              item={showcaseCompanionA}
+                              darkMode={darkMode}
+                              className="w-[86%] h-[86%]"
+                            />
+                          </div>
+                        </div>
+
+                        <div className={`absolute ${shouldFloatIdle ? "mem-home-float-down" : ""}`}>
+                          <div
+                            style={{
+                              transform: "rotate(10deg) translate(32px, 5px) translateZ(10px)",
+                              backgroundColor: getPastelHaloBackground(
+                                showcaseHeroHex,
+                                darkMode ? 0.18 : 0.14
+                              ),
+                            }}
+                            className={`w-[68px] h-[84px] rounded-[24%] p-1.5 flex items-center justify-center opacity-95 ${
+                              darkMode
+                                ? "border border-violet-300/22 shadow-[inset_0_2px_3px_rgba(255,255,255,0.22),inset_0_-3px_5px_rgba(0,0,0,0.45),0_10px_22px_rgba(0,0,0,0.5)]"
+                                : "bg-white border border-white shadow-[inset_0_2px_3px_rgba(255,255,255,0.92),inset_0_-2px_4px_rgba(124,58,237,0.15),0_10px_22px_rgba(124,58,237,0.14)]"
+                            }`}
+                          >
+                            <MemoryVectorIcon
+                              item={showcaseHeroItem}
+                              darkMode={darkMode}
+                              className="w-[84%] h-[84%]"
+                            />
                           </div>
                         </div>
 
                         <div className={`relative ${shouldFloatIdle ? "mem-home-float-up" : ""}`}>
                           <div
-                            style={{ transform: "rotate(8deg) translate(16px, -2px) translateZ(18px)" }}
-                            className={`w-[70px] h-[86px] rounded-[24%] p-2 flex items-center justify-center ${
+                            style={{
+                              transform: "rotate(-2deg) translateY(2px) translateZ(22px)",
+                              backgroundColor: getPastelHaloBackground(
+                                showcaseHeroHex,
+                                darkMode ? 0.28 : 0.20
+                              ),
+                            }}
+                            className={`w-[78px] h-[94px] rounded-[24%] p-1.5 flex items-center justify-center overflow-visible ${
                               darkMode
-                                ? "bg-[#1E2533] border border-violet-300/25 shadow-[inset_0_2px_3px_rgba(255,255,255,0.26),inset_0_-3px_5px_rgba(76,29,149,0.52),0_14px_28px_rgba(0,0,0,0.56)]"
-                                : "bg-[#F6F7FB] border border-white shadow-[inset_0_2px_3px_rgba(255,255,255,0.92),inset_0_-3px_4px_rgba(124,58,237,0.16),0_12px_26px_rgba(124,58,237,0.16)]"
+                                ? "bg-[#1E2533] border border-violet-200/30 border-t-white/40 shadow-[inset_0_2px_3px_rgba(255,255,255,0.28),inset_0_-3px_5px_rgba(15,23,42,0.55),0_16px_30px_rgba(0,0,0,0.58)]"
+                                : "bg-white border border-white shadow-[inset_0_2px_4px_rgba(255,255,255,0.96),inset_0_-3px_5px_rgba(124,58,237,0.16),0_16px_30px_rgba(124,58,237,0.18)]"
                             }`}
                           >
-                            <div
-                              className="w-full h-full rounded-[22%] flex items-center justify-center"
-                              style={{ backgroundColor: getPastelHaloBackground(showcaseAccentHex, 0.18) }}
-                            >
-                              <MemoryVectorIcon
-                                item={showcaseItem}
-                                darkMode={darkMode}
-                                className="w-[74%] h-[74%]"
-                              />
-                            </div>
+                            <MemoryVectorIcon
+                              item={showcaseHeroItem}
+                              darkMode={darkMode}
+                              className="w-[90%] h-[90%] scale-[1.12] -translate-y-2.5 drop-shadow-[0_10px_14px_rgba(0,0,0,0.32)]"
+                            />
                           </div>
                         </div>
                       </>
                     ) : settings.preferredMode === "smart" ? (
-                      /* Smart: Specular Icon Card Paired Beside Silk-Porcelain Word Card (uninterrupted outer float) */
+                      /* Smart (Icon ↔ Name): Fanned companion + Pop-Out Hero Card paired with Bold Word + Accent Bar Card */
                       <>
                         <div className={`absolute ${shouldFloatIdle ? "mem-home-float-down" : ""}`}>
                           <div
-                            style={{ transform: "rotate(-9deg) translate(-20px, 3px) translateZ(10px)" }}
-                            className={`w-[64px] h-[80px] rounded-[24%] p-1.5 flex items-center justify-center ${
+                            style={{
+                              transform: "rotate(-14deg) translate(-42px, 6px) translateZ(4px)",
+                              backgroundColor: getPastelHaloBackground(
+                                showcaseCompAHex,
+                                darkMode ? 0.20 : 0.14
+                              ),
+                            }}
+                            className={`w-[60px] h-[76px] rounded-[24%] p-1.5 flex items-center justify-center opacity-85 ${
                               darkMode
-                                ? "bg-[#161B24] border border-violet-300/20 shadow-[inset_0_2px_3px_rgba(255,255,255,0.26),inset_0_-3px_5px_rgba(91,33,182,0.48),0_12px_24px_rgba(0,0,0,0.5)]"
-                                : "bg-[#F6F7FB] border border-white shadow-[inset_0_2px_3px_rgba(255,255,255,0.9),inset_0_-2px_4px_rgba(124,58,237,0.14),0_10px_22px_rgba(124,58,237,0.14)]"
+                                ? "border border-violet-300/18 shadow-[0_8px_18px_rgba(0,0,0,0.45)]"
+                                : "bg-white border border-white shadow-[0_8px_18px_rgba(124,58,237,0.12)]"
                             }`}
                           >
-                            <div
-                              className="w-full h-full rounded-[22%] flex items-center justify-center"
-                              style={{ backgroundColor: getPastelHaloBackground(showcaseAccentHex, 0.18) }}
-                            >
-                              <MemoryVectorIcon
-                                item={showcaseItem}
-                                darkMode={darkMode}
-                                className="w-[72%] h-[72%]"
-                              />
-                            </div>
+                            <MemoryVectorIcon
+                              item={showcaseCompanionA}
+                              darkMode={darkMode}
+                              className="w-[84%] h-[84%]"
+                            />
                           </div>
                         </div>
 
                         <div className={`relative ${shouldFloatIdle ? "mem-home-float-up" : ""}`}>
                           <div
-                            style={{ transform: "rotate(9deg) translate(20px, -3px) translateZ(18px)" }}
-                            className={`w-[72px] h-[86px] rounded-[24%] px-2 py-2.5 flex flex-col items-center justify-between ${
+                            style={{
+                              transform: "rotate(-6deg) translate(-16px, 2px) translateZ(18px)",
+                              backgroundColor: getPastelHaloBackground(
+                                showcaseHeroHex,
+                                darkMode ? 0.26 : 0.19
+                              ),
+                            }}
+                            className={`w-[74px] h-[90px] rounded-[24%] p-1.5 flex items-center justify-center overflow-visible ${
                               darkMode
-                                ? "bg-[#1E2533] border border-violet-300/25 shadow-[inset_0_2px_3px_rgba(255,255,255,0.26),inset_0_-3px_5px_rgba(76,29,149,0.52),0_14px_28px_rgba(0,0,0,0.56)]"
-                                : "bg-white border border-violet-100 shadow-[inset_0_2px_3px_rgba(255,255,255,0.92),inset_0_-3px_4px_rgba(124,58,237,0.16),0_12px_26px_rgba(124,58,237,0.18)]"
+                                ? "bg-[#1E2533] border border-violet-200/28 border-t-white/40 shadow-[inset_0_2px_3px_rgba(255,255,255,0.28),inset_0_-3px_5px_rgba(15,23,42,0.52),0_14px_28px_rgba(0,0,0,0.56)]"
+                                : "bg-white border border-white shadow-[inset_0_2px_4px_rgba(255,255,255,0.95),inset_0_-3px_4px_rgba(124,58,237,0.15),0_14px_26px_rgba(124,58,237,0.16)]"
                             }`}
                           >
-                            <span className="text-[9px] font-black uppercase tracking-wider opacity-60">
-                              Aa
-                            </span>
-                            <span className="text-[11px] font-bold tracking-tight truncate max-w-full">
-                              {showcaseItem.label}
+                            <MemoryVectorIcon
+                              item={showcaseHeroItem}
+                              darkMode={darkMode}
+                              className="w-[90%] h-[90%] scale-[1.12] -translate-y-2.5 drop-shadow-[0_10px_14px_rgba(0,0,0,0.32)]"
+                            />
+                          </div>
+                        </div>
+
+                        <div className={`relative ${shouldFloatIdle ? "mem-home-float-down" : ""}`}>
+                          <div
+                            style={{ transform: "rotate(6deg) translate(16px, 0px) translateZ(20px)" }}
+                            className={`w-[82px] h-[90px] rounded-[24%] px-2 py-3 flex flex-col items-center justify-center gap-1.5 ${
+                              darkMode
+                                ? "bg-[#1E2533] border border-violet-300/25 shadow-[inset_0_2px_3px_rgba(255,255,255,0.24),inset_0_-3px_5px_rgba(76,29,149,0.48),0_14px_28px_rgba(0,0,0,0.56)]"
+                                : "bg-white border border-violet-100 shadow-[inset_0_2px_3px_rgba(255,255,255,0.95),inset_0_-3px_4px_rgba(124,58,237,0.14),0_12px_26px_rgba(124,58,237,0.16)]"
+                            }`}
+                          >
+                            <span
+                              className={`text-xs font-extrabold tracking-tight truncate max-w-full ${
+                                darkMode ? "text-slate-100" : "text-[#1E1633]"
+                              }`}
+                            >
+                              {showcaseHeroItem.label}
                             </span>
                             <span
                               className="w-8 h-[3px] rounded-full"
-                              style={{ backgroundColor: showcaseAccentHex }}
+                              style={{ backgroundColor: showcaseHeroHex }}
                             />
                           </div>
                         </div>
                       </>
                     ) : (
-                      /* Flash Match: 3-Wave Layered Silk-Porcelain Stack + Uninterrupted Outer Float */
+                      /* Flash Match (3 Waves): Dynamic 3-item multi-pack fan + Pop-Out Center Hero + In-Theme 👁 Peek Pill */
                       <>
                         <div className={`absolute ${shouldFloatIdle ? "mem-home-float-down" : ""}`}>
                           <div
-                            style={{ transform: "rotate(-15deg) translate(-24px, 6px) scale(0.9)" }}
-                            className={`w-14 h-[74px] rounded-[24%] opacity-80 ${
+                            style={{
+                              transform: "rotate(-11deg) translate(-38px, 6px) translateZ(8px)",
+                              backgroundColor: getPastelHaloBackground(
+                                showcaseCompAHex,
+                                darkMode ? 0.22 : 0.16
+                              ),
+                            }}
+                            className={`w-[66px] h-[82px] rounded-[24%] p-1.5 flex items-center justify-center ${
                               darkMode
-                                ? "bg-[#161B24] border border-violet-300/15 shadow-[inset_0_2px_2px_rgba(255,255,255,0.22),0_8px_16px_rgba(0,0,0,0.45)]"
-                                : "bg-[#EAE0FE] shadow-[inset_0_2px_2px_rgba(255,255,255,0.8)]"
-                            }`}
-                          />
-                        </div>
-                        <div className={`absolute ${shouldFloatIdle ? "mem-home-float-down" : ""}`}>
-                          <div
-                            style={{ transform: "rotate(14deg) translate(24px, 5px) scale(0.9)" }}
-                            className={`w-14 h-[74px] rounded-[24%] opacity-85 ${
-                              darkMode
-                                ? "bg-[#1B2230] border border-violet-300/18 shadow-[inset_0_2px_2px_rgba(255,255,255,0.24),0_8px_16px_rgba(0,0,0,0.45)]"
-                                : "bg-[#E4D6FE] shadow-[inset_0_2px_2px_rgba(255,255,255,0.82)]"
-                            }`}
-                          />
-                        </div>
-                        <div className={`relative ${shouldFloatIdle ? "mem-home-float-up" : ""}`}>
-                          <div
-                            style={{ transform: "translateY(-2px) translateZ(18px)" }}
-                            className={`w-[72px] h-[86px] rounded-[24%] p-2 flex flex-col items-center justify-center gap-1 ${
-                              darkMode
-                                ? "bg-[#1E2533] border border-violet-300/25 shadow-[inset_0_2px_3px_rgba(255,255,255,0.26),inset_0_-3px_5px_rgba(76,29,149,0.52),0_14px_28px_rgba(0,0,0,0.58)]"
-                                : "bg-[#F6F7FB] border border-white shadow-[inset_0_2px_3px_rgba(255,255,255,0.92),inset_0_-3px_4px_rgba(124,58,237,0.16),0_14px_28px_rgba(124,58,237,0.18)]"
+                                ? "border border-violet-300/20 shadow-[inset_0_2px_3px_rgba(255,255,255,0.2),0_10px_20px_rgba(0,0,0,0.48)]"
+                                : "bg-white border border-white shadow-[inset_0_2px_3px_rgba(255,255,255,0.92),0_10px_20px_rgba(124,58,237,0.14)]"
                             }`}
                           >
-                            <div
-                              className={`w-10 h-10 rounded-2xl flex items-center justify-center ${
-                                darkMode ? "bg-[#A78BFA]/20 text-[#DDD6FE]" : "bg-[#EFEAFF] text-[#7C3AED]"
-                              }`}
-                            >
-                              <Zap className="w-5 h-5 fill-current" />
-                            </div>
+                            <MemoryVectorIcon
+                              item={showcaseCompanionA}
+                              darkMode={darkMode}
+                              className="w-[86%] h-[86%]"
+                            />
+                          </div>
+                        </div>
+
+                        <div className={`absolute ${shouldFloatIdle ? "mem-home-float-down" : ""}`}>
+                          <div
+                            style={{
+                              transform: "rotate(11deg) translate(38px, 6px) translateZ(8px)",
+                              backgroundColor: getPastelHaloBackground(
+                                showcaseCompBHex,
+                                darkMode ? 0.22 : 0.16
+                              ),
+                            }}
+                            className={`w-[66px] h-[82px] rounded-[24%] p-1.5 flex items-center justify-center ${
+                              darkMode
+                                ? "border border-violet-300/20 shadow-[inset_0_2px_3px_rgba(255,255,255,0.2),0_10px_20px_rgba(0,0,0,0.48)]"
+                                : "bg-white border border-white shadow-[inset_0_2px_3px_rgba(255,255,255,0.92),0_10px_20px_rgba(124,58,237,0.14)]"
+                            }`}
+                          >
+                            <MemoryVectorIcon
+                              item={showcaseCompanionB}
+                              darkMode={darkMode}
+                              className="w-[86%] h-[86%]"
+                            />
+                          </div>
+                        </div>
+
+                        <div className={`relative ${shouldFloatIdle ? "mem-home-float-up" : ""}`}>
+                          <div
+                            style={{
+                              transform: "translateY(2px) translateZ(22px)",
+                              backgroundColor: getPastelHaloBackground(
+                                showcaseHeroHex,
+                                darkMode ? 0.28 : 0.20
+                              ),
+                            }}
+                            className={`relative w-[78px] h-[94px] rounded-[24%] p-1.5 flex items-center justify-center overflow-visible ${
+                              darkMode
+                                ? "bg-[#1E2533] border border-violet-200/30 border-t-white/40 shadow-[inset_0_2px_3px_rgba(255,255,255,0.28),inset_0_-3px_5px_rgba(15,23,42,0.55),0_16px_30px_rgba(0,0,0,0.6)]"
+                                : "bg-white border border-white shadow-[inset_0_2px_4px_rgba(255,255,255,0.96),inset_0_-3px_5px_rgba(124,58,237,0.16),0_16px_30px_rgba(124,58,237,0.2)]"
+                            }`}
+                          >
                             <span
-                              className={`text-[10px] font-black tabular-nums ${
-                                darkMode ? "text-[#C4B5FD]" : "text-[#6D28D9]"
+                              className={`absolute -top-2.5 right-[-14px] z-20 inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-black tabular-nums shadow-md ${
+                                darkMode
+                                  ? "bg-gradient-to-r from-[#5B35D5] to-[#7C3AED] text-white ring-1 ring-[#C4B5FD]/70"
+                                  : "bg-gradient-to-r from-[#EDE9FE] to-[#DDD6FE] text-[#4C1D95] ring-1 ring-[#7C3AED]/55"
                               }`}
                             >
+                              <Eye className="w-2.5 h-2.5 shrink-0" />
                               {settings.flashTileCount}×3
                             </span>
+                            <MemoryVectorIcon
+                              item={showcaseHeroItem}
+                              darkMode={darkMode}
+                              className="w-[90%] h-[90%] scale-[1.12] -translate-y-2.5 drop-shadow-[0_10px_14px_rgba(0,0,0,0.32)]"
+                            />
                           </div>
                         </div>
                       </>
@@ -1437,11 +1577,11 @@ export const MemoryHomeView: React.FC<MemoryHomeViewProps> = ({
         </div>
       </div>
 
-      {/* Compact Mode-Specific Play Sheet */}
+      {/* Compact Mode-Specific Play Sheet + Future-Proof Pack Library Sub-View */}
       <MoModal
         isOpen={showPlaySheet}
         onClose={() => {
-          setShowPlaySheet(false);
+          closePlaySheetModal();
           playMemorySignatureModalCue(false, soundEffects);
         }}
         variant="bottom-sheet"
@@ -1461,7 +1601,200 @@ export const MemoryHomeView: React.FC<MemoryHomeViewProps> = ({
             : "0 -8px 36px rgba(30,27,75,0.14)"
         }
       >
-        <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain p-5 pb-[max(1rem,env(safe-area-inset-bottom,0px))] flex flex-col gap-4">
+        {(() => {
+          const renderCardPackTile = (cat: (typeof MEMORY_CATEGORIES)[number]) => {
+            const isSelected = settings.selectedCategories.includes(cat.id);
+            const [heroItem, leftCompanion, rightCompanion] = getPackPreviewItems(cat.id);
+            const artStyle = MEMORY_PACK_ARTWORK_STYLES[cat.id];
+            const inkColor = darkMode ? artStyle.inkDark : artStyle.inkLight;
+            const ringColor = darkMode ? artStyle.ringDark : artStyle.ringLight;
+
+            return (
+              <div
+                key={cat.id}
+                className={`relative rounded-2xl overflow-hidden transition-all ${
+                  isSelected
+                    ? "opacity-100 scale-100"
+                    : "opacity-60 saturate-75 hover:opacity-90"
+                }`}
+                style={{
+                  backgroundImage: darkMode ? artStyle.gradientDark : artStyle.gradientLight,
+                  boxShadow: isSelected
+                    ? `inset 0 0 0 2px ${ringColor}, 0 6px 14px rgba(15,23,42,${darkMode ? "0.35" : "0.10"})`
+                    : `inset 0 0 0 1px ${darkMode ? "rgba(255,255,255,0.08)" : "rgba(15,23,42,0.06)"}`,
+                }}
+              >
+                <button
+                  id={`memory-pack-${cat.id}`}
+                  type="button"
+                  aria-pressed={isSelected}
+                  onPointerDown={onZonePointerDown("zone1")}
+                  onClick={() => toggleCategory(cat.id)}
+                  className="w-full min-h-[104px] sm:min-h-[112px] pt-6 pb-2.5 px-2 rounded-2xl border-0 bg-transparent flex flex-col items-center justify-between gap-1 text-center cursor-pointer transition-transform active:scale-[0.97] overflow-hidden"
+                  style={{ color: inkColor }}
+                >
+                  {/* 3-Layer Fanned Multi-Icon Pack Artwork */}
+                  <div className="relative w-full h-[54px] sm:h-[58px] flex items-center justify-center pointer-events-none">
+                    <div
+                      className={`absolute left-1/2 top-1/2 -translate-y-1/2 -translate-x-[80%] -rotate-[14deg] opacity-80 scale-[0.72] w-9 h-10 rounded-xl flex items-center justify-center shadow-sm ${
+                        darkMode ? "bg-black/25" : "bg-white/60"
+                      }`}
+                    >
+                      <MemoryVectorIcon
+                        item={leftCompanion}
+                        darkMode={darkMode}
+                        className="w-7 h-7"
+                      />
+                    </div>
+                    <div
+                      className={`absolute left-1/2 top-1/2 -translate-y-1/2 -translate-x-[20%] rotate-[14deg] opacity-80 scale-[0.72] w-9 h-10 rounded-xl flex items-center justify-center shadow-sm ${
+                        darkMode ? "bg-black/25" : "bg-white/60"
+                      }`}
+                    >
+                      <MemoryVectorIcon
+                        item={rightCompanion}
+                        darkMode={darkMode}
+                        className="w-7 h-7"
+                      />
+                    </div>
+                    <MemoryVectorIcon
+                      item={heroItem}
+                      darkMode={darkMode}
+                      className="relative z-10 w-10 h-10 sm:w-11 sm:h-11 drop-shadow-[0_6px_12px_rgba(0,0,0,0.28)]"
+                    />
+                  </div>
+                  <span className="relative z-20 font-extrabold text-[11px] leading-tight truncate w-full tracking-tight">
+                    {getLocalizedCategoryLabel(cat.id, t, cat.label)}
+                  </span>
+                </button>
+
+                {/* Top-Left Compact Translucent "Only" Pill */}
+                <button
+                  id={`memory-pack-only-${cat.id}`}
+                  type="button"
+                  onPointerDown={(e) => {
+                    e.stopPropagation();
+                    onZonePointerDown("zone1")();
+                  }}
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    selectOnlyCategory(cat.id);
+                  }}
+                  className={`absolute top-1.5 left-1.5 z-20 px-2 py-0.5 rounded-full border-0 text-[9.5px] font-black tracking-tight backdrop-blur-md cursor-pointer transition-transform active:scale-95 ${
+                    darkMode
+                      ? "bg-black/40 text-white/95 hover:bg-black/55"
+                      : "bg-white/80 text-[#241B35] hover:bg-white shadow-sm"
+                  }`}
+                >
+                  {t("memory_pack_only")}
+                </button>
+
+                {/* Top-Right Checkmark Badge When Selected */}
+                {isSelected && (
+                  <span
+                    aria-hidden="true"
+                    className="pointer-events-none absolute top-1.5 right-1.5 z-20 w-5 h-5 rounded-full flex items-center justify-center shadow-sm"
+                    style={{
+                      backgroundColor: ringColor,
+                      color: darkMode ? "#13111C" : "#FFFFFF",
+                    }}
+                  >
+                    <Check className="w-3 h-3 stroke-[3]" />
+                  </span>
+                )}
+              </div>
+            );
+          };
+
+          const hasOverflowPacks = MEMORY_CATEGORIES.length > 6;
+          const visibleSheetPacks = hasOverflowPacks
+            ? MEMORY_CATEGORIES.slice(0, 5)
+            : MEMORY_CATEGORIES;
+          const overflowPacks = hasOverflowPacks ? MEMORY_CATEGORIES.slice(5) : [];
+          const selectedOverflowCount = overflowPacks.filter((c) =>
+            settings.selectedCategories.includes(c.id)
+          ).length;
+
+          if (showAllPacksSubView) {
+            return (
+              <div className="flex-1 min-h-0 flex flex-col p-5 pb-[max(1rem,env(safe-area-inset-bottom,0px))] gap-3">
+                {/* Symmetric 3-Column Sub-View Header: [36px ←] [Title + Count] [36px ×] */}
+                <div className="grid grid-cols-[36px_1fr_36px] items-center gap-2 shrink-0">
+                  <button
+                    id="memory-packs-subview-back-btn"
+                    type="button"
+                    aria-label={t("back")}
+                    onPointerDown={onZonePointerDown("zone2-close")}
+                    onClick={() => {
+                      ensureKeyboardZoneAudio("zone2-close");
+                      setShowAllPacksSubView(false);
+                    }}
+                    className={`w-9 h-9 rounded-full border-0 flex items-center justify-center cursor-pointer transition-transform active:scale-95 ${
+                      darkMode ? "bg-white/10 text-slate-200" : "bg-[#EFEAFF] text-[#5B21B6]"
+                    }`}
+                  >
+                    <ArrowLeft className="w-4 h-4" />
+                  </button>
+                  <div className="min-w-0 text-center">
+                    <h2 className="text-base font-black tracking-tight truncate">
+                      {t("memory_packs_all_title")}
+                    </h2>
+                    <p className={`text-[11px] font-semibold leading-tight ${mutedTextCls}`}>
+                      {t("memory_packs_active_count", {
+                        count: settings.selectedCategories.length,
+                      })}
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    aria-label={t("close")}
+                    onPointerDown={onZonePointerDown("zone2-close")}
+                    onClick={() => {
+                      ensureKeyboardZoneAudio("zone2-close");
+                      closePlaySheetModal();
+                    }}
+                    className={`w-9 h-9 rounded-full border-0 flex items-center justify-center cursor-pointer transition-transform active:scale-95 ${
+                      darkMode ? "bg-white/10 text-slate-200" : "bg-[#EFEAFF] text-[#5B21B6]"
+                    }`}
+                  >
+                    <X className="w-4 h-4" />
+                  </button>
+                </div>
+
+                <div className="flex items-center justify-between gap-2 shrink-0">
+                  <span className={`text-[11px] font-bold uppercase tracking-wider ${mutedTextCls}`}>
+                    {t("memory_card_pack")}
+                  </span>
+                  <button
+                    type="button"
+                    aria-pressed={settings.selectedCategories.length >= MEMORY_CATEGORIES.length}
+                    onPointerDown={onZonePointerDown("zone1")}
+                    onClick={toggleAllCategories}
+                    className={`px-3 py-1 rounded-full border-0 text-[11px] font-bold cursor-pointer transition-all active:scale-95 ${
+                      settings.selectedCategories.length >= MEMORY_CATEGORIES.length
+                        ? darkMode
+                          ? "bg-[#A78BFA] text-[#13111C]"
+                          : "bg-[#7C3AED] text-white"
+                        : darkMode
+                          ? "bg-[#2A243D] text-[#DDD6FE] hover:bg-[#332B4A]"
+                          : "bg-[#EFEAFF] text-[#5B21B6] hover:bg-[#E5DCFE]"
+                    }`}
+                  >
+                    {t("memory_all_mix")}
+                  </button>
+                </div>
+
+                <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain p-1">
+                  <div className="grid grid-cols-3 gap-2.5">
+                    {MEMORY_CATEGORIES.map(renderCardPackTile)}
+                  </div>
+                </div>
+              </div>
+            );
+          }
+
+          return (
+            <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain p-5 pb-[max(1rem,env(safe-area-inset-bottom,0px))] flex flex-col gap-4">
             {/* Header: MEMORY SYNC */}
             <div className="flex items-center justify-between gap-2">
               <div className="flex flex-col">
@@ -1483,7 +1816,7 @@ export const MemoryHomeView: React.FC<MemoryHomeViewProps> = ({
                 onPointerDown={onZonePointerDown("zone2-close")}
                 onClick={() => {
                   ensureKeyboardZoneAudio("zone2-close");
-                  setShowPlaySheet(false);
+                  closePlaySheetModal();
                 }}
                 className={`w-9 h-9 rounded-full border-0 flex items-center justify-center cursor-pointer ${
                   darkMode ? "bg-white/10 text-slate-200" : "bg-[#EFEAFF] text-[#5B21B6]"
@@ -1598,7 +1931,7 @@ export const MemoryHomeView: React.FC<MemoryHomeViewProps> = ({
               </div>
             </div>
 
-            {/* Full-Bleed 2×3 Visual Card Pack Grid */}
+            {/* Full-Bleed 2×3 Visual Card Pack Grid (Fanned 3-Icon Art + Future-Proof More (+N) Tile) */}
             <div className="flex flex-col gap-2">
               <div className="flex items-center justify-between gap-2">
                 <span className={`text-[11px] font-bold uppercase tracking-wider ${mutedTextCls}`}>
@@ -1625,85 +1958,50 @@ export const MemoryHomeView: React.FC<MemoryHomeViewProps> = ({
               </div>
 
               <div className="grid grid-cols-3 gap-2.5 p-1">
-                {MEMORY_CATEGORIES.map((cat) => {
-                  const isSelected = settings.selectedCategories.includes(cat.id);
-                  const sampleItem = MEMORY_CARD_ITEMS.find((i) => i.category === cat.id);
-                  const artStyle = MEMORY_PACK_ARTWORK_STYLES[cat.id];
-                  const inkColor = darkMode ? artStyle.inkDark : artStyle.inkLight;
-                  const ringColor = darkMode ? artStyle.ringDark : artStyle.ringLight;
-                  return (
-                    <div
-                      key={cat.id}
-                      className={`relative rounded-2xl transition-all ${
-                        isSelected
-                          ? "opacity-100 scale-100"
-                          : "opacity-60 saturate-75 hover:opacity-90"
-                      }`}
-                      style={{
-                        backgroundImage: darkMode ? artStyle.gradientDark : artStyle.gradientLight,
-                        boxShadow: isSelected
-                          ? `inset 0 0 0 2px ${ringColor}, 0 6px 14px rgba(15,23,42,${darkMode ? "0.35" : "0.10"})`
-                          : `inset 0 0 0 1px ${darkMode ? "rgba(255,255,255,0.08)" : "rgba(15,23,42,0.06)"}`,
-                      }}
-                    >
-                      <button
-                        id={`memory-pack-${cat.id}`}
-                        type="button"
-                        aria-pressed={isSelected}
-                        onPointerDown={onZonePointerDown("zone1")}
-                        onClick={() => toggleCategory(cat.id)}
-                        className="w-full min-h-[100px] sm:min-h-[108px] pt-6 pb-2.5 px-2 rounded-2xl border-0 bg-transparent flex flex-col items-center justify-between gap-1 text-center cursor-pointer transition-transform active:scale-[0.97]"
-                        style={{ color: inkColor }}
-                      >
-                        {sampleItem && (
-                          <MemoryVectorIcon
-                            item={sampleItem}
-                            darkMode={darkMode}
-                            className="w-12 h-12 sm:w-14 sm:h-14 drop-shadow-[0_4px_10px_rgba(0,0,0,0.14)]"
-                          />
-                        )}
-                        <span className="font-extrabold text-[11px] leading-tight truncate w-full tracking-tight">
-                          {getLocalizedCategoryLabel(cat.id, t, cat.label)}
-                        </span>
-                      </button>
+                {visibleSheetPacks.map(renderCardPackTile)}
 
-                      {/* Top-Left Compact Translucent "Only" Pill */}
-                      <button
-                        id={`memory-pack-only-${cat.id}`}
-                        type="button"
-                        onPointerDown={(e) => {
-                          e.stopPropagation();
-                          onZonePointerDown("zone1")();
-                        }}
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          selectOnlyCategory(cat.id);
-                        }}
-                        className={`absolute top-1.5 left-1.5 z-10 px-2 py-0.5 rounded-full border-0 text-[9.5px] font-black tracking-tight backdrop-blur-md cursor-pointer transition-transform active:scale-95 ${
-                          darkMode
-                            ? "bg-black/35 text-white/95 hover:bg-black/50"
-                            : "bg-white/75 text-[#241B35] hover:bg-white/95 shadow-sm"
+                {hasOverflowPacks && (
+                  <button
+                    id="memory-pack-more-btn"
+                    type="button"
+                    onPointerDown={onZonePointerDown("zone2-open")}
+                    onClick={() => {
+                      ensureKeyboardZoneAudio("zone2-open");
+                      setShowAllPacksSubView(true);
+                    }}
+                    className={`relative min-h-[104px] sm:min-h-[112px] pt-5 pb-2.5 px-2 rounded-2xl border-0 flex flex-col items-center justify-between gap-1.5 text-center cursor-pointer transition-all active:scale-[0.97] ${
+                      darkMode
+                        ? "bg-[#252038] hover:bg-[#2D2644] text-[#DDD6FE] ring-1 ring-white/10"
+                        : "bg-[#F3EEFF] hover:bg-[#EAE1FF] text-[#4C1D95] ring-1 ring-[#7C3AED]/15"
+                    }`}
+                  >
+                    {selectedOverflowCount > 0 && (
+                      <span
+                        aria-hidden="true"
+                        className={`absolute top-1.5 right-1.5 w-2.5 h-2.5 rounded-full ${
+                          darkMode ? "bg-[#A78BFA]" : "bg-[#7C3AED]"
                         }`}
-                      >
-                        {t("memory_pack_only")}
-                      </button>
-
-                      {/* Top-Right Checkmark Badge When Selected */}
-                      {isSelected && (
-                        <span
-                          aria-hidden="true"
-                          className="pointer-events-none absolute top-1.5 right-1.5 z-10 w-5 h-5 rounded-full flex items-center justify-center shadow-sm"
-                          style={{
-                            backgroundColor: ringColor,
-                            color: darkMode ? "#13111C" : "#FFFFFF",
-                          }}
-                        >
-                          <Check className="w-3 h-3 stroke-[3]" />
-                        </span>
-                      )}
+                      />
+                    )}
+                    <div className="grid grid-cols-2 gap-1 w-11 h-11 p-1 rounded-xl bg-black/[0.06] dark:bg-white/[0.06]">
+                      {overflowPacks.slice(0, 4).map((extraCat) => {
+                        const [extraHero] = getPackPreviewItems(extraCat.id);
+                        return (
+                          <div key={extraCat.id} className="w-full h-full flex items-center justify-center">
+                            <MemoryVectorIcon
+                              item={extraHero}
+                              darkMode={darkMode}
+                              className="w-4 h-4"
+                            />
+                          </div>
+                        );
+                      })}
                     </div>
-                  );
-                })}
+                    <span className="font-extrabold text-[11px] leading-tight truncate w-full tracking-tight">
+                      {t("memory_packs_more_btn", { count: overflowPacks.length })}
+                    </span>
+                  </button>
+                )}
               </div>
             </div>
 
@@ -1861,7 +2159,9 @@ export const MemoryHomeView: React.FC<MemoryHomeViewProps> = ({
                   : t("memory_start_game")}
               </span>
             </button>
-        </div>
+            </div>
+          );
+        })()}
       </MoModal>
 
       {/* Pastel Stats Info Sheet (Top Best Record Card) */}
