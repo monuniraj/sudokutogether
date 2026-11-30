@@ -608,7 +608,7 @@ export function useMemoryEngine(options: UseMemoryEngineOptions) {
           label: tile.item.label,
           iconKey: tile.item.id,
           accentColor: tile.item.hexLight,
-          isSmartPair: mode === "smart",
+          isSmartPair: mode === "smart" || mode === "flash",
         });
       }
 

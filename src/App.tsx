@@ -113,6 +113,7 @@ import type {
 } from "./games/memory/memoryTypes";
 import { getPastelHaloBackground, MemoryVectorIcon } from "./games/memory/MemoryVectorIcon";
 import { MEMORY_CARD_BACK_DIAMOND_PATH, MEMORY_CARD_ITEMS, MEMORY_CATEGORIES } from "./games/memory/cardPacks";
+import { getLocalizedMemoryItemLabel } from "./games/memory/cardPackLabels";
 import { BlockSyncResumeChoiceModal } from "./games/blocks/BlockSyncResumeChoiceModal";
 import { BlockSyncRoomInviteModal } from "./games/blocks/BlockSyncRoomInviteModal";
 import type { BlockSyncRoomResultsStanding } from "./games/blocks/BlockSyncRoomResultsModal";
@@ -31736,28 +31737,44 @@ export default function App() {
                                 </div>
                               </div>
                             );
-                            const renderWordSlot = () => (
-                              <div
-                                className={`relative w-full aspect-square rounded-[20%] flex flex-col items-center justify-center px-0.5 overflow-hidden ${
-                                  darkMode
-                                    ? "bg-[#182928] shadow-[inset_0_1px_0_rgba(255,255,255,0.2)]"
-                                    : "bg-white/95 shadow-[inset_0_1px_0_rgba(255,255,255,0.9)]"
-                                }`}
-                              >
-                                <span
-                                  className={`text-[8.5px] font-semibold tracking-tight text-center leading-[1.05] break-words max-w-full ${
-                                    darkMode ? "text-slate-100" : "text-[#1E1633]"
+                            const renderWordSlot = () => {
+                              const localizedLabel = getLocalizedMemoryItemLabel(
+                                cardItem.id || pair.iconKey || pair.pairId,
+                                pair.label,
+                                language
+                              );
+                              const len = localizedLabel.trim().length;
+                              const wordSizeCls =
+                                len <= 7
+                                  ? "text-[11.5px] sm:text-[12.5px] font-bold leading-[1.12]"
+                                  : len <= 11
+                                    ? "text-[10.5px] sm:text-[11.5px] font-bold leading-[1.12]"
+                                    : "text-[9.5px] sm:text-[10.5px] font-bold leading-[1.1]";
+                              return (
+                                <div
+                                  className={`relative w-full aspect-square rounded-[20%] flex flex-col items-center justify-center px-1 overflow-hidden ${
+                                    darkMode
+                                      ? "bg-[#182928] shadow-[inset_0_1px_0_rgba(255,255,255,0.2)]"
+                                      : "bg-white/95 shadow-[inset_0_1px_0_rgba(255,255,255,0.9)]"
                                   }`}
                                 >
-                                  {pair.label}
-                                </span>
-                                <span
-                                  aria-hidden="true"
-                                  className="mt-0.5 w-[48%] h-[2.5px] rounded-full opacity-90"
-                                  style={{ backgroundColor: accentHex }}
-                                />
-                              </div>
-                            );
+                                  <span
+                                    className={`${wordSizeCls} tracking-tight text-center whitespace-normal break-words [overflow-wrap:anywhere] line-clamp-2 max-w-full ${
+                                      darkMode ? "text-slate-100" : "text-[#1E1633]"
+                                    }`}
+                                  >
+                                    {localizedLabel}
+                                  </span>
+                                  <span
+                                    aria-hidden="true"
+                                    className="mt-1 w-8 max-w-[75%] h-[2.5px] rounded-full opacity-90"
+                                    style={{ backgroundColor: accentHex }}
+                                  />
+                                </div>
+                              );
+                            };
+                            const isPairedLabelMode =
+                              Boolean(pair.isSmartPair) || run.mode === "flash";
 
                             return (
                               <div
@@ -31776,7 +31793,7 @@ export default function App() {
                                     }`}
                                   />
                                   {renderIconSlot()}
-                                  {pair.isSmartPair ? renderWordSlot() : renderIconSlot()}
+                                  {isPairedLabelMode ? renderWordSlot() : renderIconSlot()}
                                 </div>
                               </div>
                             );

@@ -197,6 +197,7 @@ export const BlockSyncEndGameModal: React.FC<BlockSyncEndGameModalProps> = ({
   const [detailsVisible, setDetailsVisible] = useState<boolean>(instantReveal);
   const [isExiting, setIsExiting] = useState<boolean>(false);
   const [standingsVisibleLimit, setStandingsVisibleLimit] = useState<number>(10);
+  const [soloVisibleLimit, setSoloVisibleLimit] = useState<number>(10);
   const [isMyStandingOutOfView, setIsMyStandingOutOfView] = useState<boolean>(false);
 
   const standingsScrollRef = useRef<HTMLDivElement | null>(null);
@@ -204,7 +205,8 @@ export const BlockSyncEndGameModal: React.FC<BlockSyncEndGameModalProps> = ({
 
   useEffect(() => {
     setStandingsVisibleLimit(10);
-  }, [roomCode, finalScore, reviewMode]);
+    setSoloVisibleLimit(10);
+  }, [roomCode, finalScore, reviewMode, soloRuns]);
 
   const evaluateBlockMyStandingVisibility = useCallback(() => {
     const container = standingsScrollRef.current;
@@ -1261,13 +1263,27 @@ export const BlockSyncEndGameModal: React.FC<BlockSyncEndGameModalProps> = ({
               </div>
             </div>
           ) : (
-            <div
-              id="block-sync-standings-list"
-              className="max-h-[156px] overflow-y-auto overscroll-contain px-2.5 pb-3.5 space-y-1.5"
-            >
-              {soloRuns.map((run, idx) => (
+            (() => {
+              const cappedSoloTotal = Math.min(50, soloRuns.length);
+              const effectiveSoloLimit = Math.min(soloVisibleLimit, 50);
+              const visibleSoloRuns = soloRuns.slice(0, effectiveSoloLimit);
+              const remainingSoloLoad = Math.min(
+                10,
+                Math.max(0, cappedSoloTotal - visibleSoloRuns.length)
+              );
+              const currentSoloIndex = soloRuns.findIndex((r) => r.isCurrent);
+              const currentSoloRun = currentSoloIndex >= 0 ? soloRuns[currentSoloIndex] : null;
+              const showPinnedCurrentSolo = Boolean(
+                currentSoloRun && currentSoloIndex >= visibleSoloRuns.length
+              );
+
+              const renderSoloRunRow = (
+                run: BlockSyncSoloRunEntry,
+                idx: number,
+                isPinnedFooter = false
+              ) => (
                 <div
-                  key={run.id}
+                  key={isPinnedFooter ? `pinned-solo-${run.id}` : run.id}
                   style={{
                     transitionDelay:
                       detailsVisible && !instantReveal
@@ -1278,18 +1294,18 @@ export const BlockSyncEndGameModal: React.FC<BlockSyncEndGameModalProps> = ({
                     detailsVisible
                       ? "opacity-100 translate-y-0"
                       : "opacity-0 translate-y-2"
-                  } ${
+                  } ${!isPinnedFooter && run.isCurrent ? "sticky top-0 bottom-0 z-10" : ""} ${
                     run.isCurrent
                       ? darkMode
-                        ? "bg-[#243445] text-slate-50"
-                        : "bg-white/95 text-[#223447] shadow-[0_2px_8px_rgba(44,62,80,0.06)]"
+                        ? "bg-[#162738] text-slate-50 border border-[#38BDF8]/40 shadow-[0_4px_14px_rgba(0,0,0,0.45)]"
+                        : "bg-[#EEF7FE] text-[#223447] border border-[#2B8CEE]/35 shadow-[0_4px_14px_rgba(44,62,80,0.12)]"
                       : darkMode
                         ? "bg-[#141A21]/75 text-slate-300"
                         : "bg-white/60 text-[#49637A]"
                   }`}
                 >
                   <div className="min-w-0 flex items-center gap-2">
-                    <span className="w-5 text-[11px] font-bold tabular-nums opacity-65 shrink-0">
+                    <span className="w-6 text-[11px] font-bold tabular-nums opacity-65 shrink-0">
                       #{idx + 1}
                     </span>
                     <span className="font-semibold truncate">
@@ -1318,8 +1334,44 @@ export const BlockSyncEndGameModal: React.FC<BlockSyncEndGameModalProps> = ({
                     {run.score.toLocaleString()}
                   </span>
                 </div>
-              ))}
-            </div>
+              );
+
+              return (
+                <div className="flex flex-col pb-3.5">
+                  <div
+                    id="block-sync-standings-list"
+                    className="max-h-[156px] overflow-y-auto overscroll-contain px-2.5 space-y-1.5"
+                  >
+                    {visibleSoloRuns.map((run, idx) => renderSoloRunRow(run, idx, false))}
+                    {remainingSoloLoad > 0 && (
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setSoloVisibleLimit((prev) => Math.min(50, prev + 10))
+                        }
+                        className={`w-full py-1.5 px-3 rounded-xl border-0 text-[11px] font-bold uppercase tracking-wider cursor-pointer transition-colors ${
+                          darkMode
+                            ? "bg-white/[0.06] hover:bg-white/[0.11] text-slate-200"
+                            : "bg-slate-200/70 hover:bg-slate-300/70 text-[#223447]"
+                        }`}
+                      >
+                        {t("loadMoreStandings", { count: remainingSoloLoad })}
+                      </button>
+                    )}
+                  </div>
+                  {showPinnedCurrentSolo && currentSoloRun && (
+                    <div
+                      id="block-sync-solo-pinned-current"
+                      className={`mx-2.5 mt-1.5 pt-1.5 border-t ${
+                        darkMode ? "border-white/10" : "border-slate-300/60"
+                      }`}
+                    >
+                      {renderSoloRunRow(currentSoloRun, currentSoloIndex, true)}
+                    </div>
+                  )}
+                </div>
+              );
+            })()
           )}
 
           {showBottomFade && (
