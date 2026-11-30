@@ -459,6 +459,15 @@ export const GameSettingsShell: React.FC<GameSettingsShellProps> = ({
   const avatarInitial = (cleanDisplayName.trim()[0] || "M").toUpperCase();
   const activeLanguageOption =
     LANGUAGES.find((entry) => entry.code === language) || LANGUAGES[0];
+  const getLanguagePreviewSubtitle = (
+    currentLang: Language,
+    currentNativeLabel: string
+  ): string => {
+    if (currentLang === "en") return "English · हिन्दी · 日本語";
+    if (currentLang === "hi") return "हिन्दी · English · 日本語";
+    if (currentLang === "ja") return "日本語 · English · हिन्दी";
+    return `${currentNativeLabel} · English · हिन्दी · 日本語`;
+  };
   const siblingCount = MO_LOGIC_SHELF_GAMES.filter((g) => g.id !== gameId).length;
 
   const renderToggleRow = (opts: {
@@ -544,6 +553,7 @@ export const GameSettingsShell: React.FC<GameSettingsShellProps> = ({
     icon: React.ReactNode;
     title: string;
     subtitle?: string;
+    subtitleSingleLine?: boolean;
     rightMeta?: React.ReactNode;
     onClick: () => void;
     borderTop?: boolean;
@@ -573,7 +583,11 @@ export const GameSettingsShell: React.FC<GameSettingsShellProps> = ({
             {opts.title}
           </span>
           {opts.subtitle && (
-            <span className={`text-[11px] leading-snug break-words ${modeTheme.mutedText}`}>
+            <span
+              className={`text-[11px] leading-snug ${
+                opts.subtitleSingleLine ? "truncate" : "break-words"
+              } ${modeTheme.mutedText}`}
+            >
               {opts.subtitle}
             </span>
           )}
@@ -959,7 +973,11 @@ export const GameSettingsShell: React.FC<GameSettingsShellProps> = ({
                         id: "language",
                         icon: <Globe className="w-4 h-4" />,
                         title: t("selectLanguage"),
-                        subtitle: activeLanguageOption.nativeName,
+                        subtitle: getLanguagePreviewSubtitle(
+                          language,
+                          activeLanguageOption.nativeName
+                        ),
+                        subtitleSingleLine: true,
                         onClick: () => setActiveView("language"),
                         borderTop: true,
                       })}

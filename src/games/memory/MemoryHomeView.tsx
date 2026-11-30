@@ -1259,7 +1259,7 @@ export const MemoryHomeView: React.FC<MemoryHomeViewProps> = ({
                         <div className={`absolute ${shouldFloatIdle ? "mem-home-float-down" : ""}`}>
                           <div
                             style={{
-                              transform: "rotate(12deg) translate(38px, 6px) translateZ(4px)",
+                              transform: "rotate(-15deg) translate(-84px, 4px) translateZ(4px)",
                               backgroundColor: getPastelHaloBackground(
                                 showcaseCompAHex,
                                 darkMode ? 0.20 : 0.14
@@ -1288,7 +1288,7 @@ export const MemoryHomeView: React.FC<MemoryHomeViewProps> = ({
                                 darkMode ? 0.26 : 0.19
                               ),
                             }}
-                            className={`w-[74px] h-[90px] rounded-[24%] p-1.5 flex items-center justify-center overflow-visible ${
+                            className={`w-[76px] h-[90px] rounded-[24%] p-1.5 flex items-center justify-center overflow-visible ${
                               darkMode
                                 ? "bg-[#1E2533] border border-violet-200/28 border-t-white/40 shadow-[inset_0_2px_3px_rgba(255,255,255,0.28),inset_0_-3px_5px_rgba(15,23,42,0.52),0_14px_28px_rgba(0,0,0,0.56)]"
                                 : "bg-white border border-white shadow-[inset_0_2px_4px_rgba(255,255,255,0.95),inset_0_-3px_4px_rgba(124,58,237,0.15),0_14px_26px_rgba(124,58,237,0.16)]"
@@ -1305,7 +1305,7 @@ export const MemoryHomeView: React.FC<MemoryHomeViewProps> = ({
                         <div className={`relative ${shouldFloatIdle ? "mem-home-float-down" : ""}`}>
                           <div
                             style={{ transform: "rotate(6deg) translate(16px, 0px) translateZ(20px)" }}
-                            className={`w-[82px] h-[90px] rounded-[24%] px-2 py-3 flex flex-col items-center justify-center gap-1.5 ${
+                            className={`w-[76px] h-[90px] rounded-[24%] px-2 py-3 flex flex-col items-center justify-center gap-1.5 ${
                               darkMode
                                 ? "bg-[#1E2533] border border-violet-300/25 shadow-[inset_0_2px_3px_rgba(255,255,255,0.24),inset_0_-3px_5px_rgba(76,29,149,0.48),0_14px_28px_rgba(0,0,0,0.56)]"
                                 : "bg-white border border-violet-100 shadow-[inset_0_2px_3px_rgba(255,255,255,0.95),inset_0_-3px_4px_rgba(124,58,237,0.14),0_12px_26px_rgba(124,58,237,0.16)]"

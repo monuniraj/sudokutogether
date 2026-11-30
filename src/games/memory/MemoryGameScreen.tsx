@@ -4134,7 +4134,7 @@ export const MemoryGameScreen: React.FC<MemoryGameScreenProps> = ({
             peekLabel={t("memory_peek_btn")}
           />
 
-          {/* Concise 2-Line Rules + Control Tip */}
+          {/* Concise 2-Line Rules */}
           <div className="flex flex-col gap-1.5 px-0.5 text-center">
             <p
               className={`text-[12.5px] font-bold leading-snug ${darkMode ? "text-slate-100" : "text-[#241B35]"
@@ -4155,12 +4155,6 @@ export const MemoryGameScreen: React.FC<MemoryGameScreenProps> = ({
                 : tutorialTab === "smart"
                   ? t("memory_tut_smart_line2")
                   : t("memory_tut_flash_line2")}
-            </p>
-            <p
-              className={`text-[11px] font-medium leading-snug mt-0.5 ${darkMode ? "text-[#C4B5FD]/75" : "text-[#6D28D9]/75"
-                }`}
-            >
-              {t("memory_tut_tip_line")}
             </p>
           </div>
 
