@@ -965,9 +965,10 @@ export function getMemoryWordCardFontClass(
   }
 
   if (variant === "capsule") {
-    if (len <= 6) return "text-[11px] sm:text-xs leading-tight tracking-tight";
-    if (len <= 10) return "text-[10px] sm:text-[11px] leading-[1.12] tracking-tight";
-    return "text-[9px] sm:text-[10px] leading-[1.12] tracking-tight";
+    const wrapCapsule = "whitespace-normal break-words [overflow-wrap:anywhere] line-clamp-2";
+    if (len <= 7) return `text-[14.5px] sm:text-[15.5px] font-bold leading-[1.15] ${wrapCapsule}`;
+    if (len <= 11) return `text-[13.5px] sm:text-[14.5px] font-bold leading-[1.15] ${wrapCapsule}`;
+    return `text-[12px] sm:text-[13px] font-bold leading-[1.12] ${wrapCapsule}`;
   }
 
   // "board": active Smart word tile face

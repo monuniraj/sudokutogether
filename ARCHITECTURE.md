@@ -1616,6 +1616,29 @@
 
 244. **Memory Sync Smart Showcase Balance, Clean How-to-Play Copy & Multi-Script Settings Language Sub-Label (`MemoryHomeView.tsx`, `MemoryGameScreen.tsx`, `GameSettingsShell.tsx`).**
 
+245. **Memory Sync Home 3-Card Flash-Match Geometry Unification & Always-On End-Game Percentile Spotlight (`MemoryHomeView.tsx`, `MemoryGameScreen.tsx`).**
+
+246. **Multiplayer `All Mix` Two-Way Toggle, Terminal `LEFT` Overwrite Guard, Frozen `60s` Cooldown Tick, Memory MP `NEW ROOM` CTA & Frosted Wide-Fan Home Cards (`CreateChallengeModal.tsx`, `memoryMultiplayer.ts`, `App.tsx`, `MemoryGameScreen.tsx`, `MemoryHomeView.tsx`, `translations.ts`).**
+
+247. **9-Language Natural Localized Card Pack Labels & Auto-Fit Word Card Text Guard (`src/games/memory/cardPackLabels.ts`, `MemoryGameScreen.tsx`, `MemoryHomeView.tsx`).**
+
+248. **End-Game Pair Capsule Typography & Underline Bar Scale-Up + Centered Flash Match Home Hero Icon (`cardPackLabels.ts`, `MemoryGameScreen.tsx`, `MemoryHomeView.tsx`):**
+    * **Larger Bold Pair Capsule Typography (`cardPackLabels.ts:getMemoryWordCardFontClass`):** Upgraded `variant === "capsule"` sizing (`<= 7`: `text-[14.5px] sm:text-[15.5px] font-bold leading-[1.15]`, `8–11`: `text-[13.5px] sm:text-[14.5px] font-bold leading-[1.15]`, `12+`: `text-[12px] sm:text-[13px] font-bold leading-[1.12]`) with `whitespace-normal break-words [overflow-wrap:anywhere] line-clamp-2` while leaving `"board"`, `"home"`, and `"tutorial"` unchanged.
+    * **Balanced End-Game Capsule Word Slot & Accent Bar (`MemoryGameScreen.tsx:#memory-victory-capsules-grid`):** Set the End-Game Smart/Flash capsule text column to `flex-1 min-w-0 px-3 flex flex-col justify-center`, removed `whitespace-nowrap truncate font-semibold` so multi-script wrapping works cleanly, and enlarged the color-matched underline bar directly below the label to `w-10 h-[3px] rounded-full mt-1.5`.
+    * **True Vertical Centering on Flash Match Home Hero (`MemoryHomeView.tsx:#memory-home-showcase-card`):** Removed `-translate-y-2.5` / `scale-[1.12]`, wrapped `MemoryVectorIcon` (`w-[82%] h-[82%]`) in `flex items-center justify-center w-full h-full` cleanly centered inside the `78×94px` frosted hero card, and anchored the `👁 {flashTileCount}×3` badge cleanly at `-top-2.5 -right-2`.
+
+---
+
+## New Game Integration Contract (24-Point Gate)
+
+Every new Mo Logic puzzle game integrated alongside Sudoku Sync & Block Sync must satisfy all 24 gates before release:
+1. **4 UID-Isolated Storage Keys:** Namespace Vault, Match History, Solo Saved Session, and Per-Room Pending Sessions separately per `uid` (`guest` vs `${uid}`) so accounts never bleed.
+2. **Last-Active-Game Cold-Start Tracking:** Sync `${uid}_lastActiveGame` cleanly while yielding to deep links (`?room=`, `?challenge=`) and explicit SEO sub-routes.
+3. **Deterministic Seeded Multiplayer Engine:** Derive room trays/boards purely from `(roomSeed, index)` independent of local RNG drift.
+4. **Dual-Track Entry Fork Modal:** Present Resume Multiplayer Room vs Play Solo without wiping active multiplayer progress.
+5. **Contextual In-Game Multiplayer Entry:** Inside Solo, open Lobby Fork; inside an active room, open the game-branded In-Game Room Invite Modal.
+6. **Z-Index Above Fixed Header:** Mount every full-screen modal backdrop at `z-[10000]+` cleanly above the `zIndex: 9999` global app `<header>`.
+7. **Unified `activeGame` Theme on Shared Lobbies:** Support `activeGame?: "sudoku" | "blocks" | ...` on `MultiplayerForkModal`, `CreateChallengeModal`, `JoinRoomModal`, and `IncomingInviteModal`.
 8. **Brand Eyebrow & Logo Lock:** Render the active game's own logo and wordmark (e.g. `BLOCK SYNC`)—never fall back to hardcoded `"SUDOKUSYNC"`.
 9. **Light + Dark Dual-Mode Parity:** Explicitly calibrate surface, border, text, pill, input, and CTA tokens for both Light and Dark themes (preserve Dark Mode tile colors).
 10. **Viewport-Safe Bounding & Constraints:** Constrain inner scroll lists (e.g. `max-h-[260px]`) inside `max-h-[calc(100dvh-...)]` cards so modals stay centered cleanly on mobile and desktop.

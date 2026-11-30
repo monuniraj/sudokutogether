@@ -3382,7 +3382,7 @@ export const MemoryGameScreen: React.FC<MemoryGameScreenProps> = ({
 
                         {isPairedLabelMode && labelTile ? (
                           <div
-                            className={`relative flex items-center h-full gap-2 pr-2 pl-0 ${pairGroup.isMissed ? "opacity-85" : ""
+                            className={`relative flex items-center h-full p-0 ${pairGroup.isMissed ? "opacity-85" : ""
                               }`}
                           >
                             <div
@@ -3400,7 +3400,7 @@ export const MemoryGameScreen: React.FC<MemoryGameScreenProps> = ({
                                 className="w-[86%] h-[86%]"
                               />
                             </div>
-                            <div className="flex-1 min-w-0 flex flex-col justify-center">
+                            <div className="flex-1 min-w-0 px-3 flex flex-col justify-center">
                               {(() => {
                                 const localizedCapLabel = getLocalizedMemoryItemLabel(
                                   labelTile.item.id,
@@ -3409,7 +3409,7 @@ export const MemoryGameScreen: React.FC<MemoryGameScreenProps> = ({
                                 );
                                 return (
                                   <span
-                                    className={`block w-full whitespace-nowrap truncate font-semibold text-left select-none ${getMemoryWordCardFontClass(
+                                    className={`block w-full text-left select-none ${getMemoryWordCardFontClass(
                                       localizedCapLabel,
                                       "capsule"
                                     )} ${darkMode ? "text-slate-100" : "text-[#1E1633]"}`}
@@ -3420,7 +3420,7 @@ export const MemoryGameScreen: React.FC<MemoryGameScreenProps> = ({
                               })()}
                               <span
                                 aria-hidden="true"
-                                className="mt-0.5 w-5 h-[2.5px] rounded-full opacity-85"
+                                className="mt-1.5 w-10 h-[3px] rounded-full opacity-85"
                                 style={{ backgroundColor: iconAccentHex }}
                               />
                             </div>

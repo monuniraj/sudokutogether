@@ -1287,7 +1287,7 @@ export const MemoryHomeView: React.FC<MemoryHomeViewProps> = ({
                               })() : (
                                 <>
                                   <span
-                                    className={`absolute -top-2.5 right-[-14px] z-20 inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-black tabular-nums shadow-md ${
+                                    className={`absolute -top-2.5 -right-2 z-20 inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-black tabular-nums shadow-md ${
                                       darkMode
                                         ? "bg-gradient-to-r from-[#5B35D5] to-[#7C3AED] text-white ring-1 ring-[#C4B5FD]/70"
                                         : "bg-gradient-to-r from-[#EDE9FE] to-[#DDD6FE] text-[#4C1D95] ring-1 ring-[#7C3AED]/55"
@@ -1296,11 +1296,13 @@ export const MemoryHomeView: React.FC<MemoryHomeViewProps> = ({
                                     <Eye className="w-2.5 h-2.5 shrink-0" />
                                     {settings.flashTileCount}×3
                                   </span>
-                                  <MemoryVectorIcon
-                                    item={showcaseHeroItem}
-                                    darkMode={darkMode}
-                                    className="w-[90%] h-[90%] scale-[1.12] -translate-y-2.5 drop-shadow-[0_10px_14px_rgba(0,0,0,0.32)]"
-                                  />
+                                  <div className="flex items-center justify-center w-full h-full">
+                                    <MemoryVectorIcon
+                                      item={showcaseHeroItem}
+                                      darkMode={darkMode}
+                                      className="w-[82%] h-[82%] drop-shadow-[0_10px_14px_rgba(0,0,0,0.32)]"
+                                    />
+                                  </div>
                                 </>
                               )}
                             </div>
