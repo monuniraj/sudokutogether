@@ -1203,22 +1203,30 @@ export const MemoryHomeView: React.FC<MemoryHomeViewProps> = ({
                           <div
                             style={{
                               transform: "rotate(10deg) translate(32px, 5px) translateZ(10px)",
-                              backgroundColor: getPastelHaloBackground(
-                                showcaseHeroHex,
-                                darkMode ? 0.18 : 0.14
-                              ),
                             }}
                             className={`w-[68px] h-[84px] rounded-[24%] p-1.5 flex items-center justify-center opacity-95 ${
                               darkMode
-                                ? "border border-violet-300/22 shadow-[inset_0_2px_3px_rgba(255,255,255,0.22),inset_0_-3px_5px_rgba(0,0,0,0.45),0_10px_22px_rgba(0,0,0,0.5)]"
-                                : "bg-white border border-white shadow-[inset_0_2px_3px_rgba(255,255,255,0.92),inset_0_-2px_4px_rgba(124,58,237,0.15),0_10px_22px_rgba(124,58,237,0.14)]"
+                                ? "bg-gradient-to-b from-[#28223E] to-[#1E1932] border border-violet-300/22 shadow-[inset_0_2px_3px_rgba(255,255,255,0.22),inset_0_-3px_5px_rgba(12,9,22,0.68),0_10px_22px_rgba(0,0,0,0.5)]"
+                                : "bg-gradient-to-b from-white to-[#F3F0FF] border border-[#DDD6FE] shadow-[inset_0_2px_3px_rgba(255,255,255,0.92),inset_0_-2px_4px_rgba(124,58,237,0.16),0_10px_22px_rgba(124,58,237,0.14)]"
                             }`}
                           >
-                            <MemoryVectorIcon
-                              item={showcaseHeroItem}
-                              darkMode={darkMode}
-                              className="w-[84%] h-[84%]"
-                            />
+                            <svg
+                              viewBox="0 0 24 24"
+                              aria-hidden="true"
+                              className={`w-[54%] h-[54%] ${
+                                darkMode ? "text-[#C4B5FD]" : "text-[#6D5BD0]"
+                              }`}
+                              fill="none"
+                            >
+                              <path
+                                d="M8.8 9.1a3.2 3.2 0 0 1 6.1 1.35c0 1.95-2.9 2.55-2.9 4.25"
+                                stroke="currentColor"
+                                strokeWidth="2.8"
+                                strokeLinecap="round"
+                                strokeLinejoin="round"
+                              />
+                              <circle cx="12" cy="18.25" r="1.55" fill="currentColor" />
+                            </svg>
                           </div>
                         </div>
 
@@ -1630,37 +1638,34 @@ export const MemoryHomeView: React.FC<MemoryHomeViewProps> = ({
                   aria-pressed={isSelected}
                   onPointerDown={onZonePointerDown("zone1")}
                   onClick={() => toggleCategory(cat.id)}
-                  className="w-full min-h-[104px] sm:min-h-[112px] pt-6 pb-2.5 px-2 rounded-2xl border-0 bg-transparent flex flex-col items-center justify-between gap-1 text-center cursor-pointer transition-transform active:scale-[0.97] overflow-hidden"
+                  className="w-full min-h-[106px] sm:min-h-[114px] px-1.5 pt-2 pb-2 rounded-2xl border-0 bg-transparent flex flex-col items-center justify-between text-center cursor-pointer transition-transform active:scale-[0.97] overflow-hidden"
                   style={{ color: inkColor }}
                 >
-                  {/* 3-Layer Fanned Multi-Icon Pack Artwork */}
-                  <div className="relative w-full h-[54px] sm:h-[58px] flex items-center justify-center pointer-events-none">
-                    <div
-                      className={`absolute left-1/2 top-1/2 -translate-y-1/2 -translate-x-[80%] -rotate-[14deg] opacity-80 scale-[0.72] w-9 h-10 rounded-xl flex items-center justify-center shadow-sm ${
-                        darkMode ? "bg-black/25" : "bg-white/60"
-                      }`}
-                    >
-                      <MemoryVectorIcon
-                        item={leftCompanion}
-                        darkMode={darkMode}
-                        className="w-7 h-7"
-                      />
-                    </div>
-                    <div
-                      className={`absolute left-1/2 top-1/2 -translate-y-1/2 -translate-x-[20%] rotate-[14deg] opacity-80 scale-[0.72] w-9 h-10 rounded-xl flex items-center justify-center shadow-sm ${
-                        darkMode ? "bg-black/25" : "bg-white/60"
-                      }`}
-                    >
-                      <MemoryVectorIcon
-                        item={rightCompanion}
-                        darkMode={darkMode}
-                        className="w-7 h-7"
-                      />
-                    </div>
+                  {/* Large Unburied 3-Icon Edge-Spread Pack Stage */}
+                  <div className="relative w-full h-[60px] sm:h-[66px] mt-3 mb-1 flex items-center justify-center overflow-visible pointer-events-none">
+                    <span
+                      aria-hidden="true"
+                      className="absolute w-14 h-14 sm:w-16 sm:h-16 rounded-full blur-md opacity-45"
+                      style={{
+                        background: darkMode
+                          ? "radial-gradient(circle, rgba(255,255,255,0.18) 0%, transparent 72%)"
+                          : "radial-gradient(circle, rgba(255,255,255,0.65) 0%, transparent 72%)",
+                      }}
+                    />
+                    <MemoryVectorIcon
+                      item={leftCompanion}
+                      darkMode={darkMode}
+                      className="absolute left-[3%] top-1/2 -translate-y-[44%] -rotate-[14deg] w-[38px] h-[38px] sm:w-[42px] sm:h-[42px] opacity-90 z-0 drop-shadow-[0_4px_8px_rgba(0,0,0,0.28)] pointer-events-none"
+                    />
+                    <MemoryVectorIcon
+                      item={rightCompanion}
+                      darkMode={darkMode}
+                      className="absolute right-[3%] top-1/2 -translate-y-[44%] rotate-[14deg] w-[38px] h-[38px] sm:w-[42px] sm:h-[42px] opacity-90 z-0 drop-shadow-[0_4px_8px_rgba(0,0,0,0.28)] pointer-events-none"
+                    />
                     <MemoryVectorIcon
                       item={heroItem}
                       darkMode={darkMode}
-                      className="relative z-10 w-10 h-10 sm:w-11 sm:h-11 drop-shadow-[0_6px_12px_rgba(0,0,0,0.28)]"
+                      className="relative z-10 w-[56px] h-[56px] sm:w-[62px] sm:h-[62px] translate-y-[2px] drop-shadow-[0_8px_14px_rgba(0,0,0,0.36)] pointer-events-none"
                     />
                   </div>
                   <span className="relative z-20 font-extrabold text-[11px] leading-tight truncate w-full tracking-tight">
