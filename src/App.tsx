@@ -27715,6 +27715,7 @@ export default function App() {
                 config={activeMemoryConfig}
                 darkMode={darkMode}
                 soundEffects={soundEffects}
+                onToggleSoundEffects={handleToggleSoundEffects}
                 vibrations={vibrations}
                 isExternalModalOpen={
                   Boolean(

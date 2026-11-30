@@ -3,6 +3,7 @@ import { motion } from "framer-motion";
 import {
   ArrowLeft,
   Award,
+  Check,
   Clock,
   Crown,
   Eye,
@@ -13,10 +14,13 @@ import {
   Sparkles,
   Trophy,
   Users,
+  Volume2,
+  VolumeX,
   X,
   Zap,
 } from "lucide-react";
-import { getGridColumnsForConfig } from "./cardPacks";
+import { getGridColumnsForConfig, MEMORY_CARD_ITEMS } from "./cardPacks";
+import { playMoAirDewClick } from "../../utils/soundEffects";
 import {
   playMemoryCardCascadeFlip,
   playMemoryCardSettleCue,
@@ -65,6 +69,7 @@ export interface MemoryGameScreenProps {
   config: MemoryLaunchConfig;
   darkMode: boolean;
   soundEffects: boolean;
+  onToggleSoundEffects?: (enabled: boolean) => void;
   vibrations: boolean;
   isCompetitive?: boolean;
   reviewMode?: boolean;
@@ -845,11 +850,349 @@ function resolveMemoryHeroLine1(params: {
   };
 }
 
+interface MemoryHowToPlayVisualDemoProps {
+  mode: MemoryMode;
+  darkMode: boolean;
+  isOpen: boolean;
+  reducedMotion: boolean;
+  peekLabel: string;
+}
+
+const MEMORY_DEMO_ASTRONAUT =
+  MEMORY_CARD_ITEMS.find((i) => i.id === "spa-helmet") ?? MEMORY_CARD_ITEMS[0];
+const MEMORY_DEMO_ROCKET =
+  MEMORY_CARD_ITEMS.find((i) => i.id === "spa-rocket") ?? MEMORY_CARD_ITEMS[1];
+const MEMORY_DEMO_CAT =
+  MEMORY_CARD_ITEMS.find((i) => i.id === "ani-cat") ?? MEMORY_CARD_ITEMS[2];
+
+const MemoryHowToPlayVisualDemo: React.FC<MemoryHowToPlayVisualDemoProps> = ({
+  mode,
+  darkMode,
+  isOpen,
+  reducedMotion,
+  peekLabel,
+}) => {
+  const [demoStep, setDemoStep] = useState<number>(reducedMotion ? 2 : 0);
+
+  useEffect(() => {
+    if (!isOpen) return;
+    if (reducedMotion) {
+      setDemoStep(2);
+      return;
+    }
+    setDemoStep(0);
+    const interval = window.setInterval(() => {
+      setDemoStep((prev) => (prev + 1) % 4);
+    }, 700);
+    return () => window.clearInterval(interval);
+  }, [isOpen, mode, reducedMotion]);
+
+  const cardBackCls = darkMode
+    ? "bg-gradient-to-b from-[#28223E] to-[#1E1932] shadow-[inset_0_1px_0_rgba(255,255,255,0.22),inset_0_-2px_0_rgba(12,9,22,0.72),0_4px_10px_rgba(0,0,0,0.36)]"
+    : "bg-gradient-to-b from-white to-[#F3F0FF] border border-[#DDD6FE] shadow-[inset_0_1px_0_rgba(255,255,255,0.95),inset_0_-2px_0_rgba(221,214,254,0.72),0_4px_10px_rgba(124,58,237,0.09)]";
+
+  const renderCardFrontSurface = (isMatched: boolean, isSelected: boolean) => {
+    if (isMatched) {
+      return darkMode
+        ? "bg-[#182928] ring-2 ring-emerald-400/70 shadow-[inset_0_1px_0_rgba(255,255,255,0.24),0_4px_12px_rgba(16,185,129,0.20)]"
+        : "bg-emerald-50/95 ring-2 ring-emerald-400/75 shadow-[inset_0_1px_0_rgba(255,255,255,0.45),0_4px_12px_rgba(16,185,129,0.16)]";
+    }
+    if (isSelected) {
+      return darkMode
+        ? "bg-[#232B3D] ring-2 ring-[#A78BFA] shadow-[inset_0_1px_0_rgba(255,255,255,0.24),0_5px_14px_rgba(167,139,250,0.25)]"
+        : "bg-white ring-2 ring-[#7C3AED] shadow-[inset_0_1px_0_rgba(255,255,255,0.7),0_5px_14px_rgba(124,58,237,0.18)]";
+    }
+    return darkMode
+      ? "bg-[#1E2533] shadow-[inset_0_1px_0_rgba(255,255,255,0.22),inset_0_-2px_0_rgba(11,15,23,0.7),0_4px_10px_rgba(0,0,0,0.38)]"
+      : "bg-white shadow-[inset_0_1px_0_rgba(255,255,255,0.6),inset_0_-2px_0_rgba(216,221,232,0.75),0_4px_10px_rgba(124,58,237,0.08)]";
+  };
+
+  const renderMiniQuestionMark = (compact = false) => (
+    <svg
+      viewBox="0 0 24 24"
+      aria-hidden="true"
+      className={`${compact ? "w-5 h-5" : "w-6 h-6"} ${darkMode ? "text-[#C4B5FD]" : "text-[#6D5BD0]"
+        }`}
+      fill="none"
+    >
+      <path
+        d="M8.8 9.1a3.2 3.2 0 0 1 6.1 1.35c0 1.95-2.9 2.55-2.9 4.25"
+        stroke="currentColor"
+        strokeWidth="2.8"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+      <circle cx="12" cy="18.25" r="1.55" fill="currentColor" />
+    </svg>
+  );
+
+  const renderFlipMiniCard = (
+    keyId: string,
+    item: (typeof MEMORY_CARD_ITEMS)[number],
+    faceKind: "icon" | "label",
+    isFaceUp: boolean,
+    isMatched: boolean,
+    isSelected: boolean
+  ) => {
+    const accentHex = darkMode ? item.hexDark : item.hexLight;
+    const haloBg = getPastelHaloBackground(accentHex, 0.18);
+    return (
+      <div key={keyId} className="aspect-square w-full" style={{ perspective: "600px" }}>
+        <div
+          className="relative w-full h-full transition-transform duration-300 ease-out"
+          style={{
+            transformStyle: "preserve-3d",
+            transform: isFaceUp
+              ? `rotateY(180deg) scale(${isMatched || isSelected ? 1.03 : 1})`
+              : "rotateY(0deg) scale(1)",
+          }}
+        >
+          {/* Back (?) */}
+          <div
+            style={{ backfaceVisibility: "hidden" }}
+            className={`absolute inset-0 rounded-[22%] flex items-center justify-center ${cardBackCls}`}
+          >
+            {renderMiniQuestionMark()}
+          </div>
+
+          {/* Front (Icon or Word + Color Underline) */}
+          <div
+            style={{
+              backfaceVisibility: "hidden",
+              transform: "rotateY(180deg)",
+            }}
+            className={`relative absolute inset-0 rounded-[22%] flex items-center justify-center ${renderCardFrontSurface(
+              isMatched,
+              isSelected
+            )}`}
+          >
+            {isMatched && (
+              <span
+                aria-hidden="true"
+                className="absolute -top-1 -right-1 z-10 w-4 h-4 rounded-full bg-emerald-500 text-white flex items-center justify-center shadow-sm"
+              >
+                <Check className="w-2.5 h-2.5 stroke-[3]" />
+              </span>
+            )}
+            {faceKind === "icon" ? (
+              <div
+                className="w-[78%] h-[78%] rounded-[22%] flex items-center justify-center"
+                style={{ backgroundColor: haloBg }}
+              >
+                <MemoryVectorIcon item={item} darkMode={darkMode} className="w-[76%] h-[76%]" />
+              </div>
+            ) : (
+              <div className="w-full h-full px-1.5 flex flex-col items-center justify-center">
+                <span
+                  className={`text-[11px] font-bold tracking-tight leading-tight select-none ${darkMode ? "text-slate-100" : "text-[#1E1633]"
+                    }`}
+                >
+                  {item.label}
+                </span>
+                <span
+                  aria-hidden="true"
+                  className="mt-1 w-7 h-[3px] rounded-full opacity-90"
+                  style={{ backgroundColor: accentHex }}
+                />
+              </div>
+            )}
+          </div>
+        </div>
+      </div>
+    );
+  };
+
+  const classicMatched = demoStep >= 2;
+  const smartMatched = demoStep >= 2;
+  const flashSlots = [
+    { item: MEMORY_DEMO_ASTRONAUT, slotNumber: 1 },
+    { item: MEMORY_DEMO_ROCKET, slotNumber: 2 },
+    { item: MEMORY_DEMO_CAT, slotNumber: 3 },
+  ];
+
+  return (
+    <div
+      id="memory-tutorial-visual-stage"
+      className={`rounded-2xl p-3 sm:p-3.5 transition-colors ${darkMode
+        ? "bg-[#1B1728]/90 ring-1 ring-white/10"
+        : "bg-[#EDE9FE]/80 ring-1 ring-[#7C3AED]/15"
+        }`}
+    >
+      {mode === "classic" && (
+        <div className="w-full max-w-[136px] mx-auto grid grid-cols-2 gap-2.5">
+          {renderFlipMiniCard(
+            "cls-0",
+            MEMORY_DEMO_ASTRONAUT,
+            "icon",
+            demoStep >= 1,
+            classicMatched,
+            demoStep === 1
+          )}
+          {renderFlipMiniCard("cls-1", MEMORY_DEMO_ROCKET, "icon", false, false, false)}
+          {renderFlipMiniCard("cls-2", MEMORY_DEMO_ROCKET, "icon", false, false, false)}
+          {renderFlipMiniCard(
+            "cls-3",
+            MEMORY_DEMO_ASTRONAUT,
+            "icon",
+            demoStep >= 2,
+            classicMatched,
+            false
+          )}
+        </div>
+      )}
+
+      {mode === "smart" && (
+        <div className="w-full max-w-[144px] mx-auto grid grid-cols-2 gap-2.5">
+          {renderFlipMiniCard(
+            "smt-0",
+            MEMORY_DEMO_ROCKET,
+            "icon",
+            demoStep >= 1,
+            smartMatched,
+            demoStep === 1
+          )}
+          {renderFlipMiniCard("smt-1", MEMORY_DEMO_CAT, "label", false, false, false)}
+          {renderFlipMiniCard("smt-2", MEMORY_DEMO_CAT, "icon", false, false, false)}
+          {renderFlipMiniCard(
+            "smt-3",
+            MEMORY_DEMO_ROCKET,
+            "label",
+            demoStep >= 2,
+            smartMatched,
+            false
+          )}
+        </div>
+      )}
+
+      {mode === "flash" && (
+        <div className="flex flex-col items-center gap-2.5">
+          {/* Top 3 Numbered Flash Cards */}
+          <div className="w-full max-w-[196px] mx-auto grid grid-cols-3 gap-2">
+            {flashSlots.map(({ item, slotNumber }) => {
+              const isPeekReveal = demoStep === 0;
+              const isSlotMatched = demoStep >= 2 && slotNumber === 2;
+              const isSlotSelected = demoStep === 1 && slotNumber === 2;
+              const isFaceUp = isPeekReveal || isSlotMatched;
+              const accentHex = darkMode ? item.hexDark : item.hexLight;
+              const haloBg = getPastelHaloBackground(accentHex, 0.18);
+
+              return (
+                <div
+                  key={item.id}
+                  className="aspect-square w-full"
+                  style={{ perspective: "600px" }}
+                >
+                  <div
+                    className="relative w-full h-full transition-transform duration-300 ease-out"
+                    style={{
+                      transformStyle: "preserve-3d",
+                      transform: isFaceUp
+                        ? `rotateY(180deg) scale(${isSlotMatched ? 1.03 : 1})`
+                        : `rotateY(0deg) scale(${isSlotSelected ? 1.04 : 1})`,
+                    }}
+                  >
+                    {/* Back face: ? + slot number */}
+                    <div
+                      style={{ backfaceVisibility: "hidden" }}
+                      className={`absolute inset-0 rounded-[22%] flex flex-col items-center justify-center transition-colors duration-200 ${isSlotSelected
+                        ? darkMode
+                          ? "bg-[#31284F] ring-2 ring-[#A78BFA] shadow-[0_5px_14px_rgba(167,139,250,0.28)]"
+                          : "bg-[#EDE9FE] border border-[#C4B5FD] ring-2 ring-[#7C3AED] shadow-[0_5px_14px_rgba(124,58,237,0.20)]"
+                        : cardBackCls
+                        }`}
+                    >
+                      {renderMiniQuestionMark(true)}
+                      <span
+                        className={`text-[9.5px] font-black leading-none tabular-nums ${darkMode ? "text-[#C4B5FD]" : "text-[#6D28D9]"
+                          }`}
+                      >
+                        {slotNumber}
+                      </span>
+                    </div>
+
+                    {/* Front face: Vector Icon */}
+                    <div
+                      style={{
+                        backfaceVisibility: "hidden",
+                        transform: "rotateY(180deg)",
+                      }}
+                      className={`relative absolute inset-0 rounded-[22%] flex items-center justify-center ${renderCardFrontSurface(
+                        isSlotMatched,
+                        false
+                      )}`}
+                    >
+                      {isSlotMatched && (
+                        <span
+                          aria-hidden="true"
+                          className="absolute -top-1 -right-1 z-10 w-4 h-4 rounded-full bg-emerald-500 text-white flex items-center justify-center shadow-sm"
+                        >
+                          <Check className="w-2.5 h-2.5 stroke-[3]" />
+                        </span>
+                      )}
+                      <div
+                        className="w-[78%] h-[78%] rounded-[22%] flex items-center justify-center"
+                        style={{ backgroundColor: haloBg }}
+                      >
+                        <MemoryVectorIcon
+                          item={item}
+                          darkMode={darkMode}
+                          className="w-[76%] h-[76%]"
+                        />
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+
+          {/* Bottom 3 Word Chips + Compact 👁 Peek Badge */}
+          <div className="w-full flex flex-wrap items-center justify-center gap-1.5">
+            {flashSlots.map(({ item }) => {
+              const isChipMatched = demoStep >= 2 && item.id === MEMORY_DEMO_ROCKET.id;
+              return (
+                <span
+                  key={`chip-${item.id}`}
+                  className={`px-2 py-1 rounded-xl text-[10.5px] font-extrabold transition-all select-none inline-flex items-center gap-1 ${isChipMatched
+                    ? darkMode
+                      ? "bg-emerald-500/20 text-emerald-300 ring-1 ring-emerald-400/55"
+                      : "bg-emerald-100 text-emerald-800 ring-1 ring-emerald-400/60"
+                    : darkMode
+                      ? "bg-[#2A233F] text-[#DDD6FE]"
+                      : "bg-white text-[#5B21B6] shadow-[0_2px_6px_rgba(124,58,237,0.08)]"
+                    }`}
+                >
+                  <span>{item.label}</span>
+                  {isChipMatched && <Check className="w-2.5 h-2.5 stroke-[3]" />}
+                </span>
+              );
+            })}
+            <span
+              className={`px-2 py-1 rounded-full text-[10px] font-extrabold inline-flex items-center gap-1 transition-all ${demoStep === 0
+                ? darkMode
+                  ? "bg-gradient-to-r from-[#5B35D5] to-[#7C3AED] text-white ring-1 ring-[#C4B5FD]/70 shadow-sm scale-[1.03]"
+                  : "bg-gradient-to-r from-[#EDE9FE] to-[#DDD6FE] text-[#4C1D95] ring-1 ring-[#7C3AED]/55 shadow-sm scale-[1.03]"
+                : darkMode
+                  ? "bg-[#252038] text-[#C4B5FD]/80"
+                  : "bg-white/85 text-[#6D28D9]/80"
+                }`}
+            >
+              <Eye className="w-3 h-3 shrink-0" />
+              <span>{peekLabel}</span>
+            </span>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+};
+
 export const MemoryGameScreen: React.FC<MemoryGameScreenProps> = ({
   uid = null,
   config,
   darkMode,
   soundEffects,
+  onToggleSoundEffects,
   vibrations,
   isCompetitive = false,
   reviewMode = false,
@@ -869,6 +1212,7 @@ export const MemoryGameScreen: React.FC<MemoryGameScreenProps> = ({
       ? playerName
       : getOrCreateGuestIdentity().displayName;
   const [showHowToPlay, setShowHowToPlay] = useState<boolean>(false);
+  const [tutorialTab, setTutorialTab] = useState<MemoryMode>(config.mode);
   const [focusedTileIdx, setFocusedTileIdx] = useState<number>(0);
   const [keyboardNavActive, setKeyboardNavActive] = useState<boolean>(false);
   const [hoverDropTileIdx, setHoverDropTileIdx] = useState<number | null>(null);
@@ -988,24 +1332,42 @@ export const MemoryGameScreen: React.FC<MemoryGameScreenProps> = ({
     vibrations,
   });
 
-  // First-time tutorial auto-open (cleared only when Memory Sync scoped progress is reset)
+  // Strictly auto-open on genuine first visit (never marks seen until explicit dismissal)
   useEffect(() => {
-    if (isExternalModalOpen || engine.isComplete || hasSeenMemoryTutorial(uid)) {
+    if (reviewMode || isExternalModalOpen || engine.isComplete || hasSeenMemoryTutorial(uid)) {
       return;
     }
     const timer = window.setTimeout(() => {
       if (!hasSeenMemoryTutorial(uid)) {
+        setTutorialTab(config.mode);
         setShowHowToPlay(true);
       }
     }, 350);
     return () => window.clearTimeout(timer);
-  }, [uid, isExternalModalOpen, engine.isComplete]);
+  }, [uid, reviewMode, isExternalModalOpen, engine.isComplete, config.mode]);
+
+  useEffect(() => {
+    if (showHowToPlay) {
+      setTutorialTab(config.mode);
+    }
+  }, [showHowToPlay, config.mode]);
 
   const dismissHowToPlay = useCallback(() => {
     markMemoryTutorialSeen(uid);
     setShowHowToPlay(false);
     playModalCue(false, soundEffects);
   }, [uid, soundEffects]);
+
+  const handleToggleHudSound = useCallback(() => {
+    const next = !soundEffects;
+    if (!next) {
+      stopSustainedMemoryVoices(0.05);
+    } else {
+      playMoAirDewClick(true);
+    }
+    triggerMemoryHaptic("flip", vibrations);
+    onToggleSoundEffects?.(next);
+  }, [soundEffects, vibrations, onToggleSoundEffects]);
 
   // Reset room submission tracker whenever room or seed changes
   useEffect(() => {
@@ -1728,9 +2090,18 @@ export const MemoryGameScreen: React.FC<MemoryGameScreenProps> = ({
         e.preventDefault();
         setShowHowToPlay((prev) => {
           const next = !prev;
+          if (next) {
+            setTutorialTab(config.mode);
+          }
           playModalCue(next, soundEffects);
           return next;
         });
+        return;
+      }
+
+      if (e.key.toLowerCase() === "m") {
+        e.preventDefault();
+        handleToggleHudSound();
         return;
       }
 
@@ -1814,6 +2185,7 @@ export const MemoryGameScreen: React.FC<MemoryGameScreenProps> = ({
     isExternalModalOpen,
     keyboardNavActive,
     handlePlayAgainSafe,
+    handleToggleHudSound,
     showHowToPlay,
     skipToBeat5,
     soundEffects,
@@ -2343,10 +2715,10 @@ export const MemoryGameScreen: React.FC<MemoryGameScreenProps> = ({
                   </div>
                 </div>
 
-                {/* Center Dock: [ 👥 ] [ ? ] (+ Quick Peek lifeline when eligible) */}
+                {/* Center Dock: [ 👥 ] [ ? ] [ 🔊 / 🔇 ] */}
                 <div
                   id="memory-action-bar"
-                  className={`h-[48px] px-1.5 rounded-2xl border-0 flex items-center gap-1 ${hudCardCls}`}
+                  className={`h-[48px] px-1.5 rounded-2xl border-0 flex items-center gap-0.5 sm:gap-1 ${hudCardCls}`}
                 >
                   <button
                     id="memory-hud-multiplayer-btn"
@@ -2371,7 +2743,7 @@ export const MemoryGameScreen: React.FC<MemoryGameScreenProps> = ({
                       }
                       onOpenMultiplayer?.();
                     }}
-                    className={`relative w-9 h-9 rounded-xl border-0 flex items-center justify-center cursor-pointer transition-all active:scale-90 ${darkMode
+                    className={`relative w-9 h-9 sm:w-10 sm:h-10 rounded-xl border-0 flex items-center justify-center cursor-pointer transition-all active:scale-90 ${darkMode
                       ? "text-slate-200 hover:bg-white/10"
                       : "text-[#4C3D6B] hover:bg-[#EFEAFF]"
                       }`}
@@ -2411,19 +2783,41 @@ export const MemoryGameScreen: React.FC<MemoryGameScreenProps> = ({
                   <button
                     id="memory-hud-help-btn"
                     type="button"
-                    aria-label="How to Play"
-                    title="How to Play"
+                    aria-label={t("memory_how_to_play")}
+                    title={t("memory_how_to_play")}
                     onClick={() => {
-                      markMemoryTutorialSeen(uid);
+                      setTutorialTab(config.mode);
                       playModalCue(true, soundEffects);
                       setShowHowToPlay(true);
                     }}
-                    className={`w-9 h-9 rounded-xl border-0 flex items-center justify-center cursor-pointer transition-all active:scale-90 ${darkMode
+                    className={`w-9 h-9 sm:w-10 sm:h-10 rounded-xl border-0 flex items-center justify-center cursor-pointer transition-all active:scale-90 ${darkMode
                       ? "text-slate-200 hover:bg-white/10"
                       : "text-[#4C3D6B] hover:bg-[#EFEAFF]"
                       }`}
                   >
                     <HelpCircle className="w-4 h-4" />
+                  </button>
+
+                  <button
+                    id="memory-hud-sound-btn"
+                    type="button"
+                    aria-label={`${t("memory_mute_toggle_label")} · ${t("soundEffects")} (${soundEffects ? "On" : "Off"})`}
+                    title={`${t("memory_mute_toggle_label")} · ${t("soundEffects")} (${soundEffects ? "On" : "Off"})`}
+                    onClick={handleToggleHudSound}
+                    className={`w-9 h-9 sm:w-10 sm:h-10 rounded-xl border-0 flex items-center justify-center cursor-pointer transition-all active:scale-90 ${soundEffects
+                      ? darkMode
+                        ? "text-slate-200 hover:bg-white/10"
+                        : "text-[#4C3D6B] hover:bg-[#EFEAFF]"
+                      : darkMode
+                        ? "text-slate-400/75 hover:bg-white/10"
+                        : "text-[#7C3AED]/55 hover:bg-[#EFEAFF]"
+                      }`}
+                  >
+                    {soundEffects ? (
+                      <Volume2 className="w-4 h-4" />
+                    ) : (
+                      <VolumeX className="w-4 h-4" />
+                    )}
                   </button>
                 </div>
 
@@ -2505,15 +2899,14 @@ export const MemoryGameScreen: React.FC<MemoryGameScreenProps> = ({
                       )}
                       <span aria-hidden="true">·</span>
                       <strong
-                        className={`px-2 py-0.5 rounded-full transition-all duration-300 ${
-                          hudNewBestHighlight
-                            ? darkMode
-                              ? "bg-[#A78BFA]/20 text-[#FDE68A] ring-1 ring-amber-300/50 shadow-[0_0_16px_rgba(167,139,250,0.35)]"
-                              : "bg-[#EDE9FE]/95 text-[#5B21B6] ring-1 ring-[#7C3AED]/40 shadow-[0_0_14px_rgba(124,58,237,0.22)]"
-                            : darkMode
-                              ? "text-[#C4B5FD]"
-                              : "text-[#6D28D9]"
-                        }`}
+                        className={`px-2 py-0.5 rounded-full transition-all duration-300 ${hudNewBestHighlight
+                          ? darkMode
+                            ? "bg-[#A78BFA]/20 text-[#FDE68A] ring-1 ring-amber-300/50 shadow-[0_0_16px_rgba(167,139,250,0.35)]"
+                            : "bg-[#EDE9FE]/95 text-[#5B21B6] ring-1 ring-[#7C3AED]/40 shadow-[0_0_14px_rgba(124,58,237,0.22)]"
+                          : darkMode
+                            ? "text-[#C4B5FD]"
+                            : "text-[#6D28D9]"
+                          }`}
                       >
                         {t("memory_score_colon", { score: engine.score.toLocaleString() })}
                       </strong>
@@ -2546,11 +2939,10 @@ export const MemoryGameScreen: React.FC<MemoryGameScreenProps> = ({
                     className="pointer-events-none absolute left-1/2 -translate-x-1/2 -top-4 sm:-top-5 z-30"
                   >
                     <div
-                      className={`backdrop-blur-md px-3.5 py-1 rounded-full inline-flex items-center gap-1.5 text-[10.5px] font-black uppercase tracking-[0.14em] ${
-                        darkMode
-                          ? "bg-[#241D3D]/80 text-[#FDE68A] border border-[#A78BFA]/45 shadow-[0_8px_24px_rgba(124,58,237,0.28)]"
-                          : "bg-white/80 text-[#5B21B6] border border-[#7C3AED]/30 shadow-[0_8px_20px_rgba(124,58,237,0.16)]"
-                      }`}
+                      className={`backdrop-blur-md px-3.5 py-1 rounded-full inline-flex items-center gap-1.5 text-[10.5px] font-black uppercase tracking-[0.14em] ${darkMode
+                        ? "bg-[#241D3D]/80 text-[#FDE68A] border border-[#A78BFA]/45 shadow-[0_8px_24px_rgba(124,58,237,0.28)]"
+                        : "bg-white/80 text-[#5B21B6] border border-[#7C3AED]/30 shadow-[0_8px_20px_rgba(124,58,237,0.16)]"
+                        }`}
                     >
                       <Award className="w-3.5 h-3.5 shrink-0 text-amber-400" />
                       <span>{t("memory_new_best")}</span>
@@ -3243,11 +3635,10 @@ export const MemoryGameScreen: React.FC<MemoryGameScreenProps> = ({
                       ease: [0.16, 1, 0.3, 1],
                     }}
                     style={{ willChange: "transform, opacity" }}
-                    className={`mt-2 relative overflow-hidden inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs sm:text-[13px] font-bold tracking-wide ${
-                      darkMode
-                        ? "bg-[#26203A] text-[#EDE9FE] ring-1 ring-[#A78BFA]/30 shadow-[0_6px_18px_rgba(0,0,0,0.3)]"
-                        : "bg-[#EFEAFF] text-[#4C1D95] ring-1 ring-[#7C3AED]/20 shadow-[0_4px_14px_rgba(124,58,237,0.08)]"
-                    } ${isBeat6Visible ? "" : "pointer-events-none"}`}
+                    className={`mt-2 relative overflow-hidden inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs sm:text-[13px] font-bold tracking-wide ${darkMode
+                      ? "bg-[#26203A] text-[#EDE9FE] ring-1 ring-[#A78BFA]/30 shadow-[0_6px_18px_rgba(0,0,0,0.3)]"
+                      : "bg-[#EFEAFF] text-[#4C1D95] ring-1 ring-[#7C3AED]/20 shadow-[0_4px_14px_rgba(124,58,237,0.08)]"
+                      } ${isBeat6Visible ? "" : "pointer-events-none"}`}
                   >
                     {isBeat6Visible && !reducedMotion && !reviewMode && (
                       <motion.span
@@ -3627,13 +4018,13 @@ export const MemoryGameScreen: React.FC<MemoryGameScreenProps> = ({
         )}
       </div>
 
-      {/* Centered How-to-Play Modal (?) */}
+      {/* Centered Interactive 3-Mode Visual How-to-Play Modal (?) */}
       <MoModal
         isOpen={showHowToPlay}
         onClose={dismissHowToPlay}
         variant="center"
         dialogRef={howToModalRef}
-        ariaLabel="How to Play Memory Sync"
+        ariaLabel={t("memory_how_to_play")}
         maxWidthClass="max-w-sm"
         backdropClassName="bg-black/45 backdrop-blur-[2px]"
         surfaceClassName={
@@ -3647,7 +4038,10 @@ export const MemoryGameScreen: React.FC<MemoryGameScreenProps> = ({
             : "0 18px 48px rgba(30,27,75,0.14)"
         }
       >
-        <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain p-5 flex flex-col gap-3.5">
+        <div
+          id="memory-how-to-play"
+          className="flex-1 min-h-0 overflow-y-auto overscroll-contain p-4 sm:p-5 flex flex-col gap-3"
+        >
           <div className="flex items-center justify-between gap-2">
             <div>
               <p
@@ -3662,29 +4056,103 @@ export const MemoryGameScreen: React.FC<MemoryGameScreenProps> = ({
               type="button"
               aria-label="Close How to Play"
               onClick={dismissHowToPlay}
-              className={`w-9 h-9 rounded-full border-0 flex items-center justify-center cursor-pointer ${darkMode ? "bg-white/10 text-slate-200" : "bg-[#EFEAFF] text-[#5B21B6]"
+              className={`w-9 h-9 rounded-full border-0 flex items-center justify-center cursor-pointer transition-all active:scale-90 ${darkMode ? "bg-white/10 text-slate-200 hover:bg-white/15" : "bg-[#EFEAFF] text-[#5B21B6] hover:bg-[#E4DCFF]"
                 }`}
             >
               <X className="w-4 h-4" />
             </button>
           </div>
 
-          <div className="flex flex-col gap-2.5 text-xs leading-relaxed">
-            <div className={`p-3 rounded-2xl ${darkMode ? "bg-[#252038]" : "bg-[#F6F3FD]"}`}>
-              {t("memory_tutorial_classic_smart")}
-            </div>
-            <div className={`p-3 rounded-2xl ${darkMode ? "bg-[#252038]" : "bg-[#F6F3FD]"}`}>
-              {t("memory_tutorial_flash")}
-            </div>
-            <div className={`p-3 rounded-2xl ${darkMode ? "bg-[#252038]" : "bg-[#F6F3FD]"}`}>
-              {t("memory_tutorial_controls")}
-            </div>
+          {/* 3-Mode Segmented Tab Pill */}
+          <div
+            role="tablist"
+            aria-label={t("memory_how_to_play")}
+            className={`grid grid-cols-3 gap-1 p-1 rounded-2xl ${darkMode ? "bg-[#252038]" : "bg-[#EFEAFF]"
+              }`}
+          >
+            {(
+              [
+                { id: "classic" as const, label: t("memory_mode_classic") },
+                { id: "smart" as const, label: t("memory_mode_smart") },
+                { id: "flash" as const, label: t("memory_mode_flash") },
+              ] as const
+            ).map((tab) => {
+              const isActive = tutorialTab === tab.id;
+              return (
+                <button
+                  key={tab.id}
+                  id={`memory-tut-tab-${tab.id}`}
+                  type="button"
+                  role="tab"
+                  aria-selected={isActive}
+                  onClick={() => {
+                    if (tutorialTab !== tab.id) {
+                      playMoAirDewClick(soundEffects);
+                      triggerMemoryHaptic("flip", vibrations);
+                      setTutorialTab(tab.id);
+                    }
+                  }}
+                  className={`py-2 px-1.5 rounded-xl border-0 text-[11px] font-extrabold tracking-tight truncate cursor-pointer transition-all active:scale-95 ${isActive
+                    ? darkMode
+                      ? "bg-[#A78BFA] text-[#13111C] shadow-sm"
+                      : "bg-[#7C3AED] text-white shadow-sm"
+                    : darkMode
+                      ? "bg-transparent text-slate-300 hover:bg-white/5"
+                      : "bg-transparent text-[#5B21B6]/80 hover:bg-white/60"
+                    }`}
+                >
+                  {tab.label}
+                </button>
+              );
+            })}
+          </div>
+
+          {/* Animated Mini-Board Stage */}
+          <MemoryHowToPlayVisualDemo
+            mode={tutorialTab}
+            darkMode={darkMode}
+            isOpen={showHowToPlay}
+            reducedMotion={reducedMotion}
+            peekLabel={t("memory_peek_btn")}
+          />
+
+          {/* Concise 2-Line Rules + Control Tip */}
+          <div className="flex flex-col gap-1.5 px-0.5 text-center">
+            <p
+              className={`text-[12.5px] font-bold leading-snug ${darkMode ? "text-slate-100" : "text-[#241B35]"
+                }`}
+            >
+              {tutorialTab === "classic"
+                ? t("memory_tut_classic_line1")
+                : tutorialTab === "smart"
+                  ? t("memory_tut_smart_line1")
+                  : t("memory_tut_flash_line1")}
+            </p>
+            <p
+              className={`text-[12px] font-medium leading-snug ${darkMode ? "text-slate-300" : "text-[#5B4D78]"
+                }`}
+            >
+              {tutorialTab === "classic"
+                ? t("memory_tut_classic_line2")
+                : tutorialTab === "smart"
+                  ? t("memory_tut_smart_line2")
+                  : t("memory_tut_flash_line2")}
+            </p>
+            <p
+              className={`text-[11px] font-medium leading-snug mt-0.5 ${darkMode ? "text-[#C4B5FD]/75" : "text-[#6D28D9]/75"
+                }`}
+            >
+              {t("memory_tut_tip_line")}
+            </p>
           </div>
 
           <button
+            id="memory-tut-got-it-btn"
             type="button"
             onClick={dismissHowToPlay}
-            className={`w-full py-3 rounded-2xl border-0 font-bold text-xs uppercase tracking-wider cursor-pointer ${darkMode ? "bg-[#A78BFA] text-[#13111C]" : "bg-[#7C3AED] text-white"
+            className={`w-full py-2.5 rounded-2xl border-0 font-bold text-xs uppercase tracking-wider cursor-pointer transition-all active:scale-[0.98] ${darkMode
+              ? "bg-[#A78BFA] text-[#13111C] hover:bg-[#B49AFC]"
+              : "bg-[#7C3AED] text-white hover:bg-[#6D28D9]"
               }`}
           >
             {t("memory_got_it")}
