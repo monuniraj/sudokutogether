@@ -742,14 +742,14 @@ function resolveMemoryHeroLine1(params: {
 
   const beatTodayBest = Boolean(
     !summary.isExhibition &&
-      !isPoorSoloRun &&
-      ((preTodayBest === null && preBest !== null && preBest.gamesWon > 0) ||
-        (preTodayBest !== null &&
-          (summary.score > preTodayBest.bestScore ||
-            (summary.score === preTodayBest.bestScore &&
-              preTodayBest.bestTimeSec !== null &&
-              summary.elapsedSeconds > 0 &&
-              summary.elapsedSeconds < preTodayBest.bestTimeSec))))
+    !isPoorSoloRun &&
+    ((preTodayBest === null && preBest !== null && preBest.gamesWon > 0) ||
+      (preTodayBest !== null &&
+        (summary.score > preTodayBest.bestScore ||
+          (summary.score === preTodayBest.bestScore &&
+            preTodayBest.bestTimeSec !== null &&
+            summary.elapsedSeconds > 0 &&
+            summary.elapsedSeconds < preTodayBest.bestTimeSec))))
   );
   if (beatTodayBest) {
     return {
@@ -798,9 +798,9 @@ function resolveMemoryHeroLine1(params: {
         : null;
     const closeTodayScore = Boolean(
       preTodayBest &&
-        preTodayBest.bestScore > 0 &&
-        summary.score >= preTodayBest.bestScore * 0.88 &&
-        summary.score < preTodayBest.bestScore
+      preTodayBest.bestScore > 0 &&
+      summary.score >= preTodayBest.bestScore * 0.88 &&
+      summary.score < preTodayBest.bestScore
     );
     if ((secOffToday !== null && secOffToday > 0 && secOffToday <= 5) || closeTodayScore) {
       return {
@@ -827,10 +827,10 @@ function resolveMemoryHeroLine1(params: {
 
     const closeAllScore = Boolean(
       preBest &&
-        preBest.gamesWon > 0 &&
-        preBest.bestScore > 0 &&
-        summary.score >= preBest.bestScore * 0.88 &&
-        summary.score < preBest.bestScore
+      preBest.gamesWon > 0 &&
+      preBest.bestScore > 0 &&
+      summary.score >= preBest.bestScore * 0.88 &&
+      summary.score < preBest.bestScore
     );
     if (closeAllScore) {
       return {
@@ -1564,6 +1564,7 @@ export const MemoryGameScreen: React.FC<MemoryGameScreenProps> = ({
     });
   }, [config.mode, engine.tiles]);
 
+  const stageRef = useRef<HTMLDivElement | null>(null);
   const boardZoneRef = useRef<HTMLDivElement | null>(null);
   const [boardZoneSize, setBoardZoneSize] = useState<{ width: number; height: number }>({
     width: 0,
@@ -1865,6 +1866,20 @@ export const MemoryGameScreen: React.FC<MemoryGameScreenProps> = ({
     const accentHex = darkMode ? item.hexDark : item.hexLight;
 
     if (kind === "label") {
+      const trimmedLabel = item.label.trim();
+      const isSingleWord = !/\s/.test(trimmedLabel);
+      const isLongSingleWord = isSingleWord && trimmedLabel.length >= 9;
+      const gameplayLabelFontSize = isLegacyThirtySixGrid
+        ? isLongSingleWord
+          ? "clamp(8.5px, 2.1vw, 11px)"
+          : "clamp(9.5px, 2.35vw, 12px)"
+        : isDenseGrid
+          ? isLongSingleWord
+            ? "clamp(9.5px, 2.45vw, 12.25px)"
+            : "clamp(10.5px, 2.75vw, 13.5px)"
+          : isLongSingleWord
+            ? "clamp(10px, 2.9vw, 13.5px)"
+            : "clamp(11px, 3.2vw, 15px)";
       return (
         <div className="relative w-full h-full px-1 pb-[14%] flex flex-col items-center justify-center">
           <span
@@ -1873,14 +1888,11 @@ export const MemoryGameScreen: React.FC<MemoryGameScreenProps> = ({
                 ? victoryPairCols >= 3
                   ? "clamp(7px, 1.75vw, 9.5px)"
                   : "clamp(8.5px, 2.2vw, 11px)"
-                : isLegacyThirtySixGrid
-                  ? "clamp(9.5px, 2.35vw, 12px)"
-                  : isDenseGrid
-                    ? "clamp(10.5px, 2.75vw, 13.5px)"
-                    : "clamp(11px, 3.2vw, 15px)",
+                : gameplayLabelFontSize,
             }}
-            className={`font-semibold tracking-tight text-center leading-[1.1] max-w-full break-words select-none ${darkMode ? "text-slate-100" : "text-[#1E1633]"
-              }`}
+            className={`font-semibold tracking-tight text-center leading-[1.1] max-w-full ${
+              isSingleWord ? "break-normal" : "break-words"
+            } select-none ${darkMode ? "text-slate-100" : "text-[#1E1633]"}`}
           >
             {item.label}
           </span>
@@ -2025,29 +2037,41 @@ export const MemoryGameScreen: React.FC<MemoryGameScreenProps> = ({
   );
   useLayoutEffect(() => {
     if (!isVictoryStageActive || typeof window === "undefined") return;
-    const el = boardZoneRef.current;
-    if (!el) return;
+    const stageEl = stageRef.current;
+    const zoneEl = boardZoneRef.current;
+    if (!stageEl || !zoneEl) return;
 
     const measure = () => {
-      const nextW = Math.floor(el.clientWidth);
-      const nextH = Math.floor(el.clientHeight);
-      if (nextW <= 0 || nextH <= 0) return;
+      const nextW = Math.floor(zoneEl.clientWidth);
+      const stageH = Math.floor(stageEl.clientHeight);
+      if (nextW <= 0 || stageH <= 0) return;
+      const reservedFloor = Math.min(290, Math.max(265, Math.round(stageH * 0.44)));
+      const availBoardH = Math.max(150, stageH - reservedFloor);
+      const maxBoardH = Math.min(availBoardH, Math.round(stageH * 0.48));
       setBoardZoneSize((prev) =>
-        Math.abs(prev.width - nextW) <= 1 && Math.abs(prev.height - nextH) <= 1
+        Math.abs(prev.width - nextW) <= 1 && Math.abs(prev.height - maxBoardH) <= 1
           ? prev
-          : { width: nextW, height: nextH }
+          : { width: nextW, height: maxBoardH }
       );
     };
 
     measure();
     if (typeof ResizeObserver !== "undefined") {
       const ro = new ResizeObserver(measure);
-      ro.observe(el);
+      ro.observe(stageEl);
+      ro.observe(zoneEl);
       return () => ro.disconnect();
     }
     window.addEventListener("resize", measure);
     return () => window.removeEventListener("resize", measure);
   }, [isVictoryStageActive, rearrangedPairGroups.length]);
+
+  const formatEndGameBoardLabel = (summary: MemoryRunStats): string =>
+    summary.mode === "flash"
+      ? t("memory_tiles_suffix", { count: summary.gridSize }).toUpperCase()
+      : summary.gridSize === "6x6" && engine.tiles.length <= 24
+        ? "4×6"
+        : String(summary.gridSize).replace("x", "×");
 
   const renderEndGameStatBar = (summary: MemoryRunStats, boardSizeText: string) => (
     <div
@@ -2251,6 +2275,7 @@ export const MemoryGameScreen: React.FC<MemoryGameScreenProps> = ({
       )}
 
       <div
+        ref={stageRef}
         className={`relative z-10 w-full max-w-[440px] flex-1 min-h-0 flex flex-col items-center ${isEndGameCanvasActive
           ? "justify-between gap-2 pt-1"
           : "justify-center gap-3 py-2"
@@ -2816,11 +2841,11 @@ export const MemoryGameScreen: React.FC<MemoryGameScreenProps> = ({
                         onClick={isFlashMode ? engine.triggerNextFlashWave : engine.triggerQuickPeek}
                         className={`inline-flex items-center gap-1.5 px-4 py-2 rounded-full border-0 text-xs font-extrabold transition-all ${canPeekNow
                           ? darkMode
-                            ? "bg-[#2A2344] hover:bg-[#342B54] text-[#DDD6FE] ring-1 ring-[#A78BFA]/35 shadow-[0_6px_18px_rgba(0,0,0,0.3)] cursor-pointer active:scale-95"
-                            : "bg-white hover:bg-[#F3EEFF] text-[#5B21B6] ring-1 ring-[#7C3AED]/20 shadow-[0_6px_18px_rgba(124,58,237,0.10)] cursor-pointer active:scale-95"
+                            ? "bg-gradient-to-r from-[#5B35D5] to-[#7C3AED] hover:from-[#6741E3] hover:to-[#8B5CF6] text-white ring-1 ring-[#C4B5FD]/70 shadow-[0_8px_24px_rgba(124,58,237,0.38)] cursor-pointer active:scale-95"
+                            : "bg-gradient-to-r from-[#EDE9FE] to-[#DDD6FE] hover:from-[#E4DCFF] hover:to-[#D3C4FF] text-[#4C1D95] ring-1 ring-[#7C3AED]/55 shadow-[0_8px_20px_rgba(124,58,237,0.18)] cursor-pointer active:scale-95"
                           : darkMode
-                            ? "bg-[#1B1728] text-slate-500 opacity-50 cursor-not-allowed"
-                            : "bg-[#EFEAFF]/70 text-[#8D7EAD] opacity-55 cursor-not-allowed"
+                            ? "bg-[#1B1728] text-slate-500 opacity-45 cursor-not-allowed"
+                            : "bg-[#EFEAFF]/70 text-[#8D7EAD] opacity-45 cursor-not-allowed"
                           }`}
                       >
                         <Eye className="w-3.5 h-3.5 shrink-0" />
@@ -2837,11 +2862,11 @@ export const MemoryGameScreen: React.FC<MemoryGameScreenProps> = ({
           );
         })()}
 
-        {/* Top Zone — Full-Width Pair-Safe Adaptive Victory Board */}
+        {/* Zone 1 — Top-Anchored Full-Width Pair-Safe Adaptive Victory Board */}
         {isVictoryStageActive && (
           <div
             ref={boardZoneRef}
-            className="relative z-20 flex-1 min-h-0 w-full flex items-center justify-center"
+            className="relative z-20 shrink-0 w-full mt-1 sm:mt-2 flex items-center justify-center"
           >
             <motion.div
               key="victory-board"
@@ -2878,12 +2903,15 @@ export const MemoryGameScreen: React.FC<MemoryGameScreenProps> = ({
                     const labelTile =
                       pairGroup.tiles.find((tile) => tile.kind === "label") ?? pairGroup.tiles[1];
                     const iconAccentHex = darkMode ? iconTile.item.hexDark : iconTile.item.hexLight;
-                    const iconHaloBg = getPastelHaloBackground(iconAccentHex, 0.18);
+                    const iconFlushTint = getPastelHaloBackground(
+                      iconAccentHex,
+                      darkMode ? 0.14 : 0.11
+                    );
 
                     return (
                       <div
                         key={pairGroup.key}
-                        className={`relative h-full rounded-xl p-1 border-[1.5px] overflow-hidden ${pairGroup.isMissed
+                        className={`relative h-full rounded-xl p-0 border-[1.5px] overflow-hidden ${pairGroup.isMissed
                           ? darkMode
                             ? "border-rose-400/75 bg-rose-500/[0.14]"
                             : "border-rose-400 bg-rose-50/90"
@@ -2903,29 +2931,23 @@ export const MemoryGameScreen: React.FC<MemoryGameScreenProps> = ({
 
                         {isPairedLabelMode && labelTile ? (
                           <div
-                            className={`relative flex items-center h-full gap-1.5 px-1.5 ${pairGroup.isMissed ? "opacity-85" : ""
+                            className={`relative flex items-center h-full gap-2 pr-2 pl-0 ${pairGroup.isMissed ? "opacity-85" : ""
                               }`}
                           >
                             <div
-                              className={`h-[76%] aspect-square shrink-0 rounded-[20%] flex items-center justify-center overflow-hidden ${pairGroup.isMissed
-                                ? darkMode
-                                  ? "bg-[#2A1922]"
-                                  : "bg-white/95"
-                                : darkMode
-                                  ? "bg-[#182928]"
-                                  : "bg-white/95"
-                                }`}
+                              className="h-full aspect-square shrink-0 flex items-center justify-center"
+                              style={{
+                                backgroundColor: iconFlushTint,
+                                borderRight: darkMode
+                                  ? "1px solid rgba(255,255,255,0.08)"
+                                  : "1px solid rgba(124,58,237,0.10)",
+                              }}
                             >
-                              <div
-                                className="w-[84%] h-[84%] rounded-[20%] flex items-center justify-center"
-                                style={{ backgroundColor: iconHaloBg }}
-                              >
-                                <MemoryVectorIcon
-                                  item={iconTile.item}
-                                  darkMode={darkMode}
-                                  className="w-[78%] h-[78%]"
-                                />
-                              </div>
+                              <MemoryVectorIcon
+                                item={iconTile.item}
+                                darkMode={darkMode}
+                                className="w-[86%] h-[86%]"
+                              />
                             </div>
                             <div className="flex-1 min-w-0 flex flex-col justify-center">
                               <span
@@ -2951,42 +2973,34 @@ export const MemoryGameScreen: React.FC<MemoryGameScreenProps> = ({
                           </div>
                         ) : (
                           <div
-                            className={`relative grid grid-cols-2 gap-0.5 items-center h-full ${pairGroup.isMissed ? "opacity-85" : ""
+                            className={`relative grid grid-cols-2 items-center h-full ${pairGroup.isMissed ? "opacity-85" : ""
                               }`}
                           >
-                            <span
-                              aria-hidden="true"
-                              className={`pointer-events-none absolute top-1 bottom-1 left-1/2 -translate-x-1/2 w-[1px] ${pairGroup.isMissed
-                                ? "bg-rose-400/35"
-                                : darkMode
-                                  ? "bg-[#34D399]/30"
-                                  : "bg-[#10B981]/30"
-                                }`}
-                            />
-                            {pairGroup.tiles.map((tile) => {
+                            {pairGroup.tiles.map((tile, halfIdx) => {
                               const tileHex = darkMode ? tile.item.hexDark : tile.item.hexLight;
                               return (
                                 <div
                                   key={tile.uid}
-                                  className={`relative w-full h-full rounded-[16%] flex items-center justify-center overflow-hidden p-0.5 ${pairGroup.isMissed
-                                    ? darkMode
-                                      ? "bg-[#2A1922] shadow-[inset_0_1px_0_rgba(255,255,255,0.14)]"
-                                      : "bg-rose-50/90 shadow-[inset_0_1px_0_rgba(255,255,255,0.85)]"
-                                    : darkMode
-                                      ? "bg-[#182928] shadow-[inset_0_1px_0_rgba(255,255,255,0.2)]"
-                                      : "bg-white/95 shadow-[inset_0_1px_0_rgba(255,255,255,0.9)]"
-                                    }`}
+                                  className="relative w-full h-full flex items-center justify-center overflow-hidden p-0.5"
+                                  style={{
+                                    backgroundColor: getPastelHaloBackground(
+                                      tileHex,
+                                      darkMode ? 0.14 : 0.10
+                                    ),
+                                    ...(halfIdx === 0
+                                      ? {
+                                          borderRight: darkMode
+                                            ? "1px solid rgba(255,255,255,0.08)"
+                                            : "1px solid rgba(124,58,237,0.10)",
+                                        }
+                                      : {}),
+                                  }}
                                 >
-                                  <div
-                                    className="h-[84%] aspect-square max-w-full max-h-full rounded-[22%] flex items-center justify-center"
-                                    style={{ backgroundColor: getPastelHaloBackground(tileHex, 0.18) }}
-                                  >
-                                    <MemoryVectorIcon
-                                      item={tile.item}
-                                      darkMode={darkMode}
-                                      className="w-[78%] h-[78%]"
-                                    />
-                                  </div>
+                                  <MemoryVectorIcon
+                                    item={tile.item}
+                                    darkMode={darkMode}
+                                    className="w-[84%] h-[84%]"
+                                  />
                                 </div>
                               );
                             })}
@@ -3001,7 +3015,7 @@ export const MemoryGameScreen: React.FC<MemoryGameScreenProps> = ({
           </div>
         )}
 
-        {/* Bottom Zone — Zen 3-Line Hero + Sleek 4-Col Stat Bar + Slim 2-Row Back-Arrow Dock */}
+        {/* Zone 2 + Zone 3 — Calm Zen 3-Line Hero + Sleek 4-Col Stat Bar + Slim 2-Row Back-Arrow Dock */}
         {isVictoryStageActive && engine.runSummary && (() => {
           const summary = engine.runSummary;
           const insight = computeMemoryPercentileInsight(summary);
@@ -3010,10 +3024,7 @@ export const MemoryGameScreen: React.FC<MemoryGameScreenProps> = ({
           const postVaultSnapshot = loadMemoryVault(uid);
           const dailyStreakCount = config.isDaily ? Math.max(1, postVaultSnapshot.dailyStreak || 1) : 0;
 
-          const sizeWord =
-            summary.mode === "flash"
-              ? t("memory_tiles_suffix", { count: summary.gridSize }).toUpperCase()
-              : String(summary.gridSize).replace("x", "×");
+          const sizeWord = formatEndGameBoardLabel(summary);
 
           const heroLine1 = resolveMemoryHeroLine1({
             summary,
@@ -3078,9 +3089,9 @@ export const MemoryGameScreen: React.FC<MemoryGameScreenProps> = ({
             <div
               id="memory-victory-dock"
               aria-label="Memory Sync Victory Results"
-              className="relative z-20 shrink-0 w-full flex flex-col gap-1.5 sm:gap-2 pt-0.5 pb-[max(26px,calc(env(safe-area-inset-bottom)+20px))]"
+              className="relative z-20 flex-1 min-h-0 w-full flex flex-col justify-between gap-2 pt-1 pb-[max(28px,calc(env(safe-area-inset-bottom)+24px))]"
             >
-              {/* Zen 3-Line Hero Cluster */}
+              {/* Zone 2 — Zen 3-Line Hero Cluster (absorbs extra vertical room cleanly) */}
               <motion.div
                 data-endgame-zone="hero"
                 initial={false}
@@ -3091,7 +3102,7 @@ export const MemoryGameScreen: React.FC<MemoryGameScreenProps> = ({
                 }
                 transition={{ duration: beatTransitionSec, ease: [0.16, 1, 0.3, 1] }}
                 style={{ willChange: "transform, opacity" }}
-                className={`flex flex-col items-center justify-center text-center py-[clamp(4px,1dvh,10px)] gap-1 ${
+                className={`flex-1 min-h-0 flex flex-col items-center justify-center text-center py-2 gap-1 ${
                   isBeat3Visible ? "" : "pointer-events-none"
                 }`}
               >
@@ -3121,23 +3132,22 @@ export const MemoryGameScreen: React.FC<MemoryGameScreenProps> = ({
                   }
                   transition={{ duration: fastSkipActive ? 0.15 : 0.26, ease: [0.16, 1, 0.3, 1] }}
                   style={{ willChange: "transform, opacity" }}
-                  className={`inline-flex items-center justify-center gap-1.5 text-xs sm:text-sm font-bold tracking-[0.12em] uppercase ${
-                    heroLine1.kind === "new_best" || heroLine1.kind === "todays_best" || heroLine1.kind === "mp_rank"
+                  className={`inline-flex items-center justify-center gap-1.5 text-xs sm:text-sm font-bold tracking-[0.12em] uppercase ${heroLine1.kind === "new_best" || heroLine1.kind === "todays_best" || heroLine1.kind === "mp_rank"
+                    ? darkMode
+                      ? "bg-clip-text text-transparent bg-gradient-to-r from-[#FDE047] via-[#DDD6FE] to-[#A78BFA]"
+                      : "bg-clip-text text-transparent bg-gradient-to-r from-[#4338CA] via-[#7C3AED] to-[#D97706]"
+                    : heroLine1.kind === "percentile" || heroLine1.kind === "flawless"
                       ? darkMode
-                        ? "bg-clip-text text-transparent bg-gradient-to-r from-[#FDE047] via-[#DDD6FE] to-[#A78BFA]"
-                        : "bg-clip-text text-transparent bg-gradient-to-r from-[#4338CA] via-[#7C3AED] to-[#D97706]"
-                      : heroLine1.kind === "percentile" || heroLine1.kind === "flawless"
+                        ? "text-[#DDD6FE]"
+                        : "text-[#5B21B6]"
+                      : heroLine1.kind === "near_best"
                         ? darkMode
-                          ? "text-[#DDD6FE]"
-                          : "text-[#5B21B6]"
-                        : heroLine1.kind === "near_best"
-                          ? darkMode
-                            ? "text-amber-300"
-                            : "text-amber-700"
-                          : darkMode
-                            ? "text-slate-300"
-                            : "text-[#4C3D6B]"
-                  }`}
+                          ? "text-amber-300"
+                          : "text-amber-700"
+                        : darkMode
+                          ? "text-slate-300"
+                          : "text-[#4C3D6B]"
+                    }`}
                 >
                   {heroLine1.kind === "percentile" && heroLine1.pctKind === "faster" && (
                     <Zap className={`w-3.5 h-3.5 shrink-0 ${darkMode ? "text-amber-300" : "text-amber-500"}`} />
@@ -3212,7 +3222,7 @@ export const MemoryGameScreen: React.FC<MemoryGameScreenProps> = ({
                   )}
               </motion.div>
 
-              {/* Beat 5: Sleek 4-Col Stat Bar + Slim 2-Row Back-Arrow Dock */}
+              {/* Zone 3 — Beat 5: Sleek 4-Col Stat Bar + Slim 2-Row Back-Arrow Dock */}
               <motion.div
                 data-endgame-zone="dock"
                 initial={false}
@@ -3223,7 +3233,7 @@ export const MemoryGameScreen: React.FC<MemoryGameScreenProps> = ({
                 }
                 transition={{ duration: fastSkipActive ? 0.15 : 0.28, ease: [0.16, 1, 0.3, 1] }}
                 style={{ willChange: "transform, opacity" }}
-                className={`shrink-0 w-full flex flex-col gap-1.5 sm:gap-2 ${isBeat5Visible ? "" : "pointer-events-none"
+                className={`shrink-0 w-full flex flex-col gap-[clamp(10px,1.5dvh,14px)] ${isBeat5Visible ? "" : "pointer-events-none"
                   }`}
               >
                 {renderEndGameStatBar(summary, sizeWord)}
@@ -3345,10 +3355,7 @@ export const MemoryGameScreen: React.FC<MemoryGameScreenProps> = ({
                 ? t("memory_mode_flash")
                 : t("memory_mode_classic")
           ).toUpperCase();
-          const timeUpSizeWord =
-            summary.mode === "flash"
-              ? t("memory_tiles_suffix", { count: summary.gridSize }).toUpperCase()
-              : String(summary.gridSize).replace("x", "×");
+          const timeUpSizeWord = formatEndGameBoardLabel(summary);
 
           return (
             <motion.section
@@ -3357,7 +3364,7 @@ export const MemoryGameScreen: React.FC<MemoryGameScreenProps> = ({
               initial={reducedMotion ? { opacity: 0 } : { opacity: 0, y: 20 }}
               animate={{ opacity: 1, y: 0 }}
               transition={{ duration: reducedMotion ? 0.1 : 0.35, ease: [0.16, 1, 0.3, 1] }}
-              className="relative z-20 w-full flex-1 min-h-0 flex flex-col justify-between gap-2 pt-1 pb-[max(26px,calc(env(safe-area-inset-bottom)+20px))]"
+              className="relative z-20 w-full flex-1 min-h-0 flex flex-col justify-between gap-2 pt-1 pb-[max(28px,calc(env(safe-area-inset-bottom)+24px))]"
             >
               {/* Top Utility Row: Mode/Size Pills + Top-Right [×] -> Home */}
               <div className="w-full flex items-center justify-between gap-2 shrink-0">
@@ -3421,7 +3428,7 @@ export const MemoryGameScreen: React.FC<MemoryGameScreenProps> = ({
               </div>
 
               {/* Bottom Dock: 1-Line 4-Col Stat Strip + Slim 2-Row Back-Arrow Dock */}
-              <div className="shrink-0 w-full flex flex-col gap-1.5 sm:gap-2">
+              <div className="shrink-0 w-full flex flex-col gap-[clamp(10px,1.5dvh,14px)]">
                 {renderEndGameStatBar(summary, timeUpSizeWord)}
 
                 {/* Row 1: Primary TRY AGAIN */}

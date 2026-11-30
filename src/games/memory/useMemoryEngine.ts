@@ -1026,7 +1026,7 @@ export function useMemoryEngine(options: UseMemoryEngineOptions) {
         playMismatch(soundEffects);
         triggerMemoryHaptic("mismatch", vibrations);
 
-        const nextUnattemptedChip = nextChips.find((c) => !c.isMatched && !c.isMissed);
+        const hasRemainingUnattempted = nextChips.some((c) => !c.isMatched && !c.isMissed);
         const missedCount = nextChips.filter((c) => c.isMissed).length;
 
         if (typeof window !== "undefined") {
@@ -1035,7 +1035,7 @@ export function useMemoryEngine(options: UseMemoryEngineOptions) {
           }, FLASH_MISMATCH_WINDOW_MS);
         }
 
-        if (!nextUnattemptedChip || matchedPairsRef.current + missedCount >= totalPairs) {
+        if (!hasRemainingUnattempted || matchedPairsRef.current + missedCount >= totalPairs) {
           finalizeRun(
             nextMoves,
             matchedPairsRef.current,
@@ -1044,8 +1044,6 @@ export function useMemoryEngine(options: UseMemoryEngineOptions) {
             true,
             waveBreakdownRef.current
           );
-        } else {
-          setSelectedFlashChipId(nextUnattemptedChip.uid);
         }
       }
     },
