@@ -1613,7 +1613,9 @@
     * **Interactive 3-Mode Visual Animated Tutorial (`MemoryGameScreen.tsx:#memory-how-to-play`, `src/i18n/translations.ts`):** Added `tutorialTab` (`"classic" | "smart" | "flash"`, defaulting to active `config.mode` on open) and `MemoryHowToPlayVisualDemo` using real `MEMORY_CARD_ITEMS` (`<MemoryVectorIcon />` + color-matched underline bars) inside a Light-Mode high-contrast tray (`bg-[#EDE9FE]/80 ring-1 ring-[#7C3AED]/15` vs Dark `bg-[#1B1728]/90`), looping `Classic` `2×2` icon-pair flips, `Smart` `2×2` Icon ↔ Name matches, and `Flash Match` 3-card Peek → zero-auto-select chip match (`prefers-reduced-motion` static match state), paired with concise 2-line rules + 1-line tip across all 9 locales (`memory_tut_*` & `memory_mute_toggle_label`).
 
 243. **Memory Sync Mute-Reset Fix, Pre-Start First-Time Tutorial Gate, Uncropped Tutorial Flips & Smart Showcase Right-Tilt (`useMemoryEngine.ts`, `MemoryGameScreen.tsx`, `MemoryHomeView.tsx`):**
-7. **Unified `activeGame` Theme on Shared Lobbies:** Support `activeGame?: "sudoku" | "blocks" | ...` on `MultiplayerForkModal`, `CreateChallengeModal`, `JoinRoomModal`, and `IncomingInviteModal`.
+
+244. **Memory Sync Smart Showcase Balance, Clean How-to-Play Copy & Multi-Script Settings Language Sub-Label (`MemoryHomeView.tsx`, `MemoryGameScreen.tsx`, `GameSettingsShell.tsx`).**
+
 8. **Brand Eyebrow & Logo Lock:** Render the active game's own logo and wordmark (e.g. `BLOCK SYNC`)—never fall back to hardcoded `"SUDOKUSYNC"`.
 9. **Light + Dark Dual-Mode Parity:** Explicitly calibrate surface, border, text, pill, input, and CTA tokens for both Light and Dark themes (preserve Dark Mode tile colors).
 10. **Viewport-Safe Bounding & Constraints:** Constrain inner scroll lists (e.g. `max-h-[260px]`) inside `max-h-[calc(100dvh-...)]` cards so modals stay centered cleanly on mobile and desktop.

@@ -20,6 +20,7 @@ import {
   Zap,
 } from "lucide-react";
 import { getGridColumnsForConfig, MEMORY_CARD_ITEMS } from "./cardPacks";
+import { getLocalizedMemoryItemLabel, getMemoryWordCardFontClass } from "./cardPackLabels";
 import { playMoAirDewClick } from "../../utils/soundEffects";
 import {
   playMemoryCardCascadeFlip,
@@ -857,6 +858,7 @@ interface MemoryHowToPlayVisualDemoProps {
   isOpen: boolean;
   reducedMotion: boolean;
   peekLabel: string;
+  language?: string;
 }
 
 const MEMORY_DEMO_ASTRONAUT =
@@ -872,6 +874,7 @@ const MemoryHowToPlayVisualDemo: React.FC<MemoryHowToPlayVisualDemoProps> = ({
   isOpen,
   reducedMotion,
   peekLabel,
+  language,
 }) => {
   const [demoStep, setDemoStep] = useState<number>(reducedMotion ? 2 : 0);
 
@@ -982,21 +985,30 @@ const MemoryHowToPlayVisualDemo: React.FC<MemoryHowToPlayVisualDemoProps> = ({
               >
                 <MemoryVectorIcon item={item} darkMode={darkMode} className="w-[76%] h-[76%]" />
               </div>
-            ) : (
-              <div className="w-full h-full px-1.5 flex flex-col items-center justify-center">
-                <span
-                  className={`text-[11px] font-bold tracking-tight leading-tight select-none ${darkMode ? "text-slate-100" : "text-[#1E1633]"
-                    }`}
-                >
-                  {item.label}
-                </span>
-                <span
-                  aria-hidden="true"
-                  className="mt-1 w-7 h-[3px] rounded-full opacity-90"
-                  style={{ backgroundColor: accentHex }}
-                />
-              </div>
-            )}
+            ) : (() => {
+              const localizedDemoLabel = getLocalizedMemoryItemLabel(
+                item.id,
+                item.label,
+                language
+              );
+              return (
+                <div className="w-full h-full px-1.5 flex flex-col items-center justify-center">
+                  <span
+                    className={`font-bold max-w-full select-none ${getMemoryWordCardFontClass(
+                      localizedDemoLabel,
+                      "tutorial"
+                    )} ${darkMode ? "text-slate-100" : "text-[#1E1633]"}`}
+                  >
+                    {localizedDemoLabel}
+                  </span>
+                  <span
+                    aria-hidden="true"
+                    className="mt-1 w-7 h-[3px] rounded-full opacity-90"
+                    style={{ backgroundColor: accentHex }}
+                  />
+                </div>
+              );
+            })()}
           </div>
         </div>
       </div>
@@ -1163,7 +1175,7 @@ const MemoryHowToPlayVisualDemo: React.FC<MemoryHowToPlayVisualDemoProps> = ({
                       : "bg-white text-[#5B21B6] shadow-[0_2px_6px_rgba(124,58,237,0.08)]"
                     }`}
                 >
-                  <span>{item.label}</span>
+                  <span>{getLocalizedMemoryItemLabel(item.id, item.label, language)}</span>
                   {isChipMatched && <Check className="w-2.5 h-2.5 stroke-[3]" />}
                 </span>
               );
@@ -1208,7 +1220,7 @@ export const MemoryGameScreen: React.FC<MemoryGameScreenProps> = ({
   onModalOpenChange,
   closeModalRef,
 }) => {
-  const { t } = useTranslation();
+  const { t, language } = useTranslation();
   const effectivePlayerName =
     playerName && playerName !== "Player"
       ? playerName
@@ -2282,34 +2294,22 @@ export const MemoryGameScreen: React.FC<MemoryGameScreenProps> = ({
     const accentHex = darkMode ? item.hexDark : item.hexLight;
 
     if (kind === "label") {
-      const trimmedLabel = item.label.trim();
-      const isSingleWord = !/\s/.test(trimmedLabel);
-      const isLongSingleWord = isSingleWord && trimmedLabel.length >= 9;
-      const gameplayLabelFontSize = isLegacyThirtySixGrid
-        ? isLongSingleWord
-          ? "clamp(8.5px, 2.1vw, 11px)"
-          : "clamp(9.5px, 2.35vw, 12px)"
-        : isDenseGrid
-          ? isLongSingleWord
-            ? "clamp(9.5px, 2.45vw, 12.25px)"
-            : "clamp(10.5px, 2.75vw, 13.5px)"
-          : isLongSingleWord
-            ? "clamp(10px, 2.9vw, 13.5px)"
-            : "clamp(11px, 3.2vw, 15px)";
+      const localizedLabel = getLocalizedMemoryItemLabel(
+        item.id,
+        item.label,
+        language
+      );
+      const wordFontCls = isVictoryStageActive
+        ? getMemoryWordCardFontClass(localizedLabel, "capsule")
+        : getMemoryWordCardFontClass(localizedLabel, "board");
       return (
         <div className="relative w-full h-full px-1 pb-[14%] flex flex-col items-center justify-center">
           <span
-            style={{
-              fontSize: isVictoryStageActive
-                ? victoryPairCols >= 3
-                  ? "clamp(7px, 1.75vw, 9.5px)"
-                  : "clamp(8.5px, 2.2vw, 11px)"
-                : gameplayLabelFontSize,
-            }}
-            className={`font-semibold tracking-tight text-center leading-[1.1] max-w-full ${isSingleWord ? "break-normal" : "break-words"
-              } select-none ${darkMode ? "text-slate-100" : "text-[#1E1633]"}`}
+            className={`font-semibold max-w-full ${wordFontCls} ${
+              isLegacyThirtySixGrid && !isVictoryStageActive ? "scale-[0.92]" : ""
+            } select-none ${darkMode ? "text-slate-100" : "text-[#1E1633]"}`}
           >
-            {item.label}
+            {localizedLabel}
           </span>
           <span
             aria-hidden="true"
@@ -2343,7 +2343,7 @@ export const MemoryGameScreen: React.FC<MemoryGameScreenProps> = ({
                 }`}
               style={{ color: accentHex }}
             >
-              {item.label}
+              {getLocalizedMemoryItemLabel(item.id, item.label, language)}
             </span>
           )}
         </div>
@@ -3256,7 +3256,9 @@ export const MemoryGameScreen: React.FC<MemoryGameScreenProps> = ({
                                 : "bg-[#EFEAFF] text-[#5B21B6] hover:bg-[#E5DCFE] cursor-grab active:cursor-grabbing"
                           }`}
                       >
-                        <span>{chip.item.label}</span>
+                        <span className="whitespace-nowrap">
+                          {getLocalizedMemoryItemLabel(chip.item.id, chip.item.label, language)}
+                        </span>
                         {chip.isMissed && <X className="w-3 h-3 shrink-0 stroke-[3]" />}
                       </button>
                     );
@@ -3399,20 +3401,23 @@ export const MemoryGameScreen: React.FC<MemoryGameScreenProps> = ({
                               />
                             </div>
                             <div className="flex-1 min-w-0 flex flex-col justify-center">
-                              <span
-                                style={{
-                                  fontSize:
-                                    victoryBoardLayout.cols >= 4
-                                      ? "clamp(10px, 2.5vw, 11.5px)"
-                                      : victoryBoardLayout.cols === 3
-                                        ? "clamp(10.5px, 2.7vw, 12.5px)"
-                                        : "clamp(11.5px, 3vw, 14px)",
-                                }}
-                                className={`block w-full whitespace-nowrap truncate font-semibold tracking-tight text-left leading-tight select-none ${darkMode ? "text-slate-100" : "text-[#1E1633]"
-                                  }`}
-                              >
-                                {labelTile.item.label}
-                              </span>
+                              {(() => {
+                                const localizedCapLabel = getLocalizedMemoryItemLabel(
+                                  labelTile.item.id,
+                                  labelTile.item.label,
+                                  language
+                                );
+                                return (
+                                  <span
+                                    className={`block w-full whitespace-nowrap truncate font-semibold text-left select-none ${getMemoryWordCardFontClass(
+                                      localizedCapLabel,
+                                      "capsule"
+                                    )} ${darkMode ? "text-slate-100" : "text-[#1E1633]"}`}
+                                  >
+                                    {localizedCapLabel}
+                                  </span>
+                                );
+                              })()}
                               <span
                                 aria-hidden="true"
                                 className="mt-0.5 w-5 h-[2.5px] rounded-full opacity-85"
@@ -4082,7 +4087,11 @@ export const MemoryGameScreen: React.FC<MemoryGameScreenProps> = ({
             className={`pointer-events-none px-3.5 py-2 rounded-2xl border-0 text-xs font-black shadow-xl ${darkMode ? "bg-[#A78BFA] text-[#13111C]" : "bg-[#7C3AED] text-white"
               }`}
           >
-            {dragChipState.chip.item.label}
+            {getLocalizedMemoryItemLabel(
+              dragChipState.chip.item.id,
+              dragChipState.chip.item.label,
+              language
+            )}
           </div>
         )}
       </div>
@@ -4183,6 +4192,7 @@ export const MemoryGameScreen: React.FC<MemoryGameScreenProps> = ({
             isOpen={showHowToPlay}
             reducedMotion={reducedMotion}
             peekLabel={t("memory_peek_btn")}
+            language={language}
           />
 
           {/* Concise 2-Line Rules */}

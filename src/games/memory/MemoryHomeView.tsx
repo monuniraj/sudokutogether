@@ -19,6 +19,7 @@ import {
   X,
 } from "lucide-react";
 import { MEMORY_CATEGORIES, MEMORY_CARD_ITEMS } from "./cardPacks";
+import { getLocalizedMemoryItemLabel, getMemoryWordCardFontClass } from "./cardPackLabels";
 import {
   playMemoryGameStart,
   playMemorySignatureModalCue,
@@ -221,7 +222,7 @@ export const MemoryHomeView: React.FC<MemoryHomeViewProps> = ({
   onModalOpenChange,
   closeModalRef,
 }) => {
-  const { t } = useTranslation();
+  const { t, language } = useTranslation();
   const prefersReducedMotion = useReducedMotion();
   const MODE_TABS: ReadonlyArray<{ id: MemoryMode; label: string; hint: string }> = useMemo(
     () => [
@@ -1261,21 +1262,29 @@ export const MemoryHomeView: React.FC<MemoryHomeViewProps> = ({
                                 >
                                   ?
                                 </span>
-                              ) : settings.preferredMode === "smart" ? (
-                                <div className="w-full h-full px-1.5 flex flex-col items-center justify-center gap-1.5">
-                                  <span
-                                    className={`text-xs font-extrabold tracking-tight truncate max-w-full ${
-                                      darkMode ? "text-slate-100" : "text-[#1E1633]"
-                                    }`}
-                                  >
-                                    {showcaseHeroItem.label}
-                                  </span>
-                                  <span
-                                    className="w-8 h-[3px] rounded-full"
-                                    style={{ backgroundColor: showcaseHeroHex }}
-                                  />
-                                </div>
-                              ) : (
+                              ) : settings.preferredMode === "smart" ? (() => {
+                                const localizedHeroLabel = getLocalizedMemoryItemLabel(
+                                  showcaseHeroItem.id,
+                                  showcaseHeroItem.label,
+                                  language
+                                );
+                                return (
+                                  <div className="w-full h-full px-1.5 flex flex-col items-center justify-center gap-1.5">
+                                    <span
+                                      className={`font-extrabold max-w-full ${getMemoryWordCardFontClass(
+                                        localizedHeroLabel,
+                                        "home"
+                                      )} ${darkMode ? "text-slate-100" : "text-[#1E1633]"}`}
+                                    >
+                                      {localizedHeroLabel}
+                                    </span>
+                                    <span
+                                      className="w-8 h-[3px] rounded-full"
+                                      style={{ backgroundColor: showcaseHeroHex }}
+                                    />
+                                  </div>
+                                );
+                              })() : (
                                 <>
                                   <span
                                     className={`absolute -top-2.5 right-[-14px] z-20 inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-black tabular-nums shadow-md ${
