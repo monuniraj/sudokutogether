@@ -72,13 +72,18 @@ service cloud.firestore {
     // 2. INVITATIONS (/invites)
     // =========================================================================
     match /invites/{inviteId} {
-      // Only authenticated users who are sender or receiver can read the invite,
-      // or queries matching roomCode / gameId by participants
-      allow read: if isAuthenticated() && (
+      // Only authenticated users who are sender or receiver can read the invite;
+      // list queries must also be bounded to <= 50 documents
+      allow get: if isAuthenticated() && (
         resource == null ||
         resource.data.toUserId == request.auth.uid ||
         resource.data.fromUserId == request.auth.uid
       );
+      allow list: if isAuthenticated() && (
+        resource == null ||
+        resource.data.toUserId == request.auth.uid ||
+        resource.data.fromUserId == request.auth.uid
+      ) && request.query.limit != null && request.query.limit <= 50;
 
       allow delete: if false;
 

@@ -110,6 +110,13 @@ export interface SudokuBoardProps {
 // Module-level cache tracking completed board reveal animations per game session
 const revealedSessionKeys = new Set<string | number>();
 
+function prefersReducedMotionMedia(): boolean {
+  if (typeof window === "undefined" || typeof window.matchMedia !== "function") {
+    return false;
+  }
+  return window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+}
+
 export const SudokuBoard: React.FC<SudokuBoardProps> = React.memo(({
   boardState,
   difficulty,
@@ -526,30 +533,42 @@ export const SudokuBoard: React.FC<SudokuBoardProps> = React.memo(({
 
   const [isVictoryWaveActive, setIsVictoryWaveActive] = useState<boolean>(false);
   const [isColorVictoryFinaleActive, setIsColorVictoryFinaleActive] = useState<boolean>(false);
-  const [colorVictoryWaveKey, setColorVictoryWaveKey] = useState<number>(0);
   const [isClearingHighlights, setIsClearingHighlights] = useState<boolean>(false);
+
+  const reducedMotion = prefersReducedMotionMedia();
 
   useEffect(() => {
     if (isVictoryActive) {
       setIsClearingHighlights(true);
+      if (reducedMotion) {
+        setIsVictoryWaveActive(false);
+        setIsColorVictoryFinaleActive(false);
+        const holdTimer = setTimeout(() => {
+          setIsClearingHighlights(false);
+        }, 2000);
+        return () => {
+          clearTimeout(holdTimer);
+        };
+      }
+
+      const isAbcVariant = resolvedVariantForHooks === "abc";
+      const waveDurationMs = isAbcVariant ? 650 : 1150;
       setIsVictoryWaveActive(true);
 
       let colorWaveTimer: ReturnType<typeof setTimeout> | null = null;
       if (resolvedVariantForHooks === "color") {
-        // Lightweight GPU inward exit pulse synced cleanly to the 650ms inward ring wave
+        // Center-outward GPU ripple across all 81 shape tiles synced cleanly through the victory window
         setIsColorVictoryFinaleActive(true);
-        setColorVictoryWaveKey((k) => k + 1);
         colorWaveTimer = setTimeout(() => {
           setIsColorVictoryFinaleActive(false);
-        }, 650);
+        }, waveDurationMs);
       } else {
         setIsColorVictoryFinaleActive(false);
       }
 
-      // Inward wave finishes after outer-to-inner stagger (180ms stagger + 450ms animation = 630ms -> 650ms)
       const waveTimer = setTimeout(() => {
         setIsVictoryWaveActive(false);
-      }, 650);
+      }, waveDurationMs);
       // 2-Second Suppression Hold: guarantees highlights stay completely invisible throughout post-wave pause
       const holdTimer = setTimeout(() => {
         setIsClearingHighlights(false);
@@ -564,7 +583,7 @@ export const SudokuBoard: React.FC<SudokuBoardProps> = React.memo(({
       setIsColorVictoryFinaleActive(false);
       setIsClearingHighlights(false);
     }
-  }, [isVictoryActive, resolvedVariantForHooks]);
+  }, [isVictoryActive, resolvedVariantForHooks, reducedMotion]);
 
   const renderCell = (r: number, c: number) => {
     const cell = boardState.grid[r][c];
@@ -785,9 +804,12 @@ export const SudokuBoard: React.FC<SudokuBoardProps> = React.memo(({
     // Continuous radial micro-staggering from center (4,4)
     const dist = Math.hypot(r - 4, c - 4);
     const ringIndex = Math.max(Math.abs(r - 4), Math.abs(c - 4));
-    // Grand Victory (Strictly Inward: Outermost Ring 4 at 0ms, Innermost Center Ring 0 at 180ms)
-    const victoryDelayMs = (4 - ringIndex) * 45;
-    const washDelayMs = (4 - ringIndex) * 45;
+    const isAbcVictory = effectiveVariant === "abc";
+    // ABC retains its inward ring wave (0..180ms); Classic & Color radiate center-outward from (4,4) (0..240ms)
+    const victoryDelayMs = isAbcVictory
+      ? (4 - ringIndex) * 45
+      : Math.round(dist * 42);
+    const washDelayMs = isAbcVictory ? (4 - ringIndex) * 45 : victoryDelayMs;
     // Starting Reveal (Inside-Out: Center at 0ms, Corners at ~215ms)
     const cellDelayMs = Math.round(dist * 38);
     // Peak Saturation Digit Emergence: offset to hit peak color saturation at 45% of 480ms (~216ms -> 210ms)
@@ -848,6 +870,8 @@ export const SudokuBoard: React.FC<SudokuBoardProps> = React.memo(({
       !isWinningGameOver && isColorUnitCompleted ? starPopMap[`${r}-${c}`] : undefined;
     const isColorFinaleCell =
       effectiveVariant === "color" && isColorVictoryFinaleActive && Boolean(cell && cell.value !== 0);
+    const isClassicVictoryCell =
+      effectiveVariant === "classic" && isVictoryWaveActive && Boolean(cell && cell.value !== 0);
 
     const isSheenOverlayActive =
       effectiveVariant === "color"
@@ -866,9 +890,13 @@ export const SudokuBoard: React.FC<SudokuBoardProps> = React.memo(({
       overlayAnimation = pulseAnimation;
       overlayDelayMs = pulseDelayMs;
     } else if (isVictoryWaveActive && cell && cell.value !== 0) {
+      const sheenDuration = isAbcVictory ? "450ms" : "520ms";
+      const sheenCurve = isAbcVictory
+        ? "cubic-bezier(0.25, 1, 0.5, 1)"
+        : "cubic-bezier(0.22, 1, 0.36, 1)";
       overlayAnimation = darkMode
-        ? "inkWaveSheenDark 450ms cubic-bezier(0.25, 1, 0.5, 1) forwards"
-        : "inkWaveSheenLight 450ms cubic-bezier(0.25, 1, 0.5, 1) forwards";
+        ? `inkWaveSheenDark ${sheenDuration} ${sheenCurve} forwards`
+        : `inkWaveSheenLight ${sheenDuration} ${sheenCurve} forwards`;
       overlayDelayMs = victoryDelayMs;
     } else if (isRevealing) {
       overlayAnimation = darkMode
@@ -922,10 +950,15 @@ export const SudokuBoard: React.FC<SudokuBoardProps> = React.memo(({
               className="absolute inset-0 z-2 p-[3px] sm:p-[3.5px] flex items-center justify-center select-none pointer-events-none"
               style={{
                 opacity: isUnrevealed ? 0 : 1,
-                animation: isRevealing ? "inkDigitFadeIn 220ms ease-out var(--digit-delay, 0ms) forwards" : undefined,
+                animation: isRevealing
+                  ? "inkDigitFadeIn 220ms ease-out var(--digit-delay, 0ms) forwards"
+                  : isColorFinaleCell && !reducedMotion
+                    ? "colorVictoryTileRipple 520ms cubic-bezier(0.22, 1, 0.36, 1) var(--victory-delay, 0ms) both"
+                    : undefined,
                 transform: "translateZ(0)",
-                willChange: "transform, opacity",
+                willChange: isColorFinaleCell ? "transform, opacity, filter" : "transform, opacity",
                 ["--digit-delay" as any]: `${digitRevealDelay}ms`,
+                ["--victory-delay" as any]: `${victoryDelayMs}ms`,
               }}
             >
               <ColorSudokuTile
@@ -943,7 +976,7 @@ export const SudokuBoard: React.FC<SudokuBoardProps> = React.memo(({
                 justPlacedKey={justPlacedMap[`${r},${c}`] || 0}
                 starPopKey={starPopEntry?.key || 0}
                 starPopDelayMs={starPopEntry?.delayMs || 0}
-                victoryWaveKey={isColorFinaleCell ? colorVictoryWaveKey : 0}
+                victoryWaveKey={0}
                 victoryWaveDelayMs={isColorFinaleCell ? victoryDelayMs : 0}
               />
             </div>
@@ -1010,7 +1043,19 @@ export const SudokuBoard: React.FC<SudokuBoardProps> = React.memo(({
                   padding: 0,
                 }}
               >
-                {effectiveVariant === "abc" ? digitToAbcLetter(cell.value) : cell.value}
+                <span
+                  style={{
+                    display: "inline-block",
+                    transformOrigin: "50% 50%",
+                    animation:
+                      isClassicVictoryCell && !reducedMotion
+                        ? "classicVictoryNumeralWave 520ms cubic-bezier(0.22, 1, 0.36, 1) var(--victory-delay, 0ms) both"
+                        : undefined,
+                    ["--victory-delay" as any]: `${victoryDelayMs}ms`,
+                  }}
+                >
+                  {effectiveVariant === "abc" ? digitToAbcLetter(cell.value) : cell.value}
+                </span>
               </span>
             </div>
           )
@@ -1193,6 +1238,37 @@ export const SudokuBoard: React.FC<SudokuBoardProps> = React.memo(({
           100% {
             opacity: 1;
             transform: translateZ(0);
+          }
+        }
+        @keyframes classicVictoryNumeralWave {
+          0% {
+            transform: translateZ(0) scale(1);
+          }
+          42% {
+            transform: translateZ(0) scale(1.16);
+          }
+          100% {
+            transform: translateZ(0) scale(1);
+          }
+        }
+        @keyframes colorVictoryTileRipple {
+          0% {
+            transform: translateZ(0) scale(1);
+            filter: brightness(1);
+          }
+          42% {
+            transform: translateZ(0) scale(1.14);
+            filter: brightness(1.12);
+          }
+          100% {
+            transform: translateZ(0) scale(1);
+            filter: brightness(1);
+          }
+        }
+        @media (prefers-reduced-motion: reduce) {
+          .sudoku-board * {
+            animation-duration: 0.001ms !important;
+            animation-delay: 0ms !important;
           }
         }
         .sudoku-digit-text {

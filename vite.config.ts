@@ -197,7 +197,7 @@ function buildStandaloneMainHtml(opts: {
         <a href="/contact" style="color: #0369a1; text-decoration: underline;">Contact Us</a>
         <a href="/privacy" style="color: #0369a1; text-decoration: underline;">Privacy Policy</a>
         <a href="/terms" style="color: #0369a1; text-decoration: underline;">Terms of Service</a>
-        <span style="opacity: 0.8; font-family: monospace; font-size: 11px;">© 2026 Mo Logic · SudokuSync &amp; Block Sync. All rights reserved.</span>
+        <span style="opacity: 0.8; font-family: monospace; font-size: 11px;">© 2026 Mo Logic · Sudoku Sync, Block Sync &amp; Memory Sync. All rights reserved.</span>
       </footer>
     </main>
   `.trim();
@@ -443,9 +443,9 @@ function buildStandaloneRoutes(): StaticStandaloneRoute[] {
     },
     {
       route: 'terms',
-      title: 'Terms of Service (v1.0.3) — SudokuSync',
+      title: 'Terms of Service (v1.0.3) — Mo Logic',
       description:
-        'Terms of Service, Fair Play policy, Google AdSense & AdMob guidelines, and cloud sync rules for SudokuSync.',
+        'Terms of Service, Fair Play policy, Google AdSense & AdMob guidelines, and cloud sync rules for Mo Logic (Sudoku Sync, Block Sync & Memory Sync).',
       canonicalUrl: `${SEO_SITE_ORIGIN}/terms`,
       h1: `${legalCopy.terms.title} (Version 1.0.3)`,
       noscriptMainHtml: buildStandaloneMainHtml({

@@ -53,6 +53,7 @@ import {
 } from "./games/blocks/blocksStorage";
 import { BlockSyncLogo } from "./games/blocks/BlockSyncLogo";
 import { BlockSyncWebGuide } from "./games/blocks/BlockSyncWebGuide";
+import { BlockSyncConfettiRain } from "./games/blocks/BlockSyncConfettiRain";
 import { MO_LOGIC_WEB_GAMES } from "./utils/moLogicWebGames";
 import { getGameTheme, type MoLogicGameId } from "./utils/gameThemeRegistry";
 import {
@@ -76,6 +77,7 @@ import { resolveSafePlayerDisplayName } from "./core/ui/MoFriendsModal";
 import { MemoryHomeView, MemoryLaunchConfig } from "./games/memory/MemoryHomeView";
 import { MemoryGameScreen } from "./games/memory/MemoryGameScreen";
 import { MemoryMultiplayerModal } from "./games/memory/MemoryMultiplayerModal";
+import { MemorySyncWebGuide } from "./games/memory/MemorySyncWebGuide";
 import {
   createMemoryRoom,
   createMemoryRoundId,
@@ -8528,16 +8530,19 @@ export default function App() {
         );
       }
 
-      // 2. Subcollection Cleanup: Purge users/{uid}/past_players via writeBatch before deleting user doc
+      // 2. Subcollection Cleanup: Purge users/{uid}/past_players via bounded 50-doc writeBatches before deleting user doc
       if (currentUid && currentUid !== "GUEST" && !currentUid.startsWith("GUEST_")) {
         try {
-          const pastPlayersSnap = await getDocs(collection(db, "users", currentUid, "past_players"));
-          if (!pastPlayersSnap.empty) {
+          const pastPlayersCol = collection(db, "users", currentUid, "past_players");
+          for (let batchIdx = 0; batchIdx < 10; batchIdx += 1) {
+            const pastPlayersSnap = await getDocs(query(pastPlayersCol, limit(50)));
+            if (pastPlayersSnap.empty) break;
             const batch = writeBatch(db);
             pastPlayersSnap.forEach((d) => {
               batch.delete(d.ref);
             });
             await batch.commit();
+            if (pastPlayersSnap.size < 50) break;
           }
         } catch (subErr) {
           console.warn("[Auth] Subcollection past_players cleanup notice:", subErr);
@@ -20064,6 +20069,53 @@ export default function App() {
     syncHreflangLinks(parsedRoute.difficulty, isRootLanding);
   }, [routePathname, language, currentScreen]);
 
+  // Web-only FAQPage JSON-LD structured data on Sudoku Sync Home / difficulty silos
+  useEffect(() => {
+    const SUDOKU_FAQ_SCRIPT_ID = "sudoku-sync-faq-jsonld";
+    if (typeof document === "undefined") return;
+    const isWebSudokuRoot =
+      !Capacitor.isNativePlatform() &&
+      (currentScreen === "home" || currentScreen === "game") &&
+      !parseComplianceRoute(routePathname) &&
+      !isDailyChallengePath(routePathname) &&
+      !isSolverPath(routePathname) &&
+      !isRulesPath(routePathname) &&
+      !isBlocksPath(routePathname) &&
+      !isMemoryPath(routePathname) &&
+      !parseGuideSlugFromPath(routePathname);
+
+    if (!isWebSudokuRoot) {
+      const existing = document.getElementById(SUDOKU_FAQ_SCRIPT_ID);
+      if (existing && existing.parentNode) existing.parentNode.removeChild(existing);
+      return;
+    }
+
+    const sudokuFaqSchema = {
+      "@context": "https://schema.org",
+      "@type": "FAQPage",
+      mainEntity: [
+        { "@type": "Question", name: t("webFaq1Q"), acceptedAnswer: { "@type": "Answer", text: t("webFaq1A") } },
+        { "@type": "Question", name: t("webFaq2Q"), acceptedAnswer: { "@type": "Answer", text: t("webFaq2A") } },
+        { "@type": "Question", name: t("webFaq3Q"), acceptedAnswer: { "@type": "Answer", text: t("webFaq3A") } },
+        { "@type": "Question", name: t("webFaq4Q"), acceptedAnswer: { "@type": "Answer", text: t("webFaq4A") } },
+      ],
+    };
+
+    let scriptEl = document.getElementById(SUDOKU_FAQ_SCRIPT_ID) as HTMLScriptElement | null;
+    if (!scriptEl) {
+      scriptEl = document.createElement("script");
+      scriptEl.id = SUDOKU_FAQ_SCRIPT_ID;
+      scriptEl.type = "application/ld+json";
+      document.head.appendChild(scriptEl);
+    }
+    scriptEl.textContent = JSON.stringify(sudokuFaqSchema);
+
+    return () => {
+      const existing = document.getElementById(SUDOKU_FAQ_SCRIPT_ID);
+      if (existing && existing.parentNode) existing.parentNode.removeChild(existing);
+    };
+  }, [routePathname, language, currentScreen, t]);
+
   // Replay / Retry Puzzle: Resets personal board progress without leaving or affecting other room participants
   const handlePersonalReplay = async () => {
     if (!boardState) return;
@@ -22109,8 +22161,8 @@ export default function App() {
       const hintVariant = resolveSudokuVariant(terminalHintWinState.variant);
       if (hintVariant === "color" || hintVariant === "abc") {
         triggerHapticTap(vibrations);
-        scheduleBoardVictoryWave();
       }
+      scheduleBoardVictoryWave();
       addLog("⭐ Victory! All sudoku square criteria satisfied uniquely!");
       saveGameToHistory(true, terminalHintWinState.currentMistakesCount, terminalHintWinState);
     }
@@ -27937,7 +27989,7 @@ export default function App() {
             );
           }
 
-          return (
+          const memoryHomeNode = (
             <MemoryHomeView
               key={`memory-home-${memoryUid || "guest"}-${memoryVaultRevision}`}
               uid={memoryUid}
@@ -27971,6 +28023,42 @@ export default function App() {
               onModalOpenChange={setIsMemoryModalOpen}
               closeModalRef={closeMemorySubModalRef}
             />
+          );
+
+          if (Capacitor.isNativePlatform()) {
+            return memoryHomeNode;
+          }
+
+          return (
+            <div
+              id="memory-web-scroll-container"
+              className={`flex-1 min-h-0 h-full w-full overflow-y-auto overscroll-y-contain flex flex-col ${
+                darkMode ? "bg-[#13111C]" : "bg-[#F7F5FC]"
+              }`}
+            >
+              <div className="w-full h-full min-h-full shrink-0 flex flex-col">
+                {memoryHomeNode}
+              </div>
+              <MemorySyncWebGuide
+                isDark={darkMode}
+                onNavigateHome={() => handleNavigateHome()}
+                onNavigateLegal={(page) => navigateToScreen(page)}
+                onNavigateWebPath={(path) => {
+                  if (isBlocksPath(path)) {
+                    handleOpenBlockSyncEntry();
+                  } else if (isMemoryPath(path)) {
+                    handleOpenMemorySyncEntry();
+                  } else {
+                    handleNavigateHome();
+                  }
+                }}
+                onScrollToTop={() =>
+                  document
+                    .getElementById("memory-web-scroll-container")
+                    ?.scrollTo({ top: 0, behavior: "smooth" })
+                }
+              />
+            </div>
           );
         })()}
 
@@ -33990,13 +34078,22 @@ export default function App() {
 
       {/* 🎉 CELEBRATION CONFETTI BURST OVERLAY */}
       {showCelebrationConfetti && (
-        <ConfettiBurst
-          key={`${confettiMode}-${confettiBurstKey}`}
-          darkMode={darkMode}
-          mode={confettiMode}
-          onBurst={(burstIdx) => playPartyPopperSound(burstIdx)}
-          onComplete={() => setShowCelebrationConfetti(false)}
-        />
+        confettiMode === "top-only" || confettiMode === "top-two-waves" ? (
+          <BlockSyncConfettiRain
+            active={showCelebrationConfetti && (confettiMode === "top-only" || confettiMode === "top-two-waves")}
+            burstKey={confettiBurstKey}
+            isDarkMode={darkMode}
+            intensity={confettiMode === "top-two-waves" ? "full" : "podium"}
+          />
+        ) : (
+          <ConfettiBurst
+            key={`${confettiMode}-${confettiBurstKey}`}
+            darkMode={darkMode}
+            mode={confettiMode === "cannon-only" ? "cannon-only" : confettiMode}
+            onBurst={(burstIdx) => playPartyPopperSound(burstIdx)}
+            onComplete={() => setShowCelebrationConfetti(false)}
+          />
+        )
       )}
 
       {/* Decorative dashed margin footers */}
