@@ -1616,4 +1616,9 @@
 
 244. **Memory Sync Smart Showcase Balance, Clean How-to-Play Copy & Multi-Script Settings Language Sub-Label (`MemoryHomeView.tsx`, `MemoryGameScreen.tsx`, `GameSettingsShell.tsx`).**
 
-... [truncated for diff preview]
+251. **Sudoku Sync Board-Faithful Visual Animated How-to-Play (`?`) Demo & UID-Isolated First-Time Tutorial Gate (`RulesModal.tsx`, `storageEngine.ts`, `App.tsx`, `translations.ts`).**
+
+252. **Sudoku Sync Spacious Full-Screen 3-Slide Authentic `9×9` Visual How-to-Play (`Golden Rule`, `Fill + Conflict + Triple Combo`, `Notes Mode`) (`RulesModal.tsx`, `translations.ts`):**
+    * **Full-Screen Mobile / Centered Desktop `<MoModal>` Layout (`RulesModal.tsx`):** Styled `<RulesModal>` inside `<MoModal>` with mobile `100dvh` edge-to-edge layout (`fixed! inset-0! h-[100dvh]! rounded-none!` + safe-area insets) and centered desktop `sm:max-w-[440px] sm:max-h-[92dvh] sm:rounded-3xl`, 4-zone vertical shell (Utility Bar + `Skip`, Variant Switcher `Classic 1–9 | Shape | ABCD`, swipeable center `9×9` `SOLUTION_GRID` `min(88vw,340px,45dvh)` + `min-h-[118px]` caption/controls, and bottom Prev/Dots/Next→Got it dock) with touch swipe (`deltaX > 40px`) and `ArrowLeft`/`ArrowRight`/`Enter`/`Escape` keyboard support.
+    * **3 Variant-Faithful Auto-Animated Slides:** Slide 0 highlights Row (`r=1` amber), Column (`c=1` rose), and `3×3` Box (`r/c >= 6` emerald) on `1400ms` traveling spotlight; Slide 1 animates `(4,4)` select → duplicate `8` red conflict (`✕`) → unique `5` `.handwriting` / `<ColorSudokuTile />` placement + emerald Triple Combo sweep (`COMBO!`, `3600ms`); Slide 2 animates `Notes OFF -> ON` + `2, 5, 7` candidate sub-grid population across Classic digits, ABCD letters, and Shape SVGs (`3400ms`), all paused on `visibilitychange` / `prefers-reduced-motion`.
+    * **Variant-Aware Voice-Read & 9-Language Keys (`translations.ts`, `RulesModal.tsx`):** Added 15 keys (`sudoku_htp_skip`, `sudoku_htp_pill_*`, `sudoku_htp_combo_badge`, `sudoku_htp_notes_label`, `sudoku_htp_s1_*`, `sudoku_htp_s2_*`, `sudoku_htp_s3_*`) across all 9 locales while preserving all existing keys, and synced `NativeTTS`/`speechSynthesis` to active variant rules.
