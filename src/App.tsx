@@ -285,6 +285,9 @@ import {
   setHydrationWriteLock,
   getBlocksMatchHistory,
   loadBlocksVault,
+  hasSeenSudokuTutorial,
+  markSudokuTutorialSeen,
+  resetSudokuTutorialSeen,
   type BlocksMatchRecord,
   type UserVault,
   type UserVaultBestTimes
@@ -9494,7 +9497,11 @@ export default function App() {
       }
       return true;
     }
-    if (showHowToPlayModal) { setShowHowToPlayModal(false); return true; }
+    if (showHowToPlayModal) {
+      markSudokuTutorialSeen(resolveActiveSudokuTutorialUid());
+      setShowHowToPlayModal(false);
+      return true;
+    }
     return false;
   };
 
@@ -14288,6 +14295,7 @@ export default function App() {
   const resumeSavedSession = () => {
     const loaded = loadCurrentGameFromLocal();
     if (loaded) {
+      suppressSudokuAutoTutorialRef.current = true;
       let resolvedDailyRoom = false;
       if (loaded.isMultiplayer && loaded.isDailyRoom && loaded.dailyDate) {
         try {
@@ -18802,6 +18810,16 @@ export default function App() {
   // and resume synchronously (layout effect, before paint) when it closes.
   // Only resumes if this effect itself triggered the pause.
   const autoPausedByModalRef = useRef<boolean>(false);
+  const suppressSudokuAutoTutorialRef = useRef<boolean>(false);
+  const resolveActiveSudokuTutorialUid = (): string => {
+    const currentAuthUser = auth.currentUser;
+    const isGuest =
+      isGuestSession ||
+      !currentAuthUser ||
+      currentAuthUser.isAnonymous ||
+      userProfile?.isSynced === false;
+    return isGuest ? "guest" : (currentAuthUser?.uid || authUser?.uid || "guest");
+  };
   const isPauseModalOpen = Boolean(
     showHowToPlayModal ||
     showSettingsModal ||
@@ -18845,6 +18863,41 @@ export default function App() {
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isPauseModalOpen]);
+
+  // First-time Pre-Start Tutorial Gate for Sudoku Sync (marks seen strictly on dismissal)
+  useEffect(() => {
+    if (
+      currentScreen !== "game" ||
+      !boardState ||
+      boardState.isGameOver ||
+      isDailyReviewSession ||
+      showHowToPlayModal ||
+      suppressSudokuAutoTutorialRef.current ||
+      isPauseModalOpen ||
+      viewingRankingsGame !== null ||
+      showHistoryChallengeModal ||
+      activeCompliancePage !== null
+    ) {
+      return;
+    }
+    const activeSudokuUid = resolveActiveSudokuTutorialUid();
+    if (hasSeenSudokuTutorial(activeSudokuUid)) {
+      return;
+    }
+    setShowHowToPlayModal(true);
+  }, [
+    currentScreen,
+    boardState,
+    isDailyReviewSession,
+    showHowToPlayModal,
+    isPauseModalOpen,
+    viewingRankingsGame,
+    showHistoryChallengeModal,
+    activeCompliancePage,
+    isGuestSession,
+    authUser?.uid,
+    userProfile?.isSynced,
+  ]);
 
   // Real-time listener for active lobby/rematch invites and joins
   useEffect(() => {
@@ -19468,6 +19521,7 @@ export default function App() {
     customHistoryIdOverride?: string,
     variantOverride?: SudokuVariant
   ) => {
+    suppressSudokuAutoTutorialRef.current = false;
     isDailyBoardContextRef.current = false;
     dailyChallengeActiveDateRef.current = null;
     setDailyChallengeActiveDate(null);
@@ -21361,6 +21415,9 @@ export default function App() {
     setSessionSeconds(0);
     setIsTimerPaused(false);
     hasTriggeredGameOverRef.current = false;
+    suppressSudokuAutoTutorialRef.current = false;
+    resetSudokuTutorialSeen(currentUid);
+    resetSudokuTutorialSeen("guest");
     try {
       localStorage.removeItem(getScopedKey("savedSession"));
       localStorage.removeItem(getScopedKey("lastCompletedSession"));
@@ -30835,9 +30892,14 @@ export default function App() {
 
       <RulesModal
         isOpen={showHowToPlayModal}
-        onClose={() => setShowHowToPlayModal(false)}
+        onClose={() => {
+          markSudokuTutorialSeen(resolveActiveSudokuTutorialUid());
+          setShowHowToPlayModal(false);
+        }}
         darkMode={darkMode}
         playClickSound={playClickSound}
+        variant={resolveSudokuVariant(boardState?.variant ?? sudokuVariant)}
+        difficulty={normalizeDifficulty(boardState?.difficulty ?? difficulty)}
       />
 
       {/* MID-GAME MULTIPLAYER INVITE MODAL */}

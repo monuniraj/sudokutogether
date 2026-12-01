@@ -1551,3 +1551,45 @@ export function clearBlocksSavedSession(uid?: string | null): void {
   }
 }
 
+const SUDOKU_TUTORIAL_GUEST_KEY = "sudoku_guest_how_to_play_seen";
+const SUDOKU_TUTORIAL_USER_PREFIX = "sudoku_user_";
+const SUDOKU_TUTORIAL_USER_SUFFIX = "_how_to_play_seen";
+
+export function getSudokuTutorialSeenKey(uid?: string | null): string {
+  if (isGuestVaultIdentity(uid)) {
+    return SUDOKU_TUTORIAL_GUEST_KEY;
+  }
+  return `${SUDOKU_TUTORIAL_USER_PREFIX}${uid}${SUDOKU_TUTORIAL_USER_SUFFIX}`;
+}
+
+export function hasSeenSudokuTutorial(uid?: string | null): boolean {
+  if (typeof window === "undefined") return false;
+  try {
+    return localStorage.getItem(getSudokuTutorialSeenKey(uid)) === "1";
+  } catch {
+    return false;
+  }
+}
+
+export function markSudokuTutorialSeen(uid?: string | null): void {
+  if (typeof window === "undefined") return;
+  try {
+    localStorage.setItem(getSudokuTutorialSeenKey(uid), "1");
+  } catch {
+    // Ignore storage write failures
+  }
+}
+
+export function resetSudokuTutorialSeen(uid?: string | null): void {
+  if (typeof window === "undefined") return;
+  try {
+    localStorage.removeItem(getSudokuTutorialSeenKey(uid));
+    if (!uid || isGuestVaultIdentity(uid)) {
+      localStorage.removeItem(SUDOKU_TUTORIAL_GUEST_KEY);
+    }
+  } catch {
+    // Ignore storage removal failures
+  }
+}
+
+
