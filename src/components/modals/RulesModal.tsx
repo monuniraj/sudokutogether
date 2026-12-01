@@ -58,7 +58,7 @@ const BCP47_TAGS: Record<Language, string> = {
   "pt-BR": "pt-BR",
 };
 
-// Exact canonical solved 9x9 grid used across all 3 animated onboarding slides
+// Exact canonical solved 9x9 grid centered on (4, 4) = 5
 const SOLUTION_GRID: ReadonlyArray<ReadonlyArray<number>> = [
   [5, 3, 4, 6, 7, 8, 9, 1, 2],
   [6, 7, 2, 1, 9, 5, 3, 4, 8],
@@ -71,12 +71,28 @@ const SOLUTION_GRID: ReadonlyArray<ReadonlyArray<number>> = [
   [3, 4, 5, 2, 8, 6, 1, 7, 9],
 ];
 
-const SLIDE1_KEYPAD_VALUES: readonly number[] = [3, 5, 7, 8, 9];
+// Sparse realistic clues for Slide 2 (11 clues excluding 2, 5, 7 from Row 4 / Col 4 / Center Box)
+const SLIDE2_SPARSE_CLUES = new Set<string>([
+  "1,4",
+  "3,4",
+  "3,5",
+  "4,0",
+  "4,2",
+  "4,3",
+  "4,5",
+  "4,8",
+  "5,3",
+  "5,5",
+  "6,4",
+]);
+
+const ALL_KEYPAD_VALUES: readonly number[] = [1, 2, 3, 4, 5, 6, 7, 8, 9];
 const SLIDE2_NOTE_KEYS: readonly number[] = [2, 5, 7];
 
-const SLIDE0_CYCLE_MS = 1400;
+const SLIDE0_UNIT_MS = 2700;
+const SLIDE0_TOTAL_MS = SLIDE0_UNIT_MS * 3;
 const SLIDE1_CYCLE_MS = 3600;
-const SLIDE2_CYCLE_MS = 3400;
+const SLIDE2_CYCLE_MS = 3500;
 
 function prefersReducedMotionMedia(): boolean {
   if (typeof window === "undefined" || typeof window.matchMedia !== "function") {
@@ -126,12 +142,15 @@ export const RulesModal: React.FC<RulesModalProps> = ({
     resolveSudokuVariant(variant)
   );
   const [slideIndex, setSlideIndex] = useState<0 | 1 | 2>(0);
-  const [slide0Focus, setSlide0Focus] = useState<0 | 1 | 2>(0);
+  const [slide0StartUnit, setSlide0StartUnit] = useState<0 | 1 | 2>(0);
+  const [slide0Ms, setSlide0Ms] = useState<number>(() =>
+    prefersReducedMotionMedia() ? 2000 : 0
+  );
   const [slide1Ms, setSlide1Ms] = useState<number>(() =>
-    prefersReducedMotionMedia() ? 2200 : 0
+    prefersReducedMotionMedia() ? 2400 : 0
   );
   const [slide2Ms, setSlide2Ms] = useState<number>(() =>
-    prefersReducedMotionMedia() ? 2900 : 0
+    prefersReducedMotionMedia() ? 3000 : 0
   );
   const [cycleEpoch, setCycleEpoch] = useState<number>(0);
   const [isPageVisible, setIsPageVisible] = useState<boolean>(() =>
@@ -160,27 +179,37 @@ export const RulesModal: React.FC<RulesModalProps> = ({
     if (!isOpen) return;
     setActiveVariant(resolveSudokuVariant(variant));
     setSlideIndex(0);
-    setSlide0Focus(0);
-    setSlide1Ms(prefersReducedMotionMedia() ? 2200 : 0);
-    setSlide2Ms(prefersReducedMotionMedia() ? 2900 : 0);
+    setSlide0StartUnit(0);
+    setSlide0Ms(prefersReducedMotionMedia() ? 2000 : 0);
+    setSlide1Ms(prefersReducedMotionMedia() ? 2400 : 0);
+    setSlide2Ms(prefersReducedMotionMedia() ? 3000 : 0);
     setCycleEpoch((k) => k + 1);
     setIsLangDropdownOpen(false);
   }, [isOpen, variant]);
 
-  // Slide 0 traveling focus loop (1400ms per zone: Row -> Col -> 3x3 Box)
+  // Slide 0: Active missing-cell fill loop across Row -> Column -> 3x3 Box (2700ms each)
   useEffect(() => {
-    if (!isOpen || slideIndex !== 0 || !isPageVisible || reducedMotion) return;
+    if (!isOpen || slideIndex !== 0) return;
+    if (reducedMotion) {
+      setSlide0Ms(slide0StartUnit * SLIDE0_UNIT_MS + 2000);
+      return;
+    }
+    if (!isPageVisible) return;
+    const offsetMs = slide0StartUnit * SLIDE0_UNIT_MS;
+    setSlide0Ms(offsetMs);
+    const startAt = performance.now();
     const id = window.setInterval(() => {
-      setSlide0Focus((prev) => ((prev + 1) % 3) as 0 | 1 | 2);
-    }, SLIDE0_CYCLE_MS);
+      const elapsed = (offsetMs + (performance.now() - startAt)) % SLIDE0_TOTAL_MS;
+      setSlide0Ms(elapsed);
+    }, 60);
     return () => window.clearInterval(id);
-  }, [isOpen, slideIndex, isPageVisible, reducedMotion, cycleEpoch, activeVariant]);
+  }, [isOpen, slideIndex, slide0StartUnit, isPageVisible, reducedMotion, cycleEpoch, activeVariant]);
 
-  // Slide 1 Fill / Conflict / Combo loop (3600ms cycle)
+  // Slide 1: No Repeats + Triple Combo loop (3600ms cycle)
   useEffect(() => {
     if (!isOpen || slideIndex !== 1) return;
     if (reducedMotion) {
-      setSlide1Ms(2200);
+      setSlide1Ms(2400);
       return;
     }
     if (!isPageVisible) return;
@@ -189,15 +218,15 @@ export const RulesModal: React.FC<RulesModalProps> = ({
     const id = window.setInterval(() => {
       const elapsed = (performance.now() - startAt) % SLIDE1_CYCLE_MS;
       setSlide1Ms(elapsed);
-    }, 80);
+    }, 60);
     return () => window.clearInterval(id);
   }, [isOpen, slideIndex, isPageVisible, reducedMotion, cycleEpoch, activeVariant]);
 
-  // Slide 2 Notes Mode loop (3400ms cycle)
+  // Slide 2: Notes Mode loop (3500ms cycle)
   useEffect(() => {
     if (!isOpen || slideIndex !== 2) return;
     if (reducedMotion) {
-      setSlide2Ms(2900);
+      setSlide2Ms(3000);
       return;
     }
     if (!isPageVisible) return;
@@ -206,7 +235,7 @@ export const RulesModal: React.FC<RulesModalProps> = ({
     const id = window.setInterval(() => {
       const elapsed = (performance.now() - startAt) % SLIDE2_CYCLE_MS;
       setSlide2Ms(elapsed);
-    }, 80);
+    }, 60);
     return () => window.clearInterval(id);
   }, [isOpen, slideIndex, isPageVisible, reducedMotion, cycleEpoch, activeVariant]);
 
@@ -472,22 +501,28 @@ export const RulesModal: React.FC<RulesModalProps> = ({
 
   const isMoldedDemo = activeVariant === "color" || activeVariant === "abc";
 
-  // Slide 1 derived phase state
-  const slide1IsConflict = slideIndex === 1 && slide1Ms >= 800 && slide1Ms < 1700;
+  // Slide 0 derived sub-beat (0=Row, 1=Column, 2=3x3 Box)
+  const slide0Unit = (Math.floor(slide0Ms / SLIDE0_UNIT_MS) % 3) as 0 | 1 | 2;
+  const slide0SubMs = slide0Ms % SLIDE0_UNIT_MS;
+  const slide0KeyPressed = slideIndex === 0 && slide0SubMs >= 750 && slide0SubMs < 1250;
+  const slide0UnitSolved = slideIndex === 0 && slide0SubMs >= 1250;
+
+  // Slide 1 derived phase state (0..700 select -> 700..1700 red 8 conflict -> 1700..3600 blue 5 combo)
+  const slide1IsConflict = slideIndex === 1 && slide1Ms >= 700 && slide1Ms < 1700;
   const slide1IsCombo = slideIndex === 1 && slide1Ms >= 1700;
-  const slide1PressedKey = slide1IsConflict ? 8 : slide1IsCombo ? 5 : null;
 
   // Slide 2 derived Notes phase state
   const slide2NotesOn = slideIndex === 2 && slide2Ms >= 350;
+  const slide2NotesTapping = slideIndex === 2 && slide2Ms >= 350 && slide2Ms < 700;
   const slide2VisibleNotes: readonly number[] =
     slideIndex === 2
-      ? SLIDE2_NOTE_KEYS.filter((_, idx) => slide2Ms >= 700 + idx * 650)
+      ? SLIDE2_NOTE_KEYS.filter((_, idx) => slide2Ms >= 750 + idx * 650)
       : [];
   const slide2PressedKey =
     slideIndex === 2
       ? SLIDE2_NOTE_KEYS.find(
-          (_, idx) => slide2Ms >= 700 + idx * 650 && slide2Ms < 700 + (idx + 1) * 650
-        ) ?? null
+        (_, idx) => slide2Ms >= 750 + idx * 650 && slide2Ms < 750 + (idx + 1) * 650
+      ) ?? null
       : null;
 
   const activeCaptionText =
@@ -513,71 +548,70 @@ export const RulesModal: React.FC<RulesModalProps> = ({
     const solvedVal = SOLUTION_GRID[r][c];
     const isTarget = r === 4 && c === 4;
     const inCenterBox = r >= 3 && r <= 5 && c >= 3 && c <= 5;
-    const isFocalUnit = r === 4 || c === 4 || inCenterBox;
+    const inRow4 = r === 4;
+    const inCol4 = c === 4;
 
-    // Value resolution across Slides 0, 1, 2
-    let cellValue = solvedVal;
-    let isOriginalClue = true;
-
-    if (slideIndex === 1 && isTarget) {
-      cellValue = slide1IsConflict ? 8 : slide1IsCombo ? 5 : 0;
-      isOriginalClue = false;
-    } else if (slideIndex === 2 && isTarget) {
-      cellValue = 0;
-      isOriginalClue = false;
+    // Determine whether this cell belongs to the active teaching zone (all others stay empty)
+    let isFocalCell = false;
+    if (slideIndex === 0) {
+      isFocalCell =
+        slide0Unit === 0 ? inRow4 : slide0Unit === 1 ? inCol4 : inCenterBox;
+    } else if (slideIndex === 1) {
+      isFocalCell = inRow4 || inCol4 || inCenterBox;
+    } else {
+      isFocalCell = isTarget || SLIDE2_SPARSE_CLUES.has(`${r},${c}`);
     }
 
-    const isSlide0Row = slideIndex === 0 && r === 1;
-    const isSlide0Col = slideIndex === 0 && c === 1;
-    const isSlide0Box = slideIndex === 0 && r >= 6 && c >= 6;
+    // Resolve value & fixed-clue vs user-placed ink
+    let cellValue = 0;
+    let isOriginalClue = true;
+
+    if (isTarget) {
+      isOriginalClue = false;
+      if (slideIndex === 0 && slide0UnitSolved) {
+        cellValue = 5;
+      } else if (slideIndex === 1) {
+        cellValue = slide1IsConflict ? 8 : slide1IsCombo ? 5 : 0;
+      }
+    } else if (isFocalCell) {
+      cellValue = solvedVal;
+      isOriginalClue = true;
+    }
 
     const isConflictCell =
       slideIndex === 1 && slide1IsConflict && (isTarget || (r === 4 && c === 3));
-    const isComboCell = slideIndex === 1 && slide1IsCombo && isFocalUnit;
-    const isDimmedOuter = slideIndex >= 1 && !isFocalUnit;
-    const isCrosshair =
-      (slideIndex === 1 && !slide1IsConflict && !slide1IsCombo && isFocalUnit && !isTarget) ||
-      (slideIndex === 2 && isFocalUnit && !isTarget);
-    const isTargetSelected =
-      (slideIndex === 1 && !slide1IsConflict && isTarget) ||
-      (slideIndex === 2 && isTarget);
 
-    // Slide 0 zone overlay color
-    let zoneBgCls = "";
-    if (slideIndex === 0) {
-      const prioritizeCol = isSlide0Col && (slide0Focus === 1 || !isSlide0Row);
-      if (prioritizeCol) {
-        zoneBgCls = darkMode
-          ? slide0Focus === 1
-            ? "bg-rose-400/28 ring-1 ring-inset ring-rose-300/60"
-            : "bg-rose-400/18"
-          : slide0Focus === 1
-            ? "bg-rose-400/30 ring-1 ring-inset ring-rose-500/55"
-            : "bg-rose-400/20";
-      } else if (isSlide0Row) {
-        zoneBgCls = darkMode
-          ? slide0Focus === 0
-            ? "bg-amber-400/28 ring-1 ring-inset ring-amber-300/60"
-            : "bg-amber-400/18"
-          : slide0Focus === 0
-            ? "bg-amber-400/30 ring-1 ring-inset ring-amber-500/55"
-            : "bg-amber-400/20";
-      } else if (isSlide0Box) {
-        zoneBgCls = darkMode
-          ? slide0Focus === 2
-            ? "bg-emerald-400/28 ring-1 ring-inset ring-emerald-300/60"
-            : "bg-emerald-400/18"
-          : slide0Focus === 2
-            ? "bg-emerald-400/30 ring-1 ring-inset ring-emerald-500/55"
-            : "bg-emerald-400/20";
-      }
-    }
+    const isUnitSolvedSweep =
+      (slideIndex === 0 && slide0UnitSolved && isFocalCell) ||
+      (slideIndex === 1 && slide1IsCombo && isFocalCell);
 
-    const comboDistDelay = isComboCell
-      ? `${Math.round(Math.hypot(r - 4, c - 4) * 45)}ms`
+    const sweepDelayMs = isUnitSolvedSweep
+      ? slideIndex === 0
+        ? slide0Unit === 0
+          ? `${c * 38}ms`
+          : slide0Unit === 1
+            ? `${r * 38}ms`
+            : `${Math.round(Math.hypot(r - 4, c - 4) * 55)}ms`
+        : `${Math.round(Math.hypot(r - 4, c - 4) * 45)}ms`
       : "0ms";
 
-    // Notes mini sub-grid inside target cell on Slide 2
+    const isTargetSelected =
+      isTarget &&
+      ((slideIndex === 0 && !slide0UnitSolved) ||
+        (slideIndex === 1 && !slide1IsConflict && !slide1IsCombo) ||
+        slideIndex === 2);
+
+    const isCrosshair =
+      !isTarget &&
+      !isUnitSolvedSweep &&
+      !isConflictCell &&
+      ((slideIndex === 0 && isFocalCell) ||
+        (slideIndex === 1 && !slide1IsConflict && isFocalCell) ||
+        (slideIndex === 2 && (inRow4 || inCol4 || inCenterBox)));
+
+    const isEmptyBackgroundCell = !isFocalCell && !isCrosshair;
+
+    // Slide 2 mini candidate sub-grid inside target (4, 4)
     const showSlide2Notes =
       slideIndex === 2 && isTarget && slide2VisibleNotes.length > 0;
 
@@ -598,7 +632,11 @@ export const RulesModal: React.FC<RulesModalProps> = ({
             return (
               <div key={idx} className="w-full h-full flex items-center justify-center">
                 {path ? (
-                  <svg viewBox="0 0 100 100" className="w-[82%] h-[82%]" aria-hidden="true">
+                  <svg
+                    viewBox="0 0 100 100"
+                    className="w-[7.5px] h-[7.5px] sm:w-[8.5px] sm:h-[8.5px]"
+                    aria-hidden="true"
+                  >
                     <path
                       d={path}
                       fill={swatch.fill}
@@ -609,7 +647,7 @@ export const RulesModal: React.FC<RulesModalProps> = ({
                   </svg>
                 ) : (
                   <span
-                    className="w-[70%] h-[70%] rounded-full border"
+                    className="w-[7px] h-[7px] sm:w-[7.5px] sm:h-[7.5px] rounded-full border"
                     style={{ backgroundColor: swatch.fill, borderColor: swatch.border }}
                   />
                 )}
@@ -619,7 +657,7 @@ export const RulesModal: React.FC<RulesModalProps> = ({
           return (
             <div key={idx} className="w-full h-full flex items-center justify-center">
               <span
-                className="font-sans font-bold text-[8px] sm:text-[9px] leading-none"
+                className="font-sans font-bold text-[9.5px] sm:text-[10.5px] leading-none"
                 style={{
                   color: darkMode ? noteBadgeColors.dark : noteBadgeColors.light,
                 }}
@@ -642,11 +680,11 @@ export const RulesModal: React.FC<RulesModalProps> = ({
           backgroundColor: darkMode ? "rgba(244,63,94,0.28)" : "rgba(244,63,94,0.18)",
           boxShadow: `${colorTrayTheme.slotEvenShadow}, inset 0 0 0 1.5px rgba(244,63,94,0.65)`,
         };
-      } else if (isComboCell) {
+      } else if (isUnitSolvedSweep) {
         cellBgStyle = {
-          backgroundColor: darkMode ? "rgba(16,185,129,0.26)" : "rgba(16,185,129,0.18)",
-          boxShadow: `${colorTrayTheme.slotEvenShadow}, inset 0 0 0 1.5px rgba(16,185,129,0.55)`,
-          transitionDelay: comboDistDelay,
+          backgroundColor: darkMode ? "rgba(16,185,129,0.28)" : "rgba(16,185,129,0.20)",
+          boxShadow: `${colorTrayTheme.slotEvenShadow}, inset 0 0 0 1.5px rgba(16,185,129,0.60)`,
+          transitionDelay: sweepDelayMs,
         };
       } else if (isTargetSelected) {
         cellBgStyle = {
@@ -664,37 +702,35 @@ export const RulesModal: React.FC<RulesModalProps> = ({
         <div
           key={`molded-${r}-${c}`}
           style={cellBgStyle}
-          className={`relative aspect-square rounded-[4px] sm:rounded-[5px] flex items-center justify-center p-[1.5px] select-none transition-all duration-200 ${
-            isDimmedOuter ? "opacity-35" : "opacity-100"
-          }`}
+          className={`relative aspect-square rounded-[4px] sm:rounded-[5px] flex items-center justify-center p-[1px] select-none transition-all duration-200 ${isEmptyBackgroundCell ? "opacity-45" : "opacity-100"
+            }`}
         >
-          {zoneBgCls && (
-            <div className={`absolute inset-0 rounded-[inherit] pointer-events-none ${zoneBgCls}`} />
-          )}
           {cellValue > 0 &&
             (activeVariant === "color" ? (
-              <ColorSudokuTile
-                value={cellValue}
-                darkMode={darkMode}
-                isOriginalClue={isOriginalClue}
-                isPrimarySelected={isTarget && slide1IsCombo}
-                isColorHighlighted={isTarget && slide1IsCombo}
-                isMistake={isConflictCell}
-                isConflict={isConflictCell}
-                sizeVariant="board"
-              />
+              <div className="w-[84%] h-[84%] flex items-center justify-center">
+                <ColorSudokuTile
+                  value={cellValue}
+                  darkMode={darkMode}
+                  isOriginalClue={isOriginalClue}
+                  isPrimarySelected={isTarget && isUnitSolvedSweep}
+                  isColorHighlighted={isTarget && isUnitSolvedSweep}
+                  isMistake={isConflictCell}
+                  isConflict={isConflictCell}
+                  sizeVariant="board"
+                />
+              </div>
             ) : (
               <span
                 className={
                   isConflictCell
                     ? darkMode
-                      ? "text-rose-300 handwriting font-black text-[17px] sm:text-[19px] leading-none"
-                      : "text-rose-700 handwriting font-black text-[17px] sm:text-[19px] leading-none"
+                      ? "text-rose-300 handwriting font-black text-[23px] sm:text-[25px] leading-none"
+                      : "text-rose-700 handwriting font-black text-[23px] sm:text-[25px] leading-none"
                     : isOriginalClue
-                      ? "font-sans font-extrabold text-[14px] sm:text-[16px] leading-none"
+                      ? "font-sans font-extrabold text-[19px] sm:text-[21px] leading-none"
                       : darkMode
-                        ? "text-[#38bdf8] handwriting font-extrabold text-[18px] sm:text-[20px] leading-none"
-                        : "text-[#2B6CB0] handwriting font-normal text-[18px] sm:text-[20px] leading-none"
+                        ? "text-[#38bdf8] handwriting font-bold text-[24px] sm:text-[26px] leading-none"
+                        : "text-[#2B6CB0] handwriting font-bold text-[24px] sm:text-[26px] leading-none"
                 }
                 style={
                   isOriginalClue && !isConflictCell
@@ -718,7 +754,7 @@ export const RulesModal: React.FC<RulesModalProps> = ({
       );
     }
 
-    // Classic 9x9 cell matching SudokuBoard.tsx DNA
+    // Classic 9x9 cell matching authentic SudokuBoard.tsx visual DNA
     let borderClasses = "";
     if (c === 2 || c === 5) borderClasses += ` border-r-[2px] ${classicHeavyBorderR}`;
     else if (c < 8) borderClasses += ` border-r ${classicLightBorderR}`;
@@ -728,10 +764,10 @@ export const RulesModal: React.FC<RulesModalProps> = ({
     let classicStyle: React.CSSProperties = {};
     if (isConflictCell) {
       classicStyle = { backgroundColor: darkMode ? "#881337" : "#fee2e2" };
-    } else if (isComboCell) {
+    } else if (isUnitSolvedSweep) {
       classicStyle = {
-        backgroundColor: darkMode ? "rgba(16,185,129,0.30)" : "rgba(16,185,129,0.22)",
-        transitionDelay: comboDistDelay,
+        backgroundColor: darkMode ? "rgba(16,185,129,0.32)" : "rgba(16,185,129,0.22)",
+        transitionDelay: sweepDelayMs,
       };
     } else if (isTargetSelected) {
       classicStyle = {
@@ -741,36 +777,39 @@ export const RulesModal: React.FC<RulesModalProps> = ({
       classicStyle = {
         backgroundColor: darkMode ? diffTheme.crosshair.dark : "#FFFFFF",
       };
-    } else if (!darkMode) {
-      classicStyle = { backgroundColor: diffTheme.crosshair.light };
     }
 
     return (
       <div
         key={`classic-${r}-${c}`}
         style={classicStyle}
-        className={`relative aspect-square flex items-center justify-center select-none transition-all duration-200 ${borderClasses} ${
-          darkMode && !isConflictCell && !isComboCell && !isTargetSelected && !isCrosshair
-            ? "bg-zinc-900"
+        className={`relative aspect-square flex items-center justify-center select-none transition-colors duration-200 ${borderClasses} ${isEmptyBackgroundCell
+          ? darkMode
+            ? "bg-white/[0.02]"
+            : "bg-black/[0.025]"
+          : ""
+          } ${isTargetSelected
+            ? darkMode
+              ? "ring-2 ring-inset ring-emerald-400/75"
+              : "ring-2 ring-inset ring-emerald-600/75"
             : ""
-        }`}
+          }`}
       >
-        {zoneBgCls && <div className={`absolute inset-0 pointer-events-none ${zoneBgCls}`} />}
         {cellValue > 0 && (
           <span
-            className={`${isDimmedOuter ? "opacity-35" : "opacity-100"} ${
+            className={
               isConflictCell
                 ? darkMode
-                  ? "text-rose-300 handwriting font-black text-[18px] sm:text-[20px] leading-none"
-                  : "text-rose-700 handwriting font-black text-[18px] sm:text-[20px] leading-none"
+                  ? "text-rose-300 handwriting font-black text-[25px] sm:text-[27px] leading-none"
+                  : "text-rose-700 handwriting font-black text-[25px] sm:text-[27px] leading-none"
                 : isOriginalClue
                   ? darkMode
-                    ? "text-[#F8FAFC] font-sans font-medium text-[14px] sm:text-[16px] leading-none"
-                    : "text-stone-900 font-sans font-medium text-[14px] sm:text-[16px] leading-none"
+                    ? "text-[#F8FAFC] font-sans font-semibold text-[20px] sm:text-[22px] leading-none"
+                    : "text-stone-900 font-sans font-semibold text-[20px] sm:text-[22px] leading-none"
                   : darkMode
-                    ? "text-[#38bdf8] handwriting font-extrabold text-[18px] sm:text-[20px] leading-none"
-                    : "text-[#2B6CB0] handwriting font-normal text-[18px] sm:text-[20px] leading-none"
-            }`}
+                    ? "text-[#38bdf8] handwriting font-bold text-[25px] sm:text-[27px] leading-none"
+                    : "text-[#2B6CB0] handwriting font-bold text-[25px] sm:text-[27px] leading-none"
+            }
           >
             {cellValue}
           </span>
@@ -791,7 +830,7 @@ export const RulesModal: React.FC<RulesModalProps> = ({
   const renderMiniKeyFace = (val: number) => {
     if (activeVariant === "color") {
       return (
-        <div className="w-6 h-6 sm:w-7 sm:h-7 flex items-center justify-center">
+        <div className="w-[74%] h-[74%] flex items-center justify-center">
           <ColorSudokuTile
             value={val}
             darkMode={darkMode}
@@ -803,13 +842,13 @@ export const RulesModal: React.FC<RulesModalProps> = ({
     }
     if (activeVariant === "abc") {
       return (
-        <span className="font-sans font-extrabold text-sm sm:text-base leading-none">
+        <span className="font-sans font-bold text-[15px] sm:text-[16px] leading-none">
           {digitToAbcLetter(val)}
         </span>
       );
     }
     return (
-      <span className="font-sans font-extrabold text-sm sm:text-base leading-none">
+      <span className="font-sans font-bold text-[15px] sm:text-[16px] leading-none">
         {val}
       </span>
     );
@@ -824,14 +863,12 @@ export const RulesModal: React.FC<RulesModalProps> = ({
       maxWidthClass="max-w-none sm:max-w-[440px]"
       ariaLabel={t("howToPlayTitle")}
       overflowClassName="overflow-y-auto sm:overflow-hidden"
-      panelClassName="fixed! inset-0! sm:relative! sm:inset-auto! h-[100dvh]! sm:h-auto! max-h-[100dvh]! sm:max-h-[92dvh]! rounded-none! sm:rounded-3xl! pt-[max(12px,env(safe-area-inset-top))] sm:pt-0 pb-[max(18px,env(safe-area-inset-bottom))] sm:pb-0"
-      surfaceClassName={`flex flex-col justify-between shadow-2xl border-none ${
-        darkMode ? "bg-[#121318] text-stone-100" : "bg-[#FDFBF7] text-stone-900"
-      }`}
+      panelClassName="fixed! inset-0! sm:relative! sm:inset-auto! h-[100dvh]! sm:h-auto! max-h-[100dvh]! sm:max-h-[92dvh]! rounded-none! sm:rounded-3xl! pt-[max(8px,env(safe-area-inset-top))] sm:pt-0 pb-[max(14px,env(safe-area-inset-bottom))] sm:pb-0"
+      surfaceClassName={`flex flex-col justify-between shadow-2xl border-none ${darkMode ? "bg-[#121318] text-stone-100" : "bg-[#FDFBF7] text-stone-900"
+        }`}
     >
       {/* 1. Top Utility Bar */}
-      <div className="shrink-0 px-4 py-2 flex items-center justify-between gap-2">
-        {/* Language Pill */}
+      <div className="shrink-0 px-4 py-1.5 flex items-center justify-between gap-2">
         <div className="relative">
           <button
             type="button"
@@ -839,11 +876,10 @@ export const RulesModal: React.FC<RulesModalProps> = ({
               playClickSound();
               setIsLangDropdownOpen((prev) => !prev);
             }}
-            className={`flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-bold transition-all border-none outline-none cursor-pointer active:scale-95 ${
-              darkMode
-                ? "bg-zinc-800 text-stone-200 hover:bg-zinc-700"
-                : "bg-stone-200/80 text-stone-800 hover:bg-stone-300/80"
-            }`}
+            className={`flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-bold transition-all border-none outline-none cursor-pointer active:scale-95 ${darkMode
+              ? "bg-zinc-800 text-stone-200 hover:bg-zinc-700"
+              : "bg-stone-200/80 text-stone-800 hover:bg-stone-300/80"
+              }`}
             aria-label="Select Language"
           >
             <Globe className="w-3.5 h-3.5 text-amber-500 shrink-0" />
@@ -861,9 +897,8 @@ export const RulesModal: React.FC<RulesModalProps> = ({
                 onClick={() => setIsLangDropdownOpen(false)}
               />
               <div
-                className={`absolute top-full left-0 mt-1.5 z-30 w-48 rounded-xl shadow-2xl py-1.5 border-none overflow-hidden backdrop-blur-md ${
-                  darkMode ? "bg-zinc-900/95 text-stone-200" : "bg-white/95 text-stone-800"
-                }`}
+                className={`absolute top-full left-0 mt-1.5 z-30 w-48 rounded-xl shadow-2xl py-1.5 border-none overflow-hidden backdrop-blur-md ${darkMode ? "bg-zinc-900/95 text-stone-200" : "bg-white/95 text-stone-800"
+                  }`}
               >
                 {languages.map((langOpt) => (
                   <button
@@ -895,20 +930,18 @@ export const RulesModal: React.FC<RulesModalProps> = ({
           )}
         </div>
 
-        {/* Voice-Read + Crisp Skip */}
         <div className="flex items-center gap-2 shrink-0">
           <button
             type="button"
             onClick={handleToggleAudio}
             title={isPlaying ? "Stop Narration" : "Listen to Rules"}
             aria-label={isPlaying ? "Stop Narration" : "Listen to Rules"}
-            className={`w-8 h-8 rounded-full border-none cursor-pointer transition-all active:scale-95 flex items-center justify-center ${
-              isPlaying
-                ? "bg-amber-500 text-white shadow-md shadow-amber-500/40 animate-pulse ring-2 ring-amber-400"
-                : darkMode
-                  ? "bg-zinc-800 text-amber-400 hover:bg-zinc-700"
-                  : "bg-amber-100 text-amber-800 hover:bg-amber-200"
-            }`}
+            className={`w-8 h-8 rounded-full border-none cursor-pointer transition-all active:scale-95 flex items-center justify-center ${isPlaying
+              ? "bg-amber-500 text-white shadow-md shadow-amber-500/40 animate-pulse ring-2 ring-amber-400"
+              : darkMode
+                ? "bg-zinc-800 text-amber-400 hover:bg-zinc-700"
+                : "bg-amber-100 text-amber-800 hover:bg-amber-200"
+              }`}
           >
             {isPlaying ? (
               <Square className="w-3.5 h-3.5 fill-current" />
@@ -921,11 +954,10 @@ export const RulesModal: React.FC<RulesModalProps> = ({
             id="sudoku-rules-skip-btn"
             type="button"
             onClick={handleClose}
-            className={`px-3 py-1.5 rounded-full border-none cursor-pointer font-sans text-xs font-bold transition-colors active:scale-95 ${
-              darkMode
-                ? "bg-zinc-800 text-stone-300 hover:bg-zinc-700"
-                : "bg-stone-200/80 text-stone-700 hover:bg-stone-300/80"
-            }`}
+            className={`px-3 py-1.5 rounded-full border-none cursor-pointer font-sans text-xs font-bold transition-colors active:scale-95 ${darkMode
+              ? "bg-zinc-800 text-stone-300 hover:bg-zinc-700"
+              : "bg-stone-200/80 text-stone-700 hover:bg-stone-300/80"
+              }`}
           >
             {t("sudoku_htp_skip")}
           </button>
@@ -933,7 +965,7 @@ export const RulesModal: React.FC<RulesModalProps> = ({
       </div>
 
       {/* 2. Variant Switcher */}
-      <div className="shrink-0 px-4 pb-2 flex justify-center">
+      <div className="shrink-0 px-4 pb-1.5 flex justify-center">
         <div
           role="tablist"
           aria-label="Sudoku Variants"
@@ -969,9 +1001,9 @@ export const RulesModal: React.FC<RulesModalProps> = ({
         </div>
       </div>
 
-      {/* 3. Swipeable Center Stage (9x9 Board + Fixed-Height Caption & Mini Controls) */}
+      {/* 3. Swipeable Center Stage (9x9 Board + Aligned Full 9-Key Strip + Dedicated Pill Slot) */}
       <div
-        className="flex-1 min-h-0 flex flex-col items-center justify-center px-3 select-none"
+        className="flex-1 min-h-0 flex flex-col items-center justify-center px-3 py-1 select-none"
         onTouchStart={(e) => {
           const touch = e.touches[0];
           if (touch) {
@@ -995,12 +1027,12 @@ export const RulesModal: React.FC<RulesModalProps> = ({
           }
         }}
       >
-        {/* Full Authentic 9x9 Board */}
+        {/* 9x9 Teaching Board */}
         <div
           className={
             isMoldedDemo
-              ? "w-[min(88vw,340px,45dvh)] aspect-square grid grid-cols-3 grid-rows-3 gap-[3px] p-1 rounded-[16px] border box-border transition-colors duration-200"
-              : `w-[min(88vw,340px,45dvh)] aspect-square grid grid-cols-9 p-0 rounded-xl overflow-hidden border-[2px] box-border transition-colors duration-200 ${
+              ? "w-[min(88vw,340px,43dvh)] aspect-square grid grid-cols-3 grid-rows-3 gap-[3px] p-1 rounded-[16px] border box-border transition-colors duration-200"
+              : `w-[min(88vw,340px,43dvh)] aspect-square grid grid-cols-9 p-0 rounded-xl overflow-hidden border-[2px] box-border transition-colors duration-200 ${
                   darkMode ? "bg-zinc-900" : "bg-white"
                 } ${classicOuterBorderCls}`
           }
@@ -1037,147 +1069,143 @@ export const RulesModal: React.FC<RulesModalProps> = ({
             : SOLUTION_GRID.map((row, r) => row.map((_, c) => renderBoardCell(r, c)))}
         </div>
 
-        {/* Fixed-Height Caption & Mini Control Zone (zero layout jump across slides) */}
-        <div className="min-h-[118px] w-full max-w-[340px] mt-3 flex flex-col items-center justify-start gap-2.5 text-center">
-          {slideIndex === 0 && (
-            <div className="flex flex-wrap items-center justify-center gap-1.5">
-              <span
-                className={`px-2.5 py-1 rounded-full text-[11px] font-extrabold transition-all ${
-                  slide0Focus === 0
-                    ? darkMode
-                      ? "bg-amber-400/30 text-amber-200 ring-1 ring-amber-300/70"
-                      : "bg-amber-100 text-amber-900 ring-1 ring-amber-500/60"
-                    : darkMode
-                      ? "bg-amber-400/15 text-amber-300/80"
-                      : "bg-amber-50 text-amber-800/80"
-                }`}
-              >
-                {t("sudoku_htp_pill_row")}
-              </span>
-              <span
-                className={`px-2.5 py-1 rounded-full text-[11px] font-extrabold transition-all ${
-                  slide0Focus === 1
-                    ? darkMode
-                      ? "bg-rose-400/30 text-rose-200 ring-1 ring-rose-300/70"
-                      : "bg-rose-100 text-rose-900 ring-1 ring-rose-500/60"
-                    : darkMode
-                      ? "bg-rose-400/15 text-rose-300/80"
-                      : "bg-rose-50 text-rose-800/80"
-                }`}
-              >
-                {t("sudoku_htp_pill_col")}
-              </span>
-              <span
-                className={`px-2.5 py-1 rounded-full text-[11px] font-extrabold transition-all ${
-                  slide0Focus === 2
-                    ? darkMode
-                      ? "bg-emerald-400/30 text-emerald-200 ring-1 ring-emerald-300/70"
-                      : "bg-emerald-100 text-emerald-900 ring-1 ring-emerald-500/60"
-                    : darkMode
-                      ? "bg-emerald-400/15 text-emerald-300/80"
-                      : "bg-emerald-50 text-emerald-800/80"
-                }`}
-              >
-                {t("sudoku_htp_pill_box")}
-              </span>
-            </div>
-          )}
+        {/* Full Authentic 9-Key Row (1–9 / 9 Shapes / A–I) Aligned 1-to-1 with Board */}
+        <div className="w-[min(88vw,340px,43dvh)] grid grid-cols-9 gap-1 sm:gap-1.5 mt-3.5">
+          {ALL_KEYPAD_VALUES.map((keyVal) => {
+            const baseKeyCls = darkMode
+              ? "bg-zinc-800 text-stone-200 border border-zinc-700"
+              : "bg-white text-stone-800 shadow-xs border border-stone-200";
 
-          {slideIndex === 1 && (
-            <div className="flex items-center justify-center gap-2">
-              <div className="flex items-center gap-1.5">
-                {SLIDE1_KEYPAD_VALUES.map((keyVal) => {
-                  const isPressed = slide1PressedKey === keyVal;
-                  const isBadPress = isPressed && slide1IsConflict;
-                  const isGoodPress = isPressed && slide1IsCombo;
-                  return (
-                    <div
-                      key={keyVal}
-                      className={`w-9 h-9 sm:w-10 sm:h-10 rounded-xl flex items-center justify-center transition-all duration-150 ${
-                        isBadPress
-                          ? darkMode
-                            ? "bg-rose-900/70 text-rose-200 ring-2 ring-rose-400 scale-95"
-                            : "bg-rose-100 text-rose-700 ring-2 ring-rose-500 scale-95"
-                          : isGoodPress
-                            ? darkMode
-                              ? "bg-emerald-700/70 text-emerald-100 ring-2 ring-emerald-400 scale-95"
-                              : "bg-emerald-100 text-emerald-800 ring-2 ring-emerald-500 scale-95"
-                            : darkMode
-                              ? "bg-zinc-800 text-stone-200"
-                              : "bg-white text-stone-800 shadow-xs ring-1 ring-stone-200"
-                      }`}
-                    >
-                      {renderMiniKeyFace(keyVal)}
-                    </div>
-                  );
-                })}
+            let keyStateCls = baseKeyCls;
+            if (slideIndex === 0) {
+              const isMissingPiece = keyVal === 5;
+              if (isMissingPiece) {
+                keyStateCls = darkMode
+                  ? `bg-emerald-800/80 text-emerald-100 ring-2 ring-emerald-400 shadow-[0_0_12px_rgba(52,211,153,0.3)] ${
+                      slide0KeyPressed ? "scale-95" : "scale-105"
+                    }`
+                  : `bg-emerald-100 text-emerald-900 ring-2 ring-emerald-500 shadow-[0_0_12px_rgba(16,185,129,0.28)] ${
+                      slide0KeyPressed ? "scale-95" : "scale-105"
+                    }`;
+              } else {
+                keyStateCls = `${baseKeyCls} opacity-40`;
+              }
+            } else if (slideIndex === 1) {
+              if (slide1IsConflict && keyVal === 8) {
+                keyStateCls = darkMode
+                  ? "bg-rose-900/75 text-rose-200 ring-2 ring-rose-400 shadow-sm scale-105"
+                  : "bg-rose-100 text-rose-700 ring-2 ring-rose-500 shadow-sm scale-105";
+              } else if (slide1IsCombo && keyVal === 5) {
+                keyStateCls = darkMode
+                  ? "bg-emerald-700/80 text-emerald-100 ring-2 ring-emerald-400 shadow-sm scale-105"
+                  : "bg-emerald-100 text-emerald-800 ring-2 ring-emerald-500 shadow-sm scale-105";
+              }
+            } else {
+              const isActiveCandPress = slide2PressedKey === keyVal;
+              const isAddedCand = slide2VisibleNotes.includes(keyVal);
+              if (isActiveCandPress) {
+                keyStateCls = darkMode
+                  ? "bg-sky-800/85 text-sky-100 ring-2 ring-sky-400 shadow-sm scale-105"
+                  : "bg-sky-100 text-sky-800 ring-2 ring-sky-500 shadow-sm scale-105";
+              } else if (isAddedCand) {
+                keyStateCls = darkMode
+                  ? "bg-sky-900/45 text-sky-200 border border-sky-500/50 ring-1 ring-sky-400/40"
+                  : "bg-sky-50 text-sky-800 border border-sky-300 ring-1 ring-sky-400/50";
+              }
+            }
+
+            return (
+              <div
+                key={keyVal}
+                className={`aspect-square rounded-lg flex items-center justify-center transition-all duration-150 select-none ${keyStateCls}`}
+              >
+                {renderMiniKeyFace(keyVal)}
               </div>
+            );
+          })}
+        </div>
 
-              {slide1IsCombo && (
-                <span
-                  className={`px-2.5 py-1 rounded-full text-[10px] font-black uppercase tracking-wider shadow-xs animate-pulse ${
-                    darkMode
-                      ? "bg-emerald-500/25 text-emerald-300 ring-1 ring-emerald-400/50"
-                      : "bg-emerald-100 text-emerald-800 ring-1 ring-emerald-400"
+        {/* Dedicated Centered Status / Pill Slot (Zero Vertical Shift Across Slides & Phases) */}
+        <div className="w-[min(88vw,340px,43dvh)] min-h-[30px] mt-2.5 flex items-center justify-center gap-2">
+          {slideIndex === 0 ? (
+            [
+              { id: 0 as const, label: t("sudoku_htp_pill_row") },
+              { id: 1 as const, label: t("sudoku_htp_pill_col") },
+              { id: 2 as const, label: t("sudoku_htp_pill_box") },
+            ].map((pill) => {
+              const isUnitActive = slide0Unit === pill.id;
+              return (
+                <button
+                  key={pill.id}
+                  type="button"
+                  onClick={() => {
+                    playClickSound();
+                    setSlide0StartUnit(pill.id);
+                    setCycleEpoch((k) => k + 1);
+                  }}
+                  className={`px-3 py-1 rounded-full text-[11px] font-extrabold border-none cursor-pointer transition-all active:scale-95 ${
+                    isUnitActive
+                      ? darkMode
+                        ? "bg-emerald-600/35 text-emerald-200 ring-1 ring-emerald-400/70"
+                        : "bg-emerald-100 text-emerald-900 ring-1 ring-emerald-500/60"
+                      : darkMode
+                        ? "bg-zinc-800/80 text-zinc-400 hover:text-zinc-200"
+                        : "bg-stone-200/75 text-stone-600 hover:text-stone-900"
                   }`}
                 >
-                  {t("sudoku_htp_combo_badge")}
-                </span>
-              )}
-            </div>
-          )}
-
-          {slideIndex === 2 && (
-            <div className="flex items-center justify-center gap-2">
-              <div
-                className={`px-2.5 h-9 sm:h-10 rounded-xl inline-flex items-center gap-1.5 text-xs font-extrabold transition-all duration-200 ${
-                  slide2NotesOn
-                    ? darkMode
-                      ? "bg-[#0e8365] text-white ring-2 ring-emerald-400/70 shadow-sm"
-                      : "bg-[#059669] text-white ring-2 ring-emerald-400 shadow-sm"
-                    : darkMode
-                      ? "bg-zinc-800 text-stone-400"
-                      : "bg-stone-200/80 text-stone-600"
+                  {pill.label}
+                </button>
+              );
+            })
+          ) : slideIndex === 1 ? (
+            slide1IsConflict ? (
+              <span
+                aria-hidden="true"
+                className={`inline-flex items-center justify-center px-3 h-[26px] rounded-full shadow-xs transition-all duration-150 ${
+                  darkMode
+                    ? "bg-rose-900/75 text-rose-200 ring-1 ring-rose-400/70"
+                    : "bg-rose-100 text-rose-700 ring-1 ring-rose-400/70"
                 }`}
               >
-                <Pencil className="w-3.5 h-3.5 shrink-0" />
-                <span>{t("sudoku_htp_notes_label")}</span>
-              </div>
-
-              <div className="flex items-center gap-1.5">
-                {SLIDE2_NOTE_KEYS.map((candVal) => {
-                  const isActivePress = slide2PressedKey === candVal;
-                  const isAdded = slide2VisibleNotes.includes(candVal);
-                  return (
-                    <div
-                      key={candVal}
-                      className={`w-9 h-9 sm:w-10 sm:h-10 rounded-xl flex items-center justify-center transition-all duration-150 ${
-                        isActivePress
-                          ? darkMode
-                            ? "bg-sky-800/70 text-sky-100 ring-2 ring-sky-400 scale-95"
-                            : "bg-sky-100 text-sky-800 ring-2 ring-sky-500 scale-95"
-                          : isAdded
-                            ? darkMode
-                              ? "bg-sky-900/40 text-sky-200 ring-1 ring-sky-500/40"
-                              : "bg-sky-50 text-sky-800 ring-1 ring-sky-300"
-                            : darkMode
-                              ? "bg-zinc-800 text-stone-300"
-                              : "bg-white text-stone-800 shadow-xs ring-1 ring-stone-200"
-                      }`}
-                    >
-                      {renderMiniKeyFace(candVal)}
-                    </div>
-                  );
-                })}
-              </div>
+                <X className="w-3.5 h-3.5 stroke-[3]" />
+              </span>
+            ) : slide1IsCombo ? (
+              <span
+                className={`inline-flex items-center px-3.5 h-[26px] rounded-full text-[11px] font-black uppercase tracking-wider shadow-sm transition-all duration-150 ${
+                  darkMode
+                    ? "bg-emerald-600 text-white ring-1 ring-emerald-300/60"
+                    : "bg-emerald-600 text-white ring-1 ring-emerald-300"
+                }`}
+              >
+                {t("sudoku_htp_combo_badge")}
+              </span>
+            ) : (
+              <span aria-hidden="true" className="h-[26px]" />
+            )
+          ) : (
+            <div
+              className={`px-3.5 h-[28px] rounded-full inline-flex items-center gap-1.5 text-[11.5px] font-extrabold transition-all duration-150 ${
+                slide2NotesOn
+                  ? `bg-emerald-600 text-white border border-emerald-500 shadow-sm ${
+                      slide2NotesTapping ? "scale-95 ring-2 ring-emerald-300" : ""
+                    }`
+                  : darkMode
+                    ? "bg-zinc-800 text-zinc-200 border border-zinc-700"
+                    : "bg-stone-100 text-stone-700 border border-stone-300"
+              }`}
+            >
+              <Pencil className="w-3.5 h-3.5 shrink-0" />
+              <span>{t("sudoku_htp_notes_label")}</span>
             </div>
           )}
+        </div>
 
+        {/* Variant-Aware Concise Caption */}
+        <div className="w-[min(88vw,340px,43dvh)] mt-2 min-h-[40px] flex items-center justify-center text-center">
           <p
             key={`${activeVariant}-${slideIndex}`}
-            className={`font-sans text-xs sm:text-[13px] font-semibold leading-snug m-0 px-1 ${
-              darkMode ? "text-stone-300" : "text-stone-700"
-            }`}
+            className={`font-sans text-xs sm:text-[13px] font-semibold leading-snug m-0 px-1 ${darkMode ? "text-stone-300" : "text-stone-700"
+              }`}
           >
             {activeCaptionText}
           </p>
@@ -1185,7 +1213,7 @@ export const RulesModal: React.FC<RulesModalProps> = ({
       </div>
 
       {/* 4. Bottom Navigation Dock */}
-      <div className="shrink-0 px-5 pt-2 pb-1 sm:pb-4 flex items-center justify-between">
+      <div className="shrink-0 px-5 pt-1.5 pb-1 sm:pb-3.5 flex items-center justify-between">
         <button
           id="sudoku-rules-prev-btn"
           type="button"
@@ -1193,13 +1221,12 @@ export const RulesModal: React.FC<RulesModalProps> = ({
           onClick={() => {
             if (slideIndex > 0) goToSlide((slideIndex - 1) as 0 | 1 | 2);
           }}
-          className={`w-10 h-10 rounded-full border-none flex items-center justify-center transition-all cursor-pointer active:scale-95 ${
-            slideIndex === 0
-              ? "opacity-0 pointer-events-none"
-              : darkMode
-                ? "bg-zinc-800 text-stone-200 hover:bg-zinc-700"
-                : "bg-stone-200/85 text-stone-800 hover:bg-stone-300/85"
-          }`}
+          className={`w-10 h-10 rounded-full border-none flex items-center justify-center transition-all cursor-pointer active:scale-95 ${slideIndex === 0
+            ? "opacity-0 pointer-events-none"
+            : darkMode
+              ? "bg-zinc-800 text-stone-200 hover:bg-zinc-700"
+              : "bg-stone-200/85 text-stone-800 hover:bg-stone-300/85"
+            }`}
         >
           <ArrowLeft className="w-4 h-4" />
         </button>
@@ -1215,15 +1242,14 @@ export const RulesModal: React.FC<RulesModalProps> = ({
                 aria-label={`Slide ${idx + 1}`}
                 aria-pressed={isActiveDot}
                 onClick={() => goToSlide(idx as 0 | 1 | 2)}
-                className={`h-2 rounded-full border-none cursor-pointer transition-all duration-200 ${
-                  isActiveDot
-                    ? darkMode
-                      ? "w-6 bg-emerald-400"
-                      : "w-6 bg-emerald-600"
-                    : darkMode
-                      ? "w-2 bg-zinc-700 hover:bg-zinc-600"
-                      : "w-2 bg-stone-300 hover:bg-stone-400"
-                }`}
+                className={`h-2 rounded-full border-none cursor-pointer transition-all duration-200 ${isActiveDot
+                  ? darkMode
+                    ? "w-6 bg-emerald-400"
+                    : "w-6 bg-emerald-600"
+                  : darkMode
+                    ? "w-2 bg-zinc-700 hover:bg-zinc-600"
+                    : "w-2 bg-stone-300 hover:bg-stone-400"
+                  }`}
               />
             );
           })}
@@ -1235,11 +1261,10 @@ export const RulesModal: React.FC<RulesModalProps> = ({
             type="button"
             aria-label="Next"
             onClick={() => goToSlide((slideIndex + 1) as 0 | 1 | 2)}
-            className={`w-10 h-10 rounded-full border-none flex items-center justify-center cursor-pointer transition-all active:scale-95 ${
-              darkMode
-                ? "bg-[#0e8365] hover:bg-[#10b981] text-white shadow-md"
-                : "bg-[#059669] hover:bg-[#047857] text-white shadow-md"
-            }`}
+            className={`w-10 h-10 rounded-full border-none flex items-center justify-center cursor-pointer transition-all active:scale-95 ${darkMode
+              ? "bg-[#0e8365] hover:bg-[#10b981] text-white shadow-md"
+              : "bg-[#059669] hover:bg-[#047857] text-white shadow-md"
+              }`}
           >
             <ArrowRight className="w-4 h-4" />
           </button>
@@ -1248,11 +1273,10 @@ export const RulesModal: React.FC<RulesModalProps> = ({
             id="sudoku-rules-got-it-btn"
             type="button"
             onClick={handleClose}
-            className={`px-4 h-10 rounded-full border-none inline-flex items-center gap-1.5 font-sans font-black text-xs tracking-wide cursor-pointer transition-all active:scale-95 ${
-              darkMode
-                ? "bg-[#0e8365] hover:bg-[#10b981] text-white shadow-[0_6px_18px_rgba(16,185,129,0.28)]"
-                : "bg-[#059669] hover:bg-[#047857] text-white shadow-[0_6px_18px_rgba(5,150,105,0.24)]"
-            }`}
+            className={`px-4 h-10 rounded-full border-none inline-flex items-center gap-1.5 font-sans font-black text-xs tracking-wide cursor-pointer transition-all active:scale-95 ${darkMode
+              ? "bg-[#0e8365] hover:bg-[#10b981] text-white shadow-[0_6px_18px_rgba(16,185,129,0.28)]"
+              : "bg-[#059669] hover:bg-[#047857] text-white shadow-[0_6px_18px_rgba(5,150,105,0.24)]"
+              }`}
           >
             <Check className="w-3.5 h-3.5 stroke-[3]" />
             <span>{t("sudoku_htp_got_it")}</span>
