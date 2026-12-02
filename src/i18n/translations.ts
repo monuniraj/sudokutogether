@@ -567,6 +567,7 @@ export type TranslationKey =
   | "solverLockedDeckDesc"
   | "solverEditCluesBtn"
   | "solverAutoSolveBtn"
+  | "watchAdAutoSolve"
   | "solverPlayPuzzleBtn"
   | "solverBannerUnsolvable"
   | "solverBannerMultipleSolutions"
@@ -1568,6 +1569,7 @@ export const translations: Record<Language, Record<TranslationKey, string>> = {
     solverLockedDeckDesc: "Reveal the complete grid or launch into timed play mode.",
     solverEditCluesBtn: "Edit Clues",
     solverAutoSolveBtn: "Auto-Solve",
+    watchAdAutoSolve: "Watch Ad to Auto-Solve",
     solverPlayPuzzleBtn: "Play Puzzle",
     solverBannerUnsolvable: "This puzzle has no valid solution. Tap Edit Clues to double-check your numbers.",
     solverBannerMultipleSolutions: "Auto-solved! Note: this clue set allows multiple valid solutions.",
@@ -2538,6 +2540,7 @@ export const translations: Record<Language, Record<TranslationKey, string>> = {
     solverLockedDeckDesc: "पूरा हल देखें या टाइमर के साथ बोर्ड पर खेलें।",
     solverEditCluesBtn: "संकेत बदलें",
     solverAutoSolveBtn: "ऑटो-सॉल्व",
+    watchAdAutoSolve: "ऑटो-सॉल्व के लिए विज्ञापन देखें",
     solverPlayPuzzleBtn: "पज़ल खेलें",
     solverBannerUnsolvable: "इस पज़ल का कोई सही हल नहीं है। नंबर जांचने के लिए संकेत बदलें पर टैप करें।",
     solverBannerMultipleSolutions: "ऑटो-सॉल्व पूरा हुआ! नोट: इन संकेतों के एक से ज़्यादा सही हल हो सकते हैं।",
@@ -3508,6 +3511,7 @@ export const translations: Record<Language, Record<TranslationKey, string>> = {
     solverLockedDeckDesc: "Decke das komplette Gitter auf oder starte im Zeitspiel-Modus.",
     solverEditCluesBtn: "Vorgaben ändern",
     solverAutoSolveBtn: "Auto-Lösen",
+    watchAdAutoSolve: "Werbung ansehen zum Lösen",
     solverPlayPuzzleBtn: "Puzzle spielen",
     solverBannerUnsolvable: "Dieses Rätsel hat keine gültige Lösung. Tippe auf Vorgaben ändern, um deine Zahlen zu prüfen.",
     solverBannerMultipleSolutions: "Gelöst! Hinweis: Diese Vorgaben erlauben mehrere gültige Lösungen.",
@@ -4478,6 +4482,7 @@ export const translations: Record<Language, Record<TranslationKey, string>> = {
     solverLockedDeckDesc: "答えをすべて表示するか、タイム計測でプレイします。",
     solverEditCluesBtn: "数字を編集",
     solverAutoSolveBtn: "自動解答",
+    watchAdAutoSolve: "広告を見て自動解答",
     solverPlayPuzzleBtn: "パズルをプレイ",
     solverBannerUnsolvable: "有効な解が見つかりません。「数字を編集」で入力を確認してください。",
     solverBannerMultipleSolutions: "自動解答しました（注意: この問題には複数の解があります）。",
@@ -5448,6 +5453,7 @@ export const translations: Record<Language, Record<TranslationKey, string>> = {
     solverLockedDeckDesc: "전체 정답을 보거나 타이머 모드로 직접 플레이하세요.",
     solverEditCluesBtn: "숫자 수정",
     solverAutoSolveBtn: "자동 풀이",
+    watchAdAutoSolve: "광고 보고 자동 풀이",
     solverPlayPuzzleBtn: "퍼즐 플레이",
     solverBannerUnsolvable: "올바른 해답이 없는 퍼즐입니다. 숫자 수정을 눌러 입력값을 확인하세요.",
     solverBannerMultipleSolutions: "자동 풀이 완료! 참고: 이 문제에는 여러 개의 정답이 있습니다.",
@@ -6418,6 +6424,7 @@ export const translations: Record<Language, Record<TranslationKey, string>> = {
     solverLockedDeckDesc: "Muestra el tablero completo o empieza a jugar con cronómetro.",
     solverEditCluesBtn: "Editar pistas",
     solverAutoSolveBtn: "Autoresolver",
+    watchAdAutoSolve: "Ver anuncio para resolver",
     solverPlayPuzzleBtn: "Jugar tablero",
     solverBannerUnsolvable: "Este sudoku no tiene solución válida. Toca Editar pistas para revisar los números.",
     solverBannerMultipleSolutions: "¡Resuelto! Nota: estas pistas permiten múltiples soluciones válidas.",
@@ -7388,6 +7395,7 @@ export const translations: Record<Language, Record<TranslationKey, string>> = {
     solverLockedDeckDesc: "Révélez la grille complète ou lancez une partie chronométrée.",
     solverEditCluesBtn: "Modifier",
     solverAutoSolveBtn: "Résoudre",
+    watchAdAutoSolve: "Voir une pub pour résoudre",
     solverPlayPuzzleBtn: "Jouer la grille",
     solverBannerUnsolvable: "Cette grille n'a aucune solution valide. Touchez Modifier pour vérifier vos chiffres.",
     solverBannerMultipleSolutions: "Résolu ! Note : ces indices admettent plusieurs solutions valides.",
@@ -8358,6 +8366,7 @@ export const translations: Record<Language, Record<TranslationKey, string>> = {
     solverLockedDeckDesc: "Rivela la griglia completa o avvia la modalità a tempo.",
     solverEditCluesBtn: "Modifica indizi",
     solverAutoSolveBtn: "Autorisolvi",
+    watchAdAutoSolve: "Guarda annuncio per risolvere",
     solverPlayPuzzleBtn: "Gioca schema",
     solverBannerUnsolvable: "Questo schema non ha soluzioni valide. Tocca Modifica indizi per ricontrollare i numeri.",
     solverBannerMultipleSolutions: "Risolto! Nota: questi indizi ammettono più soluzioni valide.",
@@ -9328,6 +9337,7 @@ export const translations: Record<Language, Record<TranslationKey, string>> = {
     solverLockedDeckDesc: "Revele o tabuleiro completo ou inicie a partida cronometrada.",
     solverEditCluesBtn: "Editar pistas",
     solverAutoSolveBtn: "Resolver",
+    watchAdAutoSolve: "Ver anúncio para resolver",
     solverPlayPuzzleBtn: "Jogar puzzle",
     solverBannerUnsolvable: "Este puzzle não tem solução válida. Toque em Editar pistas para conferir os números.",
     solverBannerMultipleSolutions: "Resolvido! Obs.: estas pistas permitem múltiplas soluções válidas.",

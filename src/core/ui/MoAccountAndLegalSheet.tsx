@@ -6,14 +6,17 @@ import {
   FileText,
   Ghost,
   Info,
+  Loader2,
   LogOut,
   RefreshCw,
   RotateCcw,
   Scale,
+  Shield,
   Trash2,
   WifiOff,
   X,
 } from "lucide-react";
+import { openAdPrivacyOptions, type AdPrivacyOptionsResult } from "../../services/adMobService";
 import { useTranslation } from "../../i18n/useTranslation";
 import { getGameTheme, type MoLogicGameId } from "../../utils/gameThemeRegistry";
 import {
@@ -89,6 +92,9 @@ export const MoAccountAndLegalSheet: React.FC<MoAccountAndLegalSheetProps> = ({
   const [confirmingGameReset, setConfirmingGameReset] = useState<boolean>(false);
   const [confirmingAccountDelete, setConfirmingAccountDelete] =
     useState<boolean>(false);
+  const [isCheckingAdPrivacy, setIsCheckingAdPrivacy] = useState<boolean>(false);
+  const [adPrivacyNotice, setAdPrivacyNotice] =
+    useState<AdPrivacyOptionsResult | null>(null);
 
   const sheetRef = useRef<HTMLDivElement | null>(null);
   const onDismissRef = useRef(onBack ?? onClose);
@@ -103,8 +109,22 @@ export const MoAccountAndLegalSheet: React.FC<MoAccountAndLegalSheetProps> = ({
     if (!isOpen) {
       setConfirmingGameReset(false);
       setConfirmingAccountDelete(false);
+      setAdPrivacyNotice(null);
     }
   }, [isOpen]);
+
+  const handleOpenAdPrivacyPreferences = async () => {
+    if (isCheckingAdPrivacy) return;
+    playClickSound?.();
+    setIsCheckingAdPrivacy(true);
+    setAdPrivacyNotice(null);
+    try {
+      const result = await openAdPrivacyOptions();
+      setAdPrivacyNotice(result);
+    } finally {
+      setIsCheckingAdPrivacy(false);
+    }
+  };
 
   useTopmostModalKeyboardLayer(
     Boolean(isOpen && (onClose || onBack)),
@@ -512,6 +532,76 @@ export const MoAccountAndLegalSheet: React.FC<MoAccountAndLegalSheetProps> = ({
           </span>
           <ChevronRight className={`w-4 h-4 shrink-0 opacity-60 ${modeTheme.mutedText}`} />
         </button>
+
+        <div className="space-y-1.5">
+          <button
+            type="button"
+            id="mo-ad-privacy-btn"
+            onClick={() => void handleOpenAdPrivacyPreferences()}
+            disabled={isCheckingAdPrivacy}
+            aria-busy={isCheckingAdPrivacy}
+            className={`w-full px-3 py-2.5 rounded-xl border-0 bg-transparent flex items-center justify-between gap-2 cursor-pointer text-left transition-colors disabled:opacity-70 ${
+              darkMode ? "hover:bg-white/[0.05]" : "hover:bg-black/[0.04]"
+            } ${focusRingCls}`}
+          >
+            <span className="inline-flex items-center gap-2.5 text-xs sm:text-sm font-semibold min-w-0">
+              <Shield className={`w-4 h-4 shrink-0 ${modeTheme.mutedText}`} />
+              <span className={`truncate ${modeTheme.titleText}`}>
+                {isCheckingAdPrivacy ? t("adPrivacyChecking") : t("adPrivacyPreferences")}
+              </span>
+            </span>
+            {isCheckingAdPrivacy ? (
+              <Loader2 aria-hidden="true" className={`w-4 h-4 shrink-0 animate-spin opacity-75 ${modeTheme.mutedText}`} />
+            ) : (
+              <ChevronRight className={`w-4 h-4 shrink-0 opacity-60 ${modeTheme.mutedText}`} />
+            )}
+          </button>
+
+          {adPrivacyNotice && (
+            <div
+              role="status"
+              className={`mx-1 p-3 rounded-2xl border-0 text-xs leading-relaxed space-y-2 ${
+                adPrivacyNotice === "opened"
+                  ? darkMode
+                    ? "bg-emerald-500/15 text-emerald-100"
+                    : "bg-emerald-50/90 text-emerald-950"
+                  : darkMode
+                    ? "bg-white/[0.06] text-slate-200"
+                    : "bg-black/[0.04] text-stone-700"
+              }`}
+            >
+              <div className="flex items-start gap-2">
+                <Info aria-hidden="true" className={`w-3.5 h-3.5 shrink-0 mt-0.5 ${modeTheme.mutedText}`} />
+                <p className="m-0">
+                  {adPrivacyNotice === "opened"
+                    ? t("adPrivacyOpened")
+                    : adPrivacyNotice === "not_required"
+                      ? t("adPrivacyNotRequired")
+                      : t("adPrivacyUnavailable")}
+                </p>
+              </div>
+              {adPrivacyNotice !== "opened" && (
+                <div>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      playClickSound?.();
+                      onOpenLegalPage("privacy");
+                    }}
+                    className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-xl border-0 text-[11px] font-bold transition-all cursor-pointer ${
+                      darkMode
+                        ? "bg-white/10 text-white hover:bg-white/15"
+                        : "bg-white text-stone-800 hover:bg-stone-100 shadow-xs"
+                    } ${focusRingCls}`}
+                  >
+                    <Shield aria-hidden="true" className="w-3 h-3 shrink-0" />
+                    <span>{t("viewPrivacyPolicyLink")}</span>
+                  </button>
+                </div>
+              )}
+            </div>
+          )}
+        </div>
 
         <div className="px-3 py-1.5 flex items-center justify-between text-[11px] font-medium">
           <span className={modeTheme.mutedText}>{t("versionLabel")}</span>

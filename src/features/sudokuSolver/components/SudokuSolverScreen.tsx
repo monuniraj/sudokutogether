@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Capacitor } from "@capacitor/core";
 import { createPortal } from "react-dom";
 import {
   AlertCircle,
@@ -37,7 +38,11 @@ import {
   type CustomPuzzleHistoryRecord,
 } from "../services/customHistoryService";
 // --- NEW IMPORT ---
-import { showRewardedHintAd } from "../../../services/adMobService";
+import {
+  isDailyAdCapReached,
+  resolveUmpConsent,
+  showRewardedHintAd,
+} from "../../../services/adMobService";
 import { getKeyboardDigit, isEditableEventTarget } from "../../../utils/keyboardControls";
 import { SolverSEOArticle } from "./SolverSEOArticle";
 
@@ -362,6 +367,51 @@ export const SudokuSolverScreen: React.FC<SudokuSolverScreenProps> = ({
 
   // --- NEW STATE FOR AD LOADING ---
   const [isAdLoading, setIsAdLoading] = useState<boolean>(false);
+
+  // AdMob Rule 2: only label Auto-Solve as an ad when tapping it will really attempt a rewarded ad
+  // (native + online + UMP canRequestAds + daily cap not reached). Otherwise the solver falls back to a
+  // free solve and the button keeps the plain "Auto-Solve" label.
+  const isNativeAdPlatform = Capacitor.isNativePlatform();
+  const [isDeviceOnline, setIsDeviceOnline] = useState<boolean>(() =>
+    typeof navigator === "undefined" ? true : navigator.onLine !== false
+  );
+  const [canRequestRewardedAds, setCanRequestRewardedAds] = useState<boolean>(false);
+
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const handleOnline = () => setIsDeviceOnline(true);
+    const handleOffline = () => setIsDeviceOnline(false);
+    window.addEventListener("online", handleOnline);
+    window.addEventListener("offline", handleOffline);
+    return () => {
+      window.removeEventListener("online", handleOnline);
+      window.removeEventListener("offline", handleOffline);
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!isNativeAdPlatform) {
+      setCanRequestRewardedAds(false);
+      return;
+    }
+    let isCancelled = false;
+    resolveUmpConsent()
+      .then((info) => {
+        if (!isCancelled) setCanRequestRewardedAds(info?.canRequestAds === true);
+      })
+      .catch(() => {
+        if (!isCancelled) setCanRequestRewardedAds(false);
+      });
+    return () => {
+      isCancelled = true;
+    };
+  }, [isNativeAdPlatform, isDeviceOnline]);
+
+  const willShowRewardedAd =
+    isNativeAdPlatform &&
+    isDeviceOnline &&
+    canRequestRewardedAds &&
+    !isDailyAdCapReached();
 
   const normalizedUid = resolveNormalizedSolverUid(uid);
   const draftStorageKey = getCustomDraftStorageKey(normalizedUid);
@@ -927,14 +977,29 @@ export const SudokuSolverScreen: React.FC<SudokuSolverScreenProps> = ({
                   id="solver-auto-solve-btn"
                   disabled={isAdLoading}
                   onClick={handleAutoSolve}
-                  className="w-full h-12 px-4 rounded-2xl border-0 outline-none flex items-center justify-center gap-2.5 text-sm font-bold tracking-wide cursor-pointer disabled:opacity-75 disabled:cursor-not-allowed active:scale-[0.98] transition-all duration-150 bg-[#CCFBF1] hover:bg-[#99F6E4] text-[#115E59] dark:bg-teal-950/75 dark:hover:bg-teal-900/85 dark:text-teal-200 shadow-[0_6px_18px_rgba(17,94,89,0.08)] dark:shadow-[0_6px_18px_rgba(0,0,0,0.35)]"
+                  data-rewarded-ad={willShowRewardedAd ? "true" : "false"}
+                  className="w-full min-h-[48px] py-2 px-4 rounded-2xl border-0 outline-none flex items-center justify-center gap-2.5 text-sm font-bold tracking-wide cursor-pointer disabled:opacity-75 disabled:cursor-not-allowed active:scale-[0.98] transition-all duration-150 bg-[#CCFBF1] hover:bg-[#99F6E4] text-[#115E59] dark:bg-teal-950/75 dark:hover:bg-teal-900/85 dark:text-teal-200 shadow-[0_6px_18px_rgba(17,94,89,0.08)] dark:shadow-[0_6px_18px_rgba(0,0,0,0.35)]"
                 >
                   {isAdLoading ? (
                     <Loader2 className="w-4 h-4 shrink-0 animate-spin" />
                   ) : (
                     <PlaySquare className="w-4 h-4 stroke-[2.3] shrink-0" />
                   )}
-                  <span>{isAdLoading ? t("solverBannerAdLoading") || "Loading Ad..." : t("solverAutoSolveBtn")}</span>
+                  {willShowRewardedAd && (
+                    <span
+                      aria-hidden="true"
+                      className="shrink-0 px-1.5 py-0.5 rounded-md text-[10px] font-black uppercase tracking-wider leading-none bg-[#115E59]/15 text-[#0F4F4A] dark:bg-teal-200/20 dark:text-teal-100"
+                    >
+                      AD
+                    </span>
+                  )}
+                  <span className="min-w-0 text-center leading-snug break-words [overflow-wrap:anywhere]">
+                    {isAdLoading && willShowRewardedAd
+                      ? t("solverBannerAdLoading") || "Loading Ad..."
+                      : willShowRewardedAd
+                        ? t("watchAdAutoSolve")
+                        : t("solverAutoSolveBtn")}
+                  </span>
                 </button>
 
                 {/* 3. Play Puzzle */}

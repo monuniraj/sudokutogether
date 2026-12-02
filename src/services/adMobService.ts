@@ -5,6 +5,7 @@ import {
   AdmobConsentStatus,
   AdMobRewardItem,
   InterstitialAdPluginEvents,
+  MaxAdContentRating,
   RewardAdPluginEvents,
 } from "@capacitor-community/admob";
 
@@ -94,6 +95,7 @@ export const MATCHES_PER_INTERSTITIAL = 3;
 
 export type RewardAdFailureReason =
   | "NOT_NATIVE"
+  | "CONSENT_REQUIRED"
   | "DAILY_CAP_REACHED"
   | "LOAD_FAILED"
   | "SHOW_FAILED"
@@ -238,6 +240,7 @@ let initPromise: Promise<void> | null = null;
 let isConsentResolved = false;
 let consentPromise: Promise<AdmobConsentInfo | null> | null = null;
 let lastConsentInfo: AdmobConsentInfo | null = null;
+let canRequestAds = false;
 let isInterstitialReady = false;
 let isRewardedReady = false;
 let rewardedPreloadPromise: Promise<boolean> | null = null;
@@ -254,6 +257,20 @@ function sleepMs(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, Math.max(0, ms)));
 }
 
+function syncConsentState(info: AdmobConsentInfo | null | undefined): boolean {
+  if (info) {
+    lastConsentInfo = info;
+    canRequestAds = info.canRequestAds === true;
+  } else {
+    canRequestAds = false;
+  }
+  if (!canRequestAds) {
+    isInterstitialReady = false;
+    isRewardedReady = false;
+  }
+  return canRequestAds;
+}
+
 export type AdPrivacyOptionsResult = "opened" | "not_required" | "unavailable";
 
 /**
@@ -263,6 +280,7 @@ export type AdPrivacyOptionsResult = "opened" | "not_required" | "unavailable";
 export async function openAdPrivacyOptions(): Promise<AdPrivacyOptionsResult> {
   if (Capacitor.isNativePlatform()) {
     try {
+      const prevCanRequestAds = canRequestAds;
       await resolveUmpConsent();
       let info = lastConsentInfo;
       if (!info) {
@@ -274,7 +292,9 @@ export async function openAdPrivacyOptions(): Promise<AdPrivacyOptionsResult> {
           }),
         ]);
         if (timeoutHandle) clearTimeout(timeoutHandle);
-        if (info) lastConsentInfo = info;
+        if (info) {
+          syncConsentState(info);
+        }
       }
 
       const requirementStatus = String(info?.privacyOptionsRequirementStatus ?? "");
@@ -282,9 +302,18 @@ export async function openAdPrivacyOptions(): Promise<AdPrivacyOptionsResult> {
         await AdMob.showPrivacyOptionsForm();
         try {
           const refreshed = await AdMob.requestConsentInfo({ tagForUnderAgeOfConsent: false });
-          if (refreshed) lastConsentInfo = refreshed;
+          if (refreshed) {
+            syncConsentState(refreshed);
+          }
         } catch {}
+        if (!prevCanRequestAds && canRequestAds) {
+          void initAdMob();
+        }
         return "opened";
+      }
+
+      if (!prevCanRequestAds && canRequestAds) {
+        void initAdMob();
       }
 
       if (requirementStatus === "NOT_REQUIRED") {
@@ -355,6 +384,7 @@ export async function openAdPrivacyOptions(): Promise<AdPrivacyOptionsResult> {
 export async function resolveUmpConsent(): Promise<AdmobConsentInfo | null> {
   if (!Capacitor.isNativePlatform()) {
     isConsentResolved = true;
+    canRequestAds = false;
     return null;
   }
 
@@ -384,7 +414,9 @@ export async function resolveUmpConsent(): Promise<AdmobConsentInfo | null> {
       if (timeoutHandle) clearTimeout(timeoutHandle);
 
       if (consentInfo) {
-        lastConsentInfo = consentInfo;
+        syncConsentState(consentInfo);
+      } else {
+        canRequestAds = false;
       }
 
       // T=200ms: Align status inspection to the T=200ms boot milestone
@@ -400,13 +432,11 @@ export async function resolveUmpConsent(): Promise<AdmobConsentInfo | null> {
         consentInfo.isConsentFormAvailable !== false
       ) {
         const updatedConsentInfo = await AdMob.showConsentForm();
-        if (updatedConsentInfo) {
-          lastConsentInfo = updatedConsentInfo;
-        }
+        syncConsentState(updatedConsentInfo);
       }
     } catch {
-      // Silent fallback (Luxury UX): if UMP fails due to offline/network issues,
-      // proceed gracefully without freezing or showing disruptive errors.
+      // Fail safe: keep canRequestAds=false if UMP fails or times out
+      canRequestAds = false;
     } finally {
       // T+10ms: Settle 10ms after consent resolution before AdMob.initialize()
       await sleepMs(UMP_POST_RESOLVE_SETTLE_MS);
@@ -451,12 +481,16 @@ async function registerLifecycleListeners(): Promise<void> {
 
 async function loadRewardedAdInternal(): Promise<boolean> {
   if (!Capacitor.isNativePlatform()) return false;
-  if (isRewardedReady) return true;
+  if (isRewardedReady && canRequestAds) return true;
   if (rewardedPreloadPromise) return rewardedPreloadPromise;
 
   rewardedPreloadPromise = (async () => {
     try {
       await initAdMob();
+      if (!canRequestAds) {
+        isRewardedReady = false;
+        return false;
+      }
       const isProd = await resolveAdProductionMode();
       await AdMob.prepareRewardVideoAd({
         adId: getRewardedAdUnitId(),
@@ -481,12 +515,16 @@ async function loadRewardedAdInternal(): Promise<boolean> {
 
 async function loadInterstitialAdInternal(): Promise<boolean> {
   if (!Capacitor.isNativePlatform()) return false;
-  if (isInterstitialReady) return true;
+  if (isInterstitialReady && canRequestAds) return true;
   if (interstitialPreloadPromise) return interstitialPreloadPromise;
 
   interstitialPreloadPromise = (async () => {
     try {
       await initAdMob();
+      if (!canRequestAds) {
+        isInterstitialReady = false;
+        return false;
+      }
       const isProd = await resolveAdProductionMode();
       await AdMob.prepareInterstitial({
         adId: getInterstitialAdUnitId(),
@@ -537,12 +575,17 @@ export async function initAdMob(): Promise<void> {
 
   initPromise = (async () => {
     try {
-      // Zero-Ad-Leakage Gate: Never initialize AdMob or preload ads before UMP consent resolves
+      // Zero-Ad-Leakage Gate: Never initialize AdMob or preload ads before UMP consent allows requests
       await resolveUmpConsent();
+      if (!canRequestAds) {
+        console.log("[AdMob] Consent not confirmed (canRequestAds=false); skipping AdMob.initialize().");
+        return;
+      }
 
       const isProd = await resolveAdProductionMode();
       await AdMob.initialize({
         initializeForTesting: !isProd,
+        maxAdContentRating: MaxAdContentRating.ParentalGuidance,
       });
       isInitialized = true;
       console.log(
@@ -571,6 +614,11 @@ export async function showInterstitialBetweenMatches(): Promise<boolean> {
     return false;
   }
 
+  await resolveUmpConsent();
+  if (!canRequestAds) {
+    return false;
+  }
+
   await resolveAdProductionMode();
 
   const matchCount = incrementMatchesCounter();
@@ -588,6 +636,10 @@ export async function showInterstitialBetweenMatches(): Promise<boolean> {
 
   try {
     await initAdMob();
+    if (!canRequestAds) {
+      isInterstitialReady = false;
+      return false;
+    }
     if (!isInterstitialReady) {
       let prepTimer: ReturnType<typeof setTimeout> | null = null;
       const loaded = await Promise.race<boolean>([
@@ -621,12 +673,17 @@ export async function showInterstitialBetweenMatches(): Promise<boolean> {
  * Shows a rewarded video ad for an in-game hint.
  * Resolves { success: true, reward, rewardAmount: 1, rewardItem: "hint" }
  * ONLY when RewardAdPluginEvents.Rewarded actually fired.
- * Differentiates LOAD_FAILED, SHOW_FAILED, DISMISSED, NOT_NATIVE, and DAILY_CAP_REACHED.
+ * Differentiates LOAD_FAILED, SHOW_FAILED, DISMISSED, NOT_NATIVE, CONSENT_REQUIRED, and DAILY_CAP_REACHED.
  */
 export async function showRewardedHintAd(): Promise<RewardAdResult> {
   if (!Capacitor.isNativePlatform()) {
     console.warn("[AdMob] Rewarded ads are only supported in native mobile app.");
     return { success: false, reason: "NOT_NATIVE" };
+  }
+
+  await resolveUmpConsent();
+  if (!canRequestAds) {
+    return { success: false, reason: "CONSENT_REQUIRED" };
   }
 
   const isProd = await resolveAdProductionMode();
@@ -638,6 +695,10 @@ export async function showRewardedHintAd(): Promise<RewardAdResult> {
 
   try {
     await initAdMob();
+    if (!canRequestAds) {
+      isRewardedReady = false;
+      return { success: false, reason: "CONSENT_REQUIRED" };
+    }
 
     if (!isRewardedReady) {
       let prepTimer: ReturnType<typeof setTimeout> | null = null;

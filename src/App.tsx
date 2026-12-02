@@ -14131,6 +14131,26 @@ export default function App() {
   const abcGatherTimeoutRef = useRef<NodeJS.Timeout | null>(null);
   const isDailyBoardContextRef = useRef(false);
 
+  // AdMob post-match interstitial hand-off (AdMob Rule 2): saveGameToHistory() only ARMS a per-match
+  // token. The effect below fires showInterstitialBetweenMatches() once, strictly after the end-game
+  // surface (GameOverModal / DailyResultModal) is visibly open and has settled.
+  const pendingInterstitialRef = useRef<{ id: number; armedAt: number; settling: boolean } | null>(null);
+  const interstitialMatchSeqRef = useRef(0);
+  const lastInterstitialFiredIdRef = useRef(0);
+  const [interstitialArmTick, setInterstitialArmTick] = useState(0);
+
+  const armPostMatchInterstitial = useCallback(() => {
+    // Native mobile only; showInterstitialBetweenMatches() is a no-op elsewhere.
+    if (!Capacitor.isNativePlatform()) return;
+    interstitialMatchSeqRef.current += 1;
+    pendingInterstitialRef.current = {
+      id: interstitialMatchSeqRef.current,
+      armedAt: Date.now(),
+      settling: false,
+    };
+    setInterstitialArmTick((tick) => tick + 1);
+  }, []);
+
   const clearPendingVictoryTimers = useCallback(() => {
     if (victoryWaveTimeoutRef.current) {
       clearTimeout(victoryWaveTimeoutRef.current);
@@ -14163,6 +14183,61 @@ export default function App() {
       clearPendingVictoryTimers();
     };
   }, [clearPendingVictoryTimers]);
+
+  // Fires the armed post-match interstitial ONLY after the terminal end-game modal is open (the
+  // 480ms ABC / 1400ms Classic & Color win-wave has already completed because the modal opens after it)
+  // plus a 450ms settle so the modal is visibly rendered. One-shot per match via token id.
+  useEffect(() => {
+    const POST_MODAL_SETTLE_MS = 450;
+    const ARM_TTL_MS = 8000;
+
+    const token = pendingInterstitialRef.current;
+    if (!token) return;
+
+    const isEndGameSurfaceOpen =
+      currentScreen === "game" &&
+      Boolean(boardState?.isGameOver) &&
+      (showGameOverModal || Boolean(dailyResultModalState?.isOpen));
+
+    if (!isEndGameSurfaceOpen) {
+      // Modal closed / Home / new game before the settle window ended: drop this match's interstitial.
+      if (token.settling) {
+        pendingInterstitialRef.current = null;
+      }
+      return;
+    }
+
+    if (
+      lastInterstitialFiredIdRef.current === token.id ||
+      Date.now() - token.armedAt > ARM_TTL_MS
+    ) {
+      pendingInterstitialRef.current = null;
+      return;
+    }
+
+    token.settling = true;
+    const settleTimer = setTimeout(() => {
+      const current = pendingInterstitialRef.current;
+      if (!current || current.id !== token.id) return;
+      pendingInterstitialRef.current = null;
+      if (lastInterstitialFiredIdRef.current === token.id) return;
+      lastInterstitialFiredIdRef.current = token.id;
+      // AdMob Interstitial: Paced at 1 ad every 3 matches (capped at 10/day, native mobile only)
+      showInterstitialBetweenMatches().catch((err) => {
+        console.warn("[AdMob] Interstitial trigger error:", err);
+      });
+    }, POST_MODAL_SETTLE_MS);
+
+    return () => {
+      clearTimeout(settleTimer);
+    };
+  }, [
+    currentScreen,
+    boardState?.isGameOver,
+    showGameOverModal,
+    dailyResultModalState?.isOpen,
+    interstitialArmTick,
+  ]);
 
   const handleBoardRevealComplete = useCallback((completedSessionKey: string | number) => {
     if (pendingAutoNotesSessionRef.current === null || pendingAutoNotesSessionRef.current !== completedSessionKey) {
@@ -17043,10 +17118,9 @@ export default function App() {
       }
     }
 
-    // AdMob Interstitial: Paced at 1 ad every 3 matches (capped at 10/day, native mobile only)
-    showInterstitialBetweenMatches().catch(err => {
-      console.warn("[AdMob] Interstitial trigger error:", err);
-    });
+    // AdMob Interstitial (Rule 2): never fire at t=0 mid-animation. Arm a per-match token; the
+    // post-game-over-modal effect shows it (3-match cadence / 10-per-day cap enforced in adMobService).
+    armPostMatchInterstitial();
   };
 
   const handleReplayGame = (game: CompletedGame) => {
