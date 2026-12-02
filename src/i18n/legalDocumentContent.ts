@@ -32,6 +32,7 @@ export interface LegalDocumentLocaleContent {
     s2BoxTitle: string;
     s2BoxIntro: string;
     s2AndroidAaid: LabeledText;
+    s2GooglePartnerSitesLabel: string;
     s2Portals: Array<{ name: string; url: string }>;
     s2Quality: LabeledText;
     s3Header: string;
@@ -114,6 +115,8 @@ export interface LegalDocumentLocaleContent {
   };
 }
 
+export const GOOGLE_PARTNER_SITES_URL = "https://policies.google.com/technologies/partner-sites";
+
 const OPT_OUT_PORTALS: Array<{ name: string; url: string }> = [
   { name: "Google Ads Settings", url: "https://adssettings.google.com" },
   { name: "Network Advertising Initiative (NAI)", url: "https://www.networkadvertising.org" },
@@ -162,8 +165,8 @@ export const LEGAL_DOCUMENT_CONTENT: Record<Language, LegalDocumentLocaleContent
         text: "Standard web server request logs (including IP addresses, browser user-agent, timestamps, and rate limiting metrics) are processed automatically by Google Firebase Hosting and our Express server solely for operational security, DDoS prevention, and rate-limiting integrity.",
       },
       s2Header: "2. Advertising, Google AdSense, AdMob SDK, AAID & Google UMP Consent",
-      s2P1: "We partner with Google LLC to keep Mo Logic games (including Sudoku Sync, Block Sync, and Memory Sync) free across platforms using Google AdSense on the web and the Google AdMob SDK in our official Android mobile application. On the web, Google and third-party ad networks use cookies (including the DoubleClick / DART cookie), web beacons, and device identifiers to measure ad performance and serve advertisements based on your prior visits to this website or other websites on the Internet. On Android, the AdMob SDK may process the Android Advertising ID (AAID), app interaction events, and diagnostic signals for ad delivery, frequency capping, and fraud prevention.",
-      s2P2: "Before serving personalized ads to users in regulated jurisdictions (including the EEA and the UK), our mobile app uses the Google UMP (User Messaging Platform) Consent SDK to present a clear privacy choices dialog so you can grant, manage, or withdraw your consent at any time.",
+      s2P1: "We partner with Google LLC to keep Mo Logic games (including Sudoku Sync, Block Sync, and Memory Sync) free across platforms using Google AdSense on the web and the Google AdMob SDK in our official Android mobile application. Depending on your region and privacy choices, Google and third-party ad partners may serve either personalized ads (based on prior visits or app activity) or non-personalized / limited ads (contextual ads served when you decline personalized ad consent or opt out). On the web, Google and third-party vendors use cookies (including the DoubleClick / DART cookie), web beacons, and device identifiers to measure ad performance and deliver ads. On Android, the AdMob SDK may process the Android Advertising ID (AAID), app interaction events, and diagnostic signals for ad delivery, frequency capping, and fraud prevention.",
+      s2P2: "Before requesting ads for users in regulated jurisdictions (including the EEA, the UK, and Switzerland), our mobile app uses the Google UMP (User Messaging Platform) Consent SDK to present a clear privacy choices dialog so you can grant, manage, or withdraw your consent at any time. If you decline personalized ads, only non-personalized / limited ads are served where permitted. You can review or revoke your ad consent at any time in Sudoku Sync via Settings -> \"Ad Privacy & Consent Preferences\", or in Block Sync and Memory Sync via Settings -> \"Account & Legal\" -> \"Ad Privacy & Consent Preferences\".",
       s2BoxTitle: "Advertising Transparency, AAID Controls & Opt-Out Portals:",
       s2BoxIntro:
         "Google's use of advertising cookies, including the DoubleClick cookie (DART cookie), enables it and its partners to serve ads to our users based on their visit to our sites and/or other sites on the Internet. Users may opt out of personalized advertising, reset/delete their mobile advertising ID, or manage cookie/consent preferences at any time:",
@@ -171,6 +174,7 @@ export const LEGAL_DOCUMENT_CONTENT: Record<Language, LegalDocumentLocaleContent
         label: "Android Advertising ID (AAID) Opt-Out / Reset:",
         text: "Open Android Settings -> Google -> Ads (or Settings -> Privacy -> Ads) to reset your Advertising ID or opt out of Ads Personalization.",
       },
+      s2GooglePartnerSitesLabel: "How Google uses information from sites or apps that use our services",
       s2Portals: OPT_OUT_PORTALS,
       s2Quality: {
         label: "Ad Traffic & Quality Protection:",
@@ -182,7 +186,7 @@ export const LEGAL_DOCUMENT_CONTENT: Record<Language, LegalDocumentLocaleContent
       s3BoxTitle: "Account & Data Deletion Methods:",
       s3InApp: {
         label: "Directly In-App (Instant Self-Service):",
-        text: 'Open Settings -> Navigate to the SUPPORT & INFO section -> Click "Delete Account & Data". This immediately purges your Firestore cloud profile, real-time presence documents, active multiplayer room player documents, stored FCM push notification tokens, device localStorage and sessionStorage cache, and revokes your authentication session.',
+        text: 'In Sudoku Sync, open Settings -> SUPPORT & ABOUT -> "Delete Account & All Data". In Block Sync and Memory Sync, open Settings -> "Account & Legal" -> "Delete Mo Logic Account (All Games)". This immediately purges your Firestore cloud profile, real-time presence documents, active multiplayer room player documents, stored FCM push notification tokens, device localStorage and sessionStorage cache, and revokes your authentication session.',
       },
       s3Email: {
         label: "Web & Email Request (Alternative Channel):",
@@ -414,8 +418,8 @@ export const LEGAL_DOCUMENT_CONTENT: Record<Language, LegalDocumentLocaleContent
         text: "Google Firebase Hosting और हमारा Express सर्वर ऑपरेशनल सिक्योरिटी, DDoS प्रोटेक्शन और रेट-लिमिटिंग के लिए स्टैंडर्ड वेब सर्वर रिक्वेस्ट लॉग्स (IP एड्रेस, ब्राउज़र यूज़र-एजेंट, टाइमस्टैम्प) अपने आप प्रोसेस करते हैं।",
       },
       s2Header: "2. विज्ञापन, Google AdSense, AdMob SDK, AAID और Google UMP कंसेंट",
-      s2P1: "Mo Logic गेम्स (Sudoku Sync, Block Sync और Memory Sync समेत) को फ्री रखने के लिए हम Google LLC की सर्विसेज़ यूज़ करते हैं — वेब पर Google AdSense और ऑफिशियल Android ऐप में Google AdMob SDK। वेब पर Google और पार्टनर ऐड नेटवर्क्स कुकीज़ (जैसे DoubleClick / DART cookie), वेब बीकन्स और आइडेंटिफायर्स यूज़ करते हैं। Android पर AdMob SDK ऐड डिलीवरी, फ्रीक्वेंसी कैपिंग और फ्रॉड प्रिवेंशन के लिए Android Advertising ID (AAID), ऐप इंटरैक्शन इवेंट्स और डायग्नोस्टिक सिग्नल्स प्रोसेस कर सकता है।",
-      s2P2: "रेगुलेटेड रीजन (जैसे EEA और UK) में पर्सनलाइज़्ड ऐड्स दिखाने से पहले हमारा मोबाइल ऐप Google UMP (User Messaging Platform) Consent SDK के ज़रिए क्लियर प्राइवेसी चॉइस डायलॉग दिखाता है जहाँ आप अपनी कंसेंट कभी भी मैनेज या वापस ले सकते हैं।",
+      s2P1: "Mo Logic गेम्स (Sudoku Sync, Block Sync और Memory Sync समेत) को फ्री रखने के लिए हम Google LLC की सर्विसेज़ यूज़ करते हैं — वेब पर Google AdSense और ऑफिशियल Android ऐप में Google AdMob SDK। आपके रीजन और प्राइवेसी चॉइस के आधार पर Google और पार्टनर नेटवर्क पर्सनलाइज़्ड ऐड्स या नॉन-पर्सनलाइज़्ड / लिमिटेड ऐड्स (जब आप पर्सनलाइज़्ड कंसेंट अस्वीकार या opt-out करते हैं) दिखा सकते हैं। वेब पर कुकीज़ (DoubleClick / DART cookie समेत), वेब बीकन्स और डिवाइस आइडेंटिफायर्स यूज़ होते हैं, और Android पर AdMob SDK ऐड डिलीवरी, फ्रीक्वेंसी कैपिंग और फ्रॉड प्रिवेंशन के लिए Android Advertising ID (AAID), ऐप इंटरैक्शन इवेंट्स और डायग्नोस्टिक सिग्नल्स प्रोसेस कर सकता है।",
+      s2P2: "रेगुलेटेड रीजन (जैसे EEA, UK और स्विट्ज़रलैंड) में ऐड्स रिक्वेस्ट करने से पहले हमारा मोबाइल ऐप Google UMP (User Messaging Platform) Consent SDK से क्लियर प्राइवेसी चॉइस डायलॉग दिखाता है। अगर आप पर्सनलाइज़्ड ऐड्स नहीं चुनते, तो केवल नॉन-पर्सनलाइज़्ड / लिमिटेड ऐड्स दिखाए जाते हैं। आप कभी भी Sudoku Sync में सेटिंग्स -> \"ऐड प्राइवेसी और कंसेंट सेटिंग्स\" या Block Sync और Memory Sync में सेटिंग्स -> \"अकाउंट और कानूनी\" -> \"ऐड प्राइवेसी और कंसेंट सेटिंग्स\" से अपनी कंसेंट बदल या वापस ले सकते हैं।",
       s2BoxTitle: "विज्ञापन ट्रांसपेरेंसी, AAID कंट्रोल्स और Opt-Out पोर्टल्स:",
       s2BoxIntro:
         "Google की एडवरटाइजिंग कुकीज़ (DART कुकी समेत) आपकी विज़िट्स के आधार पर ऐड्स दिखाने में मदद करती हैं। आप कभी भी पर्सनलाइज़्ड ऐड्स बंद कर सकते हैं, AAID रीसेट कर सकते हैं या कुकी प्रेफरेंसेस मैनेज कर सकते हैं:",
@@ -423,6 +427,7 @@ export const LEGAL_DOCUMENT_CONTENT: Record<Language, LegalDocumentLocaleContent
         label: "Android Advertising ID (AAID) Opt-Out / रीसेट:",
         text: "अपने Android फोन में Settings -> Google -> Ads (या Settings -> Privacy -> Ads) खोलकर Advertising ID रीसेट करें या Ads Personalization बंद करें।",
       },
+      s2GooglePartnerSitesLabel: "हमारी सर्विसेज़ यूज़ करने वाली साइट्स या ऐप्स से Google जानकारी कैसे यूज़ करता है",
       s2Portals: OPT_OUT_PORTALS,
       s2Quality: {
         label: "ऐड ट्रैफिक और क्वालिटी प्रोटेक्शन:",
@@ -434,7 +439,7 @@ export const LEGAL_DOCUMENT_CONTENT: Record<Language, LegalDocumentLocaleContent
       s3BoxTitle: "अकाउंट और डेटा डिलीशन के तरीके:",
       s3InApp: {
         label: "सीधे ऐप के अंदर (इंस्टेंट सेल्फ-सर्विस):",
-        text: 'सेटिंग्स खोलें -> सपोर्ट और जानकारी सेक्शन में जाएँ -> "अकाउंट और डेटा डिलीट करें" पर टैप करें। इससे तुरंत आपका Firestore क्लाउड प्रोफाइल, प्रेजेंस डॉक्यूमेंट्स, एक्टिव मल्टीप्लेयर प्लेयर डॉक्यूमेंट्स, FCM टोकन्स और डिवाइस का localStorage / sessionStorage कैश हमेशा के लिए डिलीट हो जाता है और सेशन साइन आउट हो जाता है।',
+        text: 'Sudoku Sync में सेटिंग्स -> सपोर्ट और जानकारी -> "अकाउंट और डेटा डिलीट करें" खोलें, या Block Sync और Memory Sync में सेटिंग्स -> "अकाउंट और कानूनी" -> "Mo Logic अकाउंट हटाएँ (सभी गेम्स)" पर टैप करें। इससे तुरंत आपका Firestore क्लाउड प्रोफाइल, प्रेजेंस डॉक्यूमेंट्स, एक्टिव मल्टीप्लेयर प्लेयर डॉक्यूमेंट्स, FCM टोकन्स और डिवाइस का localStorage / sessionStorage कैश हमेशा के लिए डिलीट हो जाता है और सेशन साइन आउट हो जाता है।',
       },
       s3Email: {
         label: "वेब और ईमेल रिक्वेस्ट (वैकल्पिक तरीका):",
@@ -665,8 +670,8 @@ export const LEGAL_DOCUMENT_CONTENT: Record<Language, LegalDocumentLocaleContent
         text: "Standard-Webserverlogs (IP-Adresse, Browser User-Agent, Zeitstempel, Rate-Limiting) werden von Google Firebase Hosting und unserem Express-Server ausschließlich zur Betriebssicherheit und DDoS-Abwehr verarbeitet.",
       },
       s2Header: "2. Werbung, Google AdSense, AdMob SDK, AAID & Google UMP-Einwilligung",
-      s2P1: "Um Mo Logic-Spiele (einschließlich Sudoku Sync, Block Sync und Memory Sync) kostenlos anzubieten, nutzen wir Google AdSense im Web und das Google AdMob SDK in der Android-App. Im Web verwenden Google und Werbepartner Cookies (inklusive DoubleClick-/DART-Cookie) und Web-Beacons. Auf Android kann das AdMob SDK die Android Advertising ID (AAID), App-Interaktionen und Diagnosesignale für Anzeigenauslieferung, Frequency Capping und Betrugsabwehr verarbeiten.",
-      s2P2: "Vor personalisierter Werbung in regulierten Regionen (einschließlich EWR und UK) zeigt unsere Android-App über das Google UMP (User Messaging Platform) Consent SDK einen Einwilligungsdialog an, über den du deine Zustimmung jederzeit gewähren, anpassen oder widerrufen kannst.",
+      s2P1: "Um Mo Logic-Spiele (einschließlich Sudoku Sync, Block Sync und Memory Sync) kostenlos anzubieten, nutzen wir Google AdSense im Web und das Google AdMob SDK in der Android-App. Je nach Region und Einwilligung können Google und Werbepartner sowohl personalisierte Werbung als auch nicht personalisierte bzw. eingeschränkte Werbung (wenn du personalisierte Werbung ablehnst oder deaktivierst) ausspielen. Im Web werden Cookies (inklusive DoubleClick-/DART-Cookie) und Web-Beacons genutzt; auf Android kann das AdMob SDK die Android Advertising ID (AAID), App-Interaktionen und Diagnosesignale für Anzeigenauslieferung, Frequency Capping und Betrugsabwehr verarbeiten.",
+      s2P2: "Vor Anzeigenanfragen in regulierten Regionen (einschließlich EWR, Vereinigtes Königreich und Schweiz) zeigt unsere Android-App über das Google UMP (User Messaging Platform) Consent SDK einen Einwilligungsdialog an. Lehnst du personalisierte Werbung ab, werden — sofern zulässig — nur nicht personalisierte bzw. eingeschränkte Anzeigen ausgespielt. Du kannst deine Einwilligung jederzeit in Sudoku Sync unter Einstellungen -> \"Anzeigen-Datenschutz & Einwilligung\" sowie in Block Sync und Memory Sync unter Einstellungen -> \"Konto & Rechtliches\" -> \"Anzeigen-Datenschutz & Einwilligung\" anpassen oder widerrufen.",
       s2BoxTitle: "Werbetransparenz, AAID-Kontrolle & Opt-Out-Portale:",
       s2BoxIntro:
         "Du kannst personalisierte Werbung jederzeit deaktivieren, deine mobile Werbe-ID zurücksetzen oder Cookie-Präferenzen verwalten:",
@@ -674,6 +679,7 @@ export const LEGAL_DOCUMENT_CONTENT: Record<Language, LegalDocumentLocaleContent
         label: "Android Advertising ID (AAID) Opt-Out / Reset:",
         text: "Öffne auf Android Einstellungen -> Google -> Anzeigen (oder Einstellungen -> Datenschutz -> Anzeigen), um deine Werbe-ID zurückzusetzen oder personalisierte Werbung zu deaktivieren.",
       },
+      s2GooglePartnerSitesLabel: "Wie Google Daten von Websites oder Apps verwendet, die unsere Dienste nutzen",
       s2Portals: OPT_OUT_PORTALS,
       s2Quality: {
         label: "Schutz der Anzeigenqualität:",
@@ -685,7 +691,7 @@ export const LEGAL_DOCUMENT_CONTENT: Record<Language, LegalDocumentLocaleContent
       s3BoxTitle: "Methoden zur Konto- & Datenlöschung:",
       s3InApp: {
         label: "Direkt in der App (Sofort-Selbstbedienung):",
-        text: 'Öffne Einstellungen -> SUPPORT & INFO -> "Konto & Daten löschen". Dadurch werden dein Firestore-Profil, Presence-Dokumente, aktive Raum-Einträge, gespeicherte FCM-Tokens sowie lokaler localStorage/sessionStorage sofort gelöscht und die Sitzung beendet.',
+        text: 'In Sudoku Sync öffne Einstellungen -> SUPPORT & INFO -> "Konto & alle Daten löschen". In Block Sync und Memory Sync öffne Einstellungen -> "Konto & Rechtliches" -> "Mo Logic Konto löschen (Alle Spiele)". Dadurch werden dein Firestore-Profil, Presence-Dokumente, aktive Raum-Einträge, gespeicherte FCM-Tokens sowie lokaler localStorage/sessionStorage sofort gelöscht und die Sitzung beendet.',
       },
       s3Email: {
         label: "Web- & E-Mail-Anfrage (Alternativer Weg):",
@@ -873,14 +879,15 @@ export const LEGAL_DOCUMENT_CONTENT: Record<Language, LegalDocumentLocaleContent
         text: "Google Firebase Hosting および当社サーバーは、DDoS防御やレート制限・セキュリティ維持のみを目的として、標準的なアクセスログ（IPアドレス、User-Agent、タイムスタンプ）を自動処理します。",
       },
       s2Header: "2. 広告配信（Google AdSense / AdMob SDK / AAID / Google UMP同意管理）",
-      s2P1: "Mo Logic の各ゲーム（Sudoku Sync、Block Sync、Memory Sync を含む）を無料で提供するため、Webでは Google AdSense、Androidアプリでは Google AdMob SDK を使用しています。WebではCookie（DoubleClick / DART Cookie含む）や識別子が利用され、Androidでは広告配信・フリークエンシー制限・不正防止のために Android広告ID（AAID）、操作イベント、診断シグナルが処理される場合があります。",
-      s2P2: "EEA・英国など規制地域でパーソナライズ広告を表示する前には、Google UMP (User Messaging Platform) Consent SDK により明確な同意ダイアログを表示し、いつでも同意の変更・撤回ができるようにしています。",
+      s2P1: "Mo Logic の各ゲーム（Sudoku Sync、Block Sync、Memory Sync を含む）を無料で提供するため、Webでは Google AdSense、Androidアプリでは Google AdMob SDK を使用しています。地域や同意設定に応じて、Google および配信パートナーはパーソナライズ広告または非パーソナライズ広告・制限付き広告（同意を拒否またはオプトアウトした場合）を配信します。WebではCookie（DoubleClick / DART Cookie含む）や識別子が利用され、Androidでは広告配信・フリークエンシー制限・不正防止のために Android広告ID（AAID）、操作イベント、診断シグナルが処理される場合があります。",
+      s2P2: "EEA・英国・スイスなどの規制地域で広告をリクエストする前には、Google UMP (User Messaging Platform) Consent SDK により明確な同意ダイアログを表示します。パーソナライズ広告を拒否した場合、許可される範囲で非パーソナライズ広告・制限付き広告のみが表示されます。同意はいつでも Sudoku Sync の 設定 -> 「広告プライバシーと同意設定」、または Block Sync・Memory Sync の 設定 -> 「アカウント・規約」 -> 「広告プライバシーと同意設定」から変更・撤回できます。",
       s2BoxTitle: "広告の透明性、AAID管理およびオプトアウト窓口：",
       s2BoxIntro: "以下の手順・公式ポータルからパーソナライズ広告の停止や広告IDのリセットが可能です：",
       s2AndroidAaid: {
         label: "Android 広告ID (AAID) のオプトアウト / リセット：",
         text: "Androidの 設定 -> Google -> 広告（または 設定 -> プライバシー -> 広告）から、広告IDのリセットや広告のパーソナライズ解除が行えます。",
       },
+      s2GooglePartnerSitesLabel: "Google のサービスを使用するサイトやアプリから収集した情報の Google による使用",
       s2Portals: OPT_OUT_PORTALS,
       s2Quality: {
         label: "広告トラフィックと品質保護：",
@@ -892,7 +899,7 @@ export const LEGAL_DOCUMENT_CONTENT: Record<Language, LegalDocumentLocaleContent
       s3BoxTitle: "アカウント・データ削除の方法：",
       s3InApp: {
         label: "アプリ内での即時削除：",
-        text: "設定 -> サポートと情報 -> 「アカウントとデータを削除」から、Firestoreプロフィール、プレゼンス、対戦ルーム情報、FCMトークン、端末の localStorage/sessionStorage を即時に消去し認証を失効できます。",
+        text: "Sudoku Sync では 設定 -> サポート＆情報 -> 「アカウントと全データを削除」、Block Sync・Memory Sync では 設定 -> 「アカウント・規約」 -> 「Mo Logic アカウントを削除 (全ゲーム)」から、Firestoreプロフィール、プレゼンス、対戦ルーム情報、FCMトークン、端末の localStorage/sessionStorage を即時に消去し認証を失効できます。",
       },
       s3Email: {
         label: "Web・メールでの申請（代替手段）：",
@@ -1079,14 +1086,15 @@ export const LEGAL_DOCUMENT_CONTENT: Record<Language, LegalDocumentLocaleContent
         text: "Google Firebase Hosting과 당사 서버는 운영 보안, DDoS 방어 및 요청 제한 무결성 유지를 위해서만 표준 웹 요청 로그(IP 주소, User-Agent, 타임스탬프)를 자동 처리합니다.",
       },
       s2Header: "2. 광고, Google AdSense, AdMob SDK, AAID 및 Google UMP 동의",
-      s2P1: "Mo Logic 게임(Sudoku Sync, Block Sync 및 Memory Sync 포함)을 무료로 제공하기 위해 웹에서는 Google AdSense, Android 앱에서는 Google AdMob SDK를 사용합니다. 웹에서는 쿠키(DoubleClick / DART 쿠키 포함)와 식별자가 사용되며, Android에서는 광고 게재, 빈도 제한 및 사기 방지를 위해 Android 광고 ID(AAID), 앱 상호작용 이벤트 및 진단 신호가 처리될 수 있습니다.",
-      s2P2: "EEA 및 영국 등 규제 지역에서 맞춤형 광고를 게재하기 전에 모바일 앱은 Google UMP(User Messaging Platform) Consent SDK를 통해 명확한 개인정보 선택 창을 표시하여 언제든 동의를 관리하거나 철회할 수 있게 합니다.",
+      s2P1: "Mo Logic 게임(Sudoku Sync, Block Sync 및 Memory Sync 포함)을 무료로 제공하기 위해 웹에서는 Google AdSense, Android 앱에서는 Google AdMob SDK를 사용합니다. 지역 및 동의 선택에 따라 Google과 파트너는 맞춤형 광고 또는 비맞춤형/제한적 광고(맞춤형 광고 동의를 거부하거나 수신 거부한 경우)를 게재할 수 있습니다. 웹에서는 쿠키(DoubleClick / DART 쿠키 포함)와 식별자가 사용되며, Android에서는 광고 게재, 빈도 제한 및 사기 방지를 위해 Android 광고 ID(AAID), 앱 상호작용 이벤트 및 진단 신호가 처리될 수 있습니다.",
+      s2P2: "EEA, 영국 및 스위스 등 규제 지역에서 광고를 요청하기 전에 모바일 앱은 Google UMP(User Messaging Platform) Consent SDK를 통해 명확한 개인정보 선택 창을 표시합니다. 맞춤형 광고를 거부한 경우 허용 범위 내에서 비맞춤형/제한적 광고만 제공됩니다. 동의는 언제든 Sudoku Sync의 설정 -> \"광고 개인정보 및 동의 설정\", 또는 Block Sync와 Memory Sync의 설정 -> \"계정 및 약관\" -> \"광고 개인정보 및 동의 설정\"에서 변경하거나 철회할 수 있습니다.",
       s2BoxTitle: "광고 투명성, AAID 제어 및 수신 거부 포털:",
       s2BoxIntro: "언제든 맞춤형 광고를 거부하거나 모바일 광고 ID 재설정 및 쿠키 설정을 관리할 수 있습니다:",
       s2AndroidAaid: {
         label: "Android 광고 ID(AAID) 수신 거부 / 재설정:",
         text: "Android 기기에서 설정 -> Google -> 광고(또는 설정 -> 개인정보 보호 -> 광고)로 이동하여 광고 ID를 재설정하거나 광고 맞춤설정을 해제할 수 있습니다.",
       },
+      s2GooglePartnerSitesLabel: "Google 서비스를 사용하는 사이트 또는 앱의 정보를 Google에서 사용하는 방법",
       s2Portals: OPT_OUT_PORTALS,
       s2Quality: {
         label: "광고 트래픽 및 품질 보호:",
@@ -1098,7 +1106,7 @@ export const LEGAL_DOCUMENT_CONTENT: Record<Language, LegalDocumentLocaleContent
       s3BoxTitle: "계정 및 데이터 삭제 방법:",
       s3InApp: {
         label: "앱 내 즉시 삭제(셀프 서비스):",
-        text: '설정 -> 지원 및 정보 -> "계정 및 데이터 삭제"를 누르면 Firestore 클라우드 프로필, 접속 상태, 활성 멀티플레이어 방 문서, 저장된 FCM 토큰, 기기 localStorage/sessionStorage 캐시가 즉시 영구 삭제되고 인증 세션이 해지됩니다.',
+        text: 'Sudoku Sync에서는 설정 -> 지원 및 정보 -> "계정 및 모든 데이터 삭제"를, Block Sync와 Memory Sync에서는 설정 -> "계정 및 약관" -> "Mo Logic 계정 삭제 (전체 게임)"을 누르면 Firestore 클라우드 프로필, 접속 상태, 활성 멀티플레이어 방 문서, 저장된 FCM 토큰, 기기 localStorage/sessionStorage 캐시가 즉시 영구 삭제되고 인증 세션이 해지됩니다.',
       },
       s3Email: {
         label: "웹 및 이메일 요청(대체 경로):",
@@ -1286,14 +1294,15 @@ export const LEGAL_DOCUMENT_CONTENT: Record<Language, LegalDocumentLocaleContent
         text: "Google Firebase Hosting y nuestro servidor Express procesan registros estándar (IP, user-agent, marcas de tiempo y limitación de tasa) exclusivamente para seguridad operativa y prevención de DDoS.",
       },
       s2Header: "2. Publicidad, Google AdSense, AdMob SDK, AAID y Consentimiento Google UMP",
-      s2P1: "Para mantener gratuitos los juegos de Mo Logic (incluidos Sudoku Sync, Block Sync y Memory Sync) usamos Google AdSense en la web y Google AdMob SDK en nuestra app oficial de Android. En la web se emplean cookies (incluida DoubleClick / DART) y balizas web. En Android, el SDK de AdMob puede procesar el Android Advertising ID (AAID), eventos de interacción y señales técnicas para entrega de anuncios y prevención de fraude.",
-      s2P2: "Antes de mostrar anuncios personalizados en regiones reguladas (como EEE y Reino Unido), la app utiliza Google UMP (User Messaging Platform) Consent SDK para ofrecer opciones claras de consentimiento y revocación en cualquier momento.",
+      s2P1: "Para mantener gratuitos los juegos de Mo Logic (incluidos Sudoku Sync, Block Sync y Memory Sync) usamos Google AdSense en la web y Google AdMob SDK en nuestra app oficial de Android. Según tu región y preferencias, Google y sus socios pueden mostrar tanto anuncios personalizados como anuncios no personalizados o limitados (cuando rechazas el consentimiento personalizado o desactivas la personalización). En la web se emplean cookies (incluida DoubleClick / DART) y balizas web; en Android, el SDK de AdMob puede procesar el Android Advertising ID (AAID), eventos de interacción y señales técnicas para entrega de anuncios, límite de frecuencia y prevención de fraude.",
+      s2P2: "Antes de solicitar anuncios en regiones reguladas (incluidos el EEE, el Reino Unido y Suiza), la app utiliza Google UMP (User Messaging Platform) Consent SDK para ofrecer un diálogo claro de privacidad. Si rechazas los anuncios personalizados, solo se mostrarán anuncios no personalizados o limitados cuando corresponda. Puedes gestionar o revocar tu consentimiento en cualquier momento en Sudoku Sync desde Ajustes -> \"Privacidad de Anuncios y Consentimiento\", o en Block Sync y Memory Sync desde Ajustes -> \"Cuenta y Legal\" -> \"Privacidad de Anuncios y Consentimiento\".",
       s2BoxTitle: "Transparencia Publicitaria, Controles AAID y Portales de Exclusión:",
       s2BoxIntro: "Puedes desactivar anuncios personalizados, restablecer tu ID de publicidad móvil o gestionar cookies en cualquier momento:",
       s2AndroidAaid: {
         label: "Exclusión / Restablecimiento de AAID en Android:",
         text: "Abre Ajustes de Android -> Google -> Anuncios (o Ajustes -> Privacidad -> Anuncios) para restablecer tu ID de publicidad o desactivar la personalización.",
       },
+      s2GooglePartnerSitesLabel: "Cómo utiliza Google la información de sitios web o aplicaciones que utilizan nuestros servicios",
       s2Portals: OPT_OUT_PORTALS,
       s2Quality: {
         label: "Protección contra Tráfico Inválido:",
@@ -1305,7 +1314,7 @@ export const LEGAL_DOCUMENT_CONTENT: Record<Language, LegalDocumentLocaleContent
       s3BoxTitle: "Métodos de Eliminación de Cuenta y Datos:",
       s3InApp: {
         label: "Directamente en la App (Autoservicio Instantáneo):",
-        text: 'Abre Ajustes -> SOPORTE E INFO -> Pulsa "Eliminar Cuenta y Datos". Esto borra de inmediato tu perfil de Firestore, documentos de presencia, salas activas, tokens FCM, localStorage y sessionStorage del dispositivo y revoca la sesión.',
+        text: 'En Sudoku Sync, abre Ajustes -> SOPORTE E INFORMACIÓN -> "Eliminar cuenta y datos". En Block Sync y Memory Sync, abre Ajustes -> "Cuenta y Legal" -> "Eliminar cuenta Mo Logic (Todos los juegos)". Esto borra de inmediato tu perfil de Firestore, documentos de presencia, salas activas, tokens FCM, localStorage y sessionStorage del dispositivo y revoca la sesión.',
       },
       s3Email: {
         label: "Solicitud Web y por Correo (Canal Alternativo):",
@@ -1493,14 +1502,15 @@ export const LEGAL_DOCUMENT_CONTENT: Record<Language, LegalDocumentLocaleContent
         text: "Les journaux web standards (adresse IP, user-agent, horodatage, limitation de débit) sont traités automatiquement par Google Firebase Hosting et notre serveur Express uniquement pour la sécurité et la protection anti-DDoS.",
       },
       s2Header: "2. Publicité, Google AdSense, SDK AdMob, AAID et Consentement Google UMP",
-      s2P1: "Pour garder gratuits les jeux Mo Logic (dont Sudoku Sync, Block Sync et Memory Sync), nous utilisons Google AdSense sur le web et le SDK Google AdMob sur Android. Sur le web, des cookies (dont DoubleClick / DART) et balises mesurent et diffusent les annonces. Sur Android, le SDK AdMob peut traiter l'Android Advertising ID (AAID), les interactions et signaux techniques pour la diffusion, le plafonnement et l'anti-fraude.",
-      s2P2: "Avant toute publicité personnalisée dans les juridictions réglementées (EEE et Royaume-Uni), notre app utilise le SDK Google UMP (User Messaging Platform) pour recueillir, gérer ou retirer votre consentement à tout moment.",
+      s2P1: "Pour garder gratuits les jeux Mo Logic (dont Sudoku Sync, Block Sync et Memory Sync), nous utilisons Google AdSense sur le web et le SDK Google AdMob sur Android. Selon votre région et vos choix, Google et ses partenaires peuvent diffuser des annonces personnalisées ou des annonces non personnalisées / limitées (lorsque vous refusez le consentement personnalisé ou vous y opposez). Sur le web, des cookies (dont DoubleClick / DART) et balises mesurent et diffusent les annonces ; sur Android, le SDK AdMob peut traiter l'Android Advertising ID (AAID), les interactions et signaux techniques pour la diffusion, le plafonnement et l'anti-fraude.",
+      s2P2: "Avant toute demande publicitaire dans les juridictions réglementées (notamment l'EEE, le Royaume-Uni et la Suisse), notre app utilise le SDK Google UMP (User Messaging Platform) pour présenter vos choix de confidentialité. Si vous refusez les annonces personnalisées, seules des annonces non personnalisées / limitées sont diffusées lorsque cela est autorisé. Vous pouvez gérer ou retirer votre consentement à tout moment dans Sudoku Sync via Paramètres -> \"Confidentialité & Consentement Pub\", ou dans Block Sync et Memory Sync via Paramètres -> \"Compte et Légal\" -> \"Confidentialité & Consentement Pub\".",
       s2BoxTitle: "Transparence Publicitaire, Contrôles AAID et Portails d'Opt-Out :",
       s2BoxIntro: "Vous pouvez refuser la publicité personnalisée, réinitialiser votre identifiant publicitaire mobile ou gérer vos cookies à tout moment :",
       s2AndroidAaid: {
         label: "Réinitialisation / Désactivation de l'AAID Android :",
         text: "Ouvrez Paramètres Android -> Google -> Annonces (ou Paramètres -> Confidentialité -> Annonces) pour réinitialiser votre ID publicitaire ou désactiver la personnalisation.",
       },
+      s2GooglePartnerSitesLabel: "Comment Google utilise les informations provenant des sites ou applications qui utilisent nos services",
       s2Portals: OPT_OUT_PORTALS,
       s2Quality: {
         label: "Protection du Trafic Publicitaire :",
@@ -1512,7 +1522,7 @@ export const LEGAL_DOCUMENT_CONTENT: Record<Language, LegalDocumentLocaleContent
       s3BoxTitle: "Méthodes de Suppression de Compte et Données :",
       s3InApp: {
         label: "Directement dans l'App (Libre-Service Instantané) :",
-        text: 'Ouvrez Paramètres -> SUPPORT & INFO -> Cliquez sur "Supprimer le Compte et les Données". Ceci supprime immédiatement votre profil Firestore, présence, documents de salon actifs, jetons FCM, cache localStorage/sessionStorage et révoque votre session.',
+        text: 'Dans Sudoku Sync, ouvrez Paramètres -> SUPPORT & À PROPOS -> "Supprimer le compte & les données". Dans Block Sync et Memory Sync, ouvrez Paramètres -> "Compte et Légal" -> "Supprimer le compte Mo Logic (Tous les jeux)". Ceci supprime immédiatement votre profil Firestore, présence, documents de salon actifs, jetons FCM, cache localStorage/sessionStorage et révoque votre session.',
       },
       s3Email: {
         label: "Demande Web et E-mail (Canal Alternatif) :",
@@ -1700,14 +1710,15 @@ export const LEGAL_DOCUMENT_CONTENT: Record<Language, LegalDocumentLocaleContent
         text: "I log standard web (indirizzo IP, user-agent, timestamp, limiti di frequenza) vengono elaborati da Google Firebase Hosting e dal nostro server Express solo per sicurezza operativa e protezione DDoS.",
       },
       s2Header: "2. Pubblicità, Google AdSense, AdMob SDK, AAID e Consenso Google UMP",
-      s2P1: "Per mantenere gratuiti i giochi Mo Logic (inclusi Sudoku Sync, Block Sync e Memory Sync) usiamo Google AdSense sul web e Google AdMob SDK su Android. Sul web vengono utilizzati cookie (incluso DoubleClick / DART) e web beacon; su Android l'SDK AdMob può elaborare l'Android Advertising ID (AAID), interazioni con l'app e segnali diagnostici per erogazione annunci e prevenzione frodi.",
-      s2P2: "Prima di mostrare annunci personalizzati in aree regolamentate (come SEE e Regno Unito), l'app usa Google UMP Consent SDK per consentire la gestione o revoca del consenso in qualsiasi momento.",
+      s2P1: "Per mantenere gratuiti i giochi Mo Logic (inclusi Sudoku Sync, Block Sync e Memory Sync) usiamo Google AdSense sul web e Google AdMob SDK su Android. In base alla regione e alle tue scelte di privacy, Google e i partner pubblicitari possono mostrare annunci personalizzati oppure annunci non personalizzati / limitati (quando rifiuti il consenso personalizzato o disattivi la personalizzazione). Sul web vengono utilizzati cookie (incluso DoubleClick / DART) e web beacon; su Android l'SDK AdMob può elaborare l'Android Advertising ID (AAID), interazioni con l'app e segnali diagnostici per erogazione annunci, limiti di frequenza e prevenzione frodi.",
+      s2P2: "Prima di richiedere annunci nelle aree regolamentate (inclusi SEE, Regno Unito e Svizzera), l'app usa Google UMP (User Messaging Platform) Consent SDK per mostrare opzioni chiare di consenso. Se rifiuti gli annunci personalizzati, vengono mostrati solo annunci non personalizzati / limitati ove consentito. Puoi gestire o revocare il consenso in qualsiasi momento in Sudoku Sync da Impostazioni -> \"Privacy Annunci e Consenso\", oppure in Block Sync e Memory Sync da Impostazioni -> \"Account e Note Legali\" -> \"Privacy Annunci e Consenso\".",
       s2BoxTitle: "Trasparenza Pubblicitaria, Controlli AAID e Portali Opt-Out:",
       s2BoxIntro: "Puoi disattivare gli annunci personalizzati, reimpostare l'ID pubblicitario mobile o gestire i cookie in qualsiasi momento:",
       s2AndroidAaid: {
         label: "Opt-Out / Reset AAID Android:",
         text: "Apri Impostazioni Android -> Google -> Annunci (o Impostazioni -> Privacy -> Annunci) per reimpostare l'ID pubblicitario o disattivare la personalizzazione.",
       },
+      s2GooglePartnerSitesLabel: "Modalità di utilizzo da parte di Google delle informazioni fornite da app o siti che usano i suoi servizi",
       s2Portals: OPT_OUT_PORTALS,
       s2Quality: {
         label: "Protezione della Qualità del Traffico:",
@@ -1719,7 +1730,7 @@ export const LEGAL_DOCUMENT_CONTENT: Record<Language, LegalDocumentLocaleContent
       s3BoxTitle: "Metodi di Eliminazione Account e Dati:",
       s3InApp: {
         label: "Direttamente nell'App (Self-Service Istantaneo):",
-        text: 'Apri Impostazioni -> SUPPORTO E INFO -> Tocca "Elimina Account e Dati". Elimina subito profilo Firestore, documenti di presenza, stanze attive, token FCM, cache localStorage/sessionStorage e revoca la sessione.',
+        text: 'In Sudoku Sync apri Impostazioni -> SUPPORTO E INFO -> "Elimina account e tutti i dati". In Block Sync e Memory Sync apri Impostazioni -> "Account e Note Legali" -> "Elimina account Mo Logic (Tutti i giochi)". Elimina subito profilo Firestore, documenti di presenza, stanze attive, token FCM, cache localStorage/sessionStorage e revoca la sessione.',
       },
       s3Email: {
         label: "Richiesta Web ed Email (Canale Alternativo):",
@@ -1907,14 +1918,15 @@ export const LEGAL_DOCUMENT_CONTENT: Record<Language, LegalDocumentLocaleContent
         text: "Logs padrão de servidor (IP, user-agent, data/hora e controle de taxa) são processados pelo Google Firebase Hosting e nosso servidor Express apenas para segurança operacional e proteção contra DDoS.",
       },
       s2Header: "2. Publicidade, Google AdSense, AdMob SDK, AAID e Consentimento Google UMP",
-      s2P1: "Para manter os jogos da Mo Logic (incluindo Sudoku Sync, Block Sync e Memory Sync) gratuitos, usamos Google AdSense na Web e o Google AdMob SDK no Android. Na Web, cookies (incluindo DoubleClick / DART) e web beacons ajudam na exibição de anúncios. No Android, o SDK AdMob pode processar o Android Advertising ID (AAID), interações e sinais técnicos para entrega de anúncios e prevenção de fraudes.",
-      s2P2: "Antes de exibir anúncios personalizados em regiões reguladas (incluindo EEE e Reino Unido), o app utiliza o Google UMP Consent SDK para que você conceda, gerencie ou retire seu consentimento a qualquer momento.",
+      s2P1: "Para manter os jogos da Mo Logic (incluindo Sudoku Sync, Block Sync e Memory Sync) gratuitos, usamos Google AdSense na Web e o Google AdMob SDK no Android. Conforme sua região e preferências de privacidade, o Google e parceiros podem exibir anúncios personalizados ou anúncios não personalizados / limitados (quando você recusa o consentimento personalizado ou desativa a personalização). Na Web, cookies (incluindo DoubleClick / DART) e web beacons ajudam na exibição de anúncios; no Android, o SDK AdMob pode processar o Android Advertising ID (AAID), interações e sinais técnicos para entrega de anúncios, limite de frequência e prevenção de fraudes.",
+      s2P2: "Antes de solicitar anúncios em regiões reguladas (incluindo EEE, Reino Unido e Suíça), o app utiliza o Google UMP (User Messaging Platform) Consent SDK para apresentar opções claras de privacidade. Caso você recuse anúncios personalizados, apenas anúncios não personalizados / limitados serão exibidos quando permitido. Você pode revisar ou revogar seu consentimento a qualquer momento no Sudoku Sync em Configurações -> \"Privacidade de Anúncios e Consentimento\", ou no Block Sync e Memory Sync em Configurações -> \"Conta e Legal\" -> \"Privacidade de Anúncios e Consentimento\".",
       s2BoxTitle: "Transparência Publicitária, Controles AAID e Portais de Opt-Out:",
       s2BoxIntro: "Você pode desativar anúncios personalizados, redefinir seu ID de publicidade ou gerenciar cookies a qualquer momento:",
       s2AndroidAaid: {
         label: "Opt-Out / Redefinição de AAID no Android:",
         text: "Abra Configurações do Android -> Google -> Anúncios (ou Configurações -> Privacidade -> Anúncios) para redefinir seu ID de publicidade ou desativar a personalização.",
       },
+      s2GooglePartnerSitesLabel: "Como o Google usa informações de sites ou apps que utilizam nossos serviços",
       s2Portals: OPT_OUT_PORTALS,
       s2Quality: {
         label: "Proteção contra Tráfego Inválido:",
@@ -1926,7 +1938,7 @@ export const LEGAL_DOCUMENT_CONTENT: Record<Language, LegalDocumentLocaleContent
       s3BoxTitle: "Métodos de Exclusão de Conta e Dados:",
       s3InApp: {
         label: "Diretamente no App (Autoatendimento Instantâneo):",
-        text: 'Abra Configurações -> SUPORTE E INFO -> Clique em "Excluir Conta e Dados". Isso apaga imediatamente seu perfil Firestore, documentos de presença, salas ativas, tokens FCM, cache localStorage/sessionStorage e revoga sua sessão.',
+        text: 'No Sudoku Sync, abra Configurações -> SUPORTE E SOBRE -> "Excluir Conta e Dados". No Block Sync e Memory Sync, abra Configurações -> "Conta e Legal" -> "Excluir conta Mo Logic (Todos os jogos)". Isso apaga imediatamente seu perfil Firestore, documentos de presença, salas ativas, tokens FCM, cache localStorage/sessionStorage e revoga sua sessão.',
       },
       s3Email: {
         label: "Solicitação Web e E-mail (Canal Alternativo):",

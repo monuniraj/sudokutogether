@@ -16,7 +16,7 @@ import { GUIDE_PATHS, GUIDE_SLUGS, GUIDES_TRANSLATIONS } from './src/utils/guide
 import { getRulesArticleCopy } from './src/utils/rulesArticleTranslations';
 import { getSolverArticleCopy } from './src/utils/solverArticleTranslations';
 import { getDailyArticleCopy } from './src/utils/dailyArticleTranslations';
-import { LEGAL_DOCUMENT_CONTENT } from './src/i18n/legalDocumentContent';
+import { GOOGLE_PARTNER_SITES_URL, LEGAL_DOCUMENT_CONTENT } from './src/i18n/legalDocumentContent';
 
 interface StaticStandaloneRoute {
   route: string;
@@ -41,10 +41,15 @@ function joinSegments(segments: readonly { text: string }[]): string {
 }
 
 function stripAdsenseScriptTag(html: string): string {
-  return html.replace(
-    /\s*<script[^>]*src="[^"]*adsbygoogle\.js[^"]*"[^>]*>\s*<\/script>/gi,
-    ''
-  );
+  return html
+    .replace(
+      /\s*<script[^>]*src=["'][^"']*adsbygoogle\.js[^"']*["'][^>]*>\s*<\/script>/gi,
+      ''
+    )
+    .replace(
+      /\s*<meta\b[^>]*\bname=["']google-adsense-account["'][^>]*\/?>/gi,
+      ''
+    );
 }
 
 function buildHreflangTags(difficulty: DifficultySiloConfig['difficulty']): string {
@@ -153,15 +158,26 @@ function buildStandaloneMainHtml(opts: {
   badge?: string;
   h1: string;
   lead: string;
-  sections: Array<{ heading: string; paragraphs?: string[]; bullets?: string[] }>;
+  sections: Array<{
+    heading: string;
+    paragraphs?: string[];
+    bullets?: string[];
+    links?: Array<{ href: string; label: string; external?: boolean }>;
+  }>;
   navLinks?: Array<{ href: string; label: string }>;
 }): string {
   const sectionsHtml = opts.sections
     .map((sec) => {
       const pHtml = (sec.paragraphs || []).map((p) => `<p>${escapeHtml(p)}</p>`).join('\n      ');
+      const linkItems = (sec.links || []).map(
+        (l) =>
+          `<li><a href="${escapeHtml(l.href)}"${l.external ? ' rel="noopener noreferrer"' : ''} style="color: #0369a1; text-decoration: underline;">${escapeHtml(l.label)}</a></li>`
+      );
+      const bulletItems = (sec.bullets || []).map((b) => `<li>${escapeHtml(b)}</li>`);
+      const combinedItems = [...linkItems, ...bulletItems];
       const bHtml =
-        sec.bullets && sec.bullets.length > 0
-          ? `<ul>\n        ${sec.bullets.map((b) => `<li>${escapeHtml(b)}</li>`).join('\n        ')}\n      </ul>`
+        combinedItems.length > 0
+          ? `<ul>\n        ${combinedItems.join('\n        ')}\n      </ul>`
           : '';
       return `<h2>${escapeHtml(sec.heading)}</h2>\n      ${pHtml}${bHtml ? `\n      ${bHtml}` : ''}`;
     })
@@ -355,14 +371,14 @@ function buildStandaloneRoutes(): StaticStandaloneRoute[] {
   routes.push(
     {
       route: 'about',
-      title: 'About SudokuSync — Real-Time Social Sudoku',
+      title: 'About Mo Logic (Sudoku Sync, Block Sync & Memory Sync)',
       description:
-        'Learn about SudokuSync by Mo Logic, classic 9x9 Sudoku across 51/39/30/25 clue tiers, Same-Board Live & Asynchronous Multiplayer, and 7 Smart Assistants.',
+        'Learn about Mo Logic (Sudoku Sync, Block Sync & Memory Sync), classic 9x9 Sudoku across 51/39/30/25 clue tiers, cross-game multiplayer rooms, and 7 Smart Assistants.',
       canonicalUrl: `${SEO_SITE_ORIGIN}/about`,
-      h1: 'About SudokuSync (Published by Mo Logic)',
+      h1: 'About Mo Logic (Sudoku Sync, Block Sync & Memory Sync)',
       noscriptMainHtml: buildStandaloneMainHtml({
         badge: `${legalCopy.about.publisherBadge} | Version 1.0.3`,
-        h1: 'About SudokuSync (Published by Mo Logic)',
+        h1: 'About Mo Logic (Sudoku Sync, Block Sync & Memory Sync)',
         lead: legalCopy.about.publisherText,
         sections: [
           {
@@ -381,15 +397,15 @@ function buildStandaloneRoutes(): StaticStandaloneRoute[] {
     },
     {
       route: 'contact',
-      title: 'Contact & Support — SudokuSync',
+      title: 'Contact & Support — Mo Logic (Sudoku Sync, Block Sync & Memory Sync)',
       description:
-        'Contact the SudokuSync and Mo Logic team at sudokutogethermode@gmail.com for player support, bug reports, Google UMP consent, or account and data deletion inquiries.',
+        'Contact the Mo Logic (Sudoku Sync, Block Sync & Memory Sync) team at sudokutogethermode@gmail.com for player support, bug reports, Google UMP consent, or account and data deletion inquiries.',
       canonicalUrl: `${SEO_SITE_ORIGIN}/contact`,
-      h1: 'Contact SudokuSync & Player Support',
+      h1: 'Contact Mo Logic (Sudoku Sync, Block Sync & Memory Sync)',
       noscriptMainHtml: buildStandaloneMainHtml({
         badge: legalCopy.metaLine,
-        h1: 'Contact SudokuSync & Player Support',
-        lead: 'Reach Mo Logic at sudokutogethermode@gmail.com for bug reports, privacy or Google UMP ad consent requests, and account or cloud data deletion.',
+        h1: 'Contact Mo Logic (Sudoku Sync, Block Sync & Memory Sync)',
+        lead: 'Reach Mo Logic (Sudoku Sync, Block Sync & Memory Sync) at sudokutogethermode@gmail.com for bug reports, privacy or Google UMP ad consent requests, and account or cloud data deletion.',
         sections: [
           {
             heading: legalCopy.contactComposer.sectionLabel,
@@ -406,14 +422,14 @@ function buildStandaloneRoutes(): StaticStandaloneRoute[] {
     },
     {
       route: 'privacy',
-      title: 'Privacy Policy (v1.0.3) — SudokuSync',
+      title: 'Privacy Policy (v1.0.3) — Mo Logic (Sudoku Sync, Block Sync & Memory Sync)',
       description:
-        'Privacy Policy for SudokuSync covering Firebase Authentication, Cloud Firestore, FCM, Google AdSense, Google AdMob SDK, AAID controls, and Google UMP Consent.',
+        'Privacy Policy for Mo Logic (Sudoku Sync, Block Sync & Memory Sync) covering Firebase Auth, Cloud Firestore, FCM, Google AdSense, AdMob SDK personalized and non-personalized ads, AAID controls, and Google UMP Consent.',
       canonicalUrl: `${SEO_SITE_ORIGIN}/privacy`,
-      h1: `${legalCopy.privacy.title} (Version 1.0.3)`,
+      h1: `${legalCopy.privacy.title} (Version 1.0.3) — Mo Logic (Sudoku Sync, Block Sync & Memory Sync)`,
       noscriptMainHtml: buildStandaloneMainHtml({
         badge: legalCopy.metaLine,
-        h1: `${legalCopy.privacy.title} (Version 1.0.3)`,
+        h1: `${legalCopy.privacy.title} (Version 1.0.3) — Mo Logic (Sudoku Sync, Block Sync & Memory Sync)`,
         lead: legalCopy.privacy.intro,
         sections: [
           {
@@ -421,36 +437,70 @@ function buildStandaloneRoutes(): StaticStandaloneRoute[] {
             paragraphs: [legalCopy.privacy.s1Intro],
             bullets: [
               `${legalCopy.privacy.s1LocalStorage.label} ${legalCopy.privacy.s1LocalStorage.text}`,
-              `${legalCopy.privacy.s1Firestore.label} ${legalCopy.privacy.s1Firestore.intro}`,
+              `${legalCopy.privacy.s1Firestore.label} ${legalCopy.privacy.s1Firestore.intro} ${legalCopy.privacy.s1Firestore.bullets.join(' ')}`,
+              `${legalCopy.privacy.s1Fcm.label} ${legalCopy.privacy.s1Fcm.text} ${legalCopy.privacy.s1Fcm.controlLabel} ${legalCopy.privacy.s1Fcm.controlText}`,
               `${legalCopy.privacy.s1Auth.label} ${legalCopy.privacy.s1Auth.text}`,
               `${legalCopy.privacy.s1ServerLogs.label} ${legalCopy.privacy.s1ServerLogs.text}`,
             ],
           },
           {
             heading: legalCopy.privacy.s2Header,
-            paragraphs: [legalCopy.privacy.s2P1, legalCopy.privacy.s2P2],
+            paragraphs: [legalCopy.privacy.s2P1, legalCopy.privacy.s2P2, legalCopy.privacy.s2BoxIntro],
+            links: [
+              {
+                href: GOOGLE_PARTNER_SITES_URL,
+                label: legalCopy.privacy.s2GooglePartnerSitesLabel,
+                external: true,
+              },
+            ],
             bullets: [
               `${legalCopy.privacy.s2AndroidAaid.label} ${legalCopy.privacy.s2AndroidAaid.text}`,
               ...legalCopy.privacy.s2Portals.map((p) => `${p.name}: ${p.url}`),
+              `${legalCopy.privacy.s2Quality.label} ${legalCopy.privacy.s2Quality.text}`,
             ],
           },
           {
             heading: legalCopy.privacy.s3Header,
-            paragraphs: [legalCopy.privacy.s3Intro, legalCopy.privacy.s4Text, legalCopy.privacy.s5Text],
+            paragraphs: [legalCopy.privacy.s3Intro, legalCopy.privacy.s3BoxTitle, legalCopy.privacy.s3RightsIntro],
+            bullets: [
+              `${legalCopy.privacy.s3InApp.label} ${legalCopy.privacy.s3InApp.text}`,
+              `${legalCopy.privacy.s3Email.label} ${legalCopy.privacy.s3Email.text}`,
+              ...legalCopy.privacy.s3RightsBullets.map((b) => `${b.label} ${b.text}`),
+            ],
+          },
+          {
+            heading: legalCopy.privacy.s4Header,
+            paragraphs: [legalCopy.privacy.s4Text],
+          },
+          {
+            heading: legalCopy.privacy.s5Header,
+            paragraphs: [legalCopy.privacy.s5Text],
+          },
+          {
+            heading: legalCopy.privacy.s6Header,
+            paragraphs: [legalCopy.privacy.s6Text],
+          },
+          {
+            heading: legalCopy.privacy.s7Header,
+            paragraphs: [legalCopy.privacy.s7Intro],
+            bullets: [
+              'Support Email: sudokutogethermode@gmail.com',
+              `${legalCopy.privacy.s7TurnaroundLabel} ${legalCopy.privacy.s7TurnaroundValue}`,
+            ],
           },
         ],
       }),
     },
     {
       route: 'terms',
-      title: 'Terms of Service (v1.0.3) — Mo Logic',
+      title: 'Terms of Service (v1.0.3) — Mo Logic (Sudoku Sync, Block Sync & Memory Sync)',
       description:
         'Terms of Service, Fair Play policy, Google AdSense & AdMob guidelines, and cloud sync rules for Mo Logic (Sudoku Sync, Block Sync & Memory Sync).',
       canonicalUrl: `${SEO_SITE_ORIGIN}/terms`,
-      h1: `${legalCopy.terms.title} (Version 1.0.3)`,
+      h1: `${legalCopy.terms.title} (Version 1.0.3) — Mo Logic (Sudoku Sync, Block Sync & Memory Sync)`,
       noscriptMainHtml: buildStandaloneMainHtml({
         badge: legalCopy.metaLine,
-        h1: `${legalCopy.terms.title} (Version 1.0.3)`,
+        h1: `${legalCopy.terms.title} (Version 1.0.3) — Mo Logic (Sudoku Sync, Block Sync & Memory Sync)`,
         lead: legalCopy.terms.intro,
         sections: [
           {

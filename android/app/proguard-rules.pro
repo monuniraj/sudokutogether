@@ -44,9 +44,10 @@
 # Google Auth Plugin
 -keep class com.codetrixstudio.capacitor.GoogleAuth.** { *; }
 
-# 4. Firebase Cloud Messaging & Google Play Services
+# 4. Firebase Cloud Messaging, Google Play Services & Google UMP SDK
 -keep class com.google.firebase.** { *; }
 -dontwarn com.google.firebase.**
 -keep class com.google.android.gms.** { *; }
 -dontwarn com.google.android.gms.**
+-keep class com.google.android.ump.** { *; }
 

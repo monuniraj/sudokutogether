@@ -26,6 +26,7 @@ import {
 import type { Language, TranslationKey } from "../../i18n/translations";
 import {
   ContactTopicId,
+  GOOGLE_PARTNER_SITES_URL,
   LEGAL_DOCUMENT_CONTENT,
 } from "../../i18n/legalDocumentContent";
 
@@ -609,6 +610,17 @@ export const ComplianceDocumentBody: React.FC<ComplianceDocumentBodyProps> = ({
               <ul className="list-disc pl-5 space-y-1 text-xs leading-relaxed">
                 <li>
                   <strong>{legal.privacy.s2AndroidAaid.label}</strong> {legal.privacy.s2AndroidAaid.text}
+                </li>
+                <li>
+                  <a
+                    href={GOOGLE_PARTNER_SITES_URL}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center gap-1 font-semibold text-sky-600 dark:text-sky-400 hover:underline break-words"
+                  >
+                    <span>{legal.privacy.s2GooglePartnerSitesLabel}</span>
+                    <ExternalLink className="w-3 h-3 shrink-0" />
+                  </a>
                 </li>
                 {legal.privacy.s2Portals.map((portal) => (
                   <li key={portal.url}>

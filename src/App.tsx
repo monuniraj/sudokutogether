@@ -19970,23 +19970,23 @@ export default function App() {
     if (activeLegalRoute) {
       const legalMetaMap: Record<CompliancePageType, { title: string; desc: string; path: string }> = {
         privacy: {
-          title: "Privacy Policy (v1.0.3) — SudokuSync",
-          desc: "Privacy Policy for SudokuSync covering Firebase Authentication, Cloud Firestore, FCM, Google AdSense, Google AdMob SDK, AAID controls, and Google UMP Consent.",
+          title: "Privacy Policy (v1.0.3) — Mo Logic (Sudoku Sync, Block Sync & Memory Sync)",
+          desc: "Privacy Policy for Mo Logic (Sudoku Sync, Block Sync & Memory Sync) covering Firebase Auth, Cloud Firestore, FCM, Google AdSense, AdMob SDK personalized and non-personalized ads, AAID controls, and Google UMP Consent.",
           path: "/privacy",
         },
         terms: {
-          title: "Terms of Service (v1.0.3) — SudokuSync",
-          desc: "Terms of Service, Fair Play policy, Google AdSense & AdMob guidelines, and cloud sync rules for SudokuSync.",
+          title: "Terms of Service (v1.0.3) — Mo Logic (Sudoku Sync, Block Sync & Memory Sync)",
+          desc: "Terms of Service, Fair Play policy, Google AdSense & AdMob guidelines, and cloud sync rules for Mo Logic (Sudoku Sync, Block Sync & Memory Sync).",
           path: "/terms",
         },
         contact: {
-          title: "Contact & Support — SudokuSync",
-          desc: "Contact the SudokuSync team at sudokutogethermode@gmail.com for player support, bug reports, or privacy and data deletion inquiries.",
+          title: "Contact & Support — Mo Logic (Sudoku Sync, Block Sync & Memory Sync)",
+          desc: "Contact the Mo Logic (Sudoku Sync, Block Sync & Memory Sync) team at sudokutogethermode@gmail.com for player support, bug reports, Google UMP consent, or account and data deletion inquiries.",
           path: "/contact",
         },
         about: {
-          title: "About SudokuSync — Real-Time Social Sudoku",
-          desc: "Learn about SudokuSync, deterministic multiplayer rooms, offline-first vault architecture, and classic logic training.",
+          title: "About Mo Logic (Sudoku Sync, Block Sync & Memory Sync)",
+          desc: "Learn about Mo Logic (Sudoku Sync, Block Sync & Memory Sync), classic 9x9 Sudoku across 51/39/30/25 clue tiers, cross-game multiplayer rooms, and 7 Smart Assistants.",
           path: "/about",
         },
       };
