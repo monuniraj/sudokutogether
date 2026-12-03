@@ -19938,7 +19938,9 @@ export default function App() {
       if (el) el.setAttribute("content", value);
     };
     const clearHreflangLinks = () => {
-      document.querySelectorAll('link[data-seo-hreflang="true"]').forEach((el) => el.remove());
+      document
+        .querySelectorAll('link[rel="alternate"][hreflang], link[data-seo-hreflang="true"]')
+        .forEach((el) => el.remove());
     };
     const syncHreflangLinks = (siloDiff: SeoDifficulty, isRootLanding: boolean) => {
       clearHreflangLinks();
@@ -25157,7 +25159,7 @@ export default function App() {
 
         {/* PANE 2: ACTIVE GAMEPLAY ARENA */}
         {currentScreen === "game" && (
-          <div id="game-scroll-container" className={`flex-1 min-h-0 h-full w-full overflow-y-auto overscroll-contain flex flex-col justify-start select-none p-1 sm:p-3 md:p-6 pt-[calc(98px+env(safe-area-inset-top,0px))] pb-[clamp(30px,7.5vh,70px)] lg:pb-16 selection:bg-[#E0F2FE] bg-transparent ${Capacitor.isNativePlatform() ? "touch-none lg:touch-auto" : "touch-pan-y"}`}>
+          <div id="game-scroll-container" className={`flex-1 min-h-0 h-full w-full overflow-y-auto overscroll-contain flex flex-col justify-start select-none p-1 sm:p-3 md:p-6 pt-[calc(98px+env(safe-area-inset-top,0px))] selection:bg-[#E0F2FE] bg-transparent ${Capacitor.isNativePlatform() ? "pb-[clamp(30px,7.5vh,70px)] lg:pb-16 touch-none lg:touch-auto" : "pb-[clamp(76px,11vh,104px)] lg:pb-20 touch-pan-y"}`}>
 
             {/* Main responsive outer layout container - Centers automatically as a unified cohesive block */}
             <div
@@ -27898,7 +27900,7 @@ export default function App() {
             />
           );
 
-          if (Capacitor.isNativePlatform()) {
+          if (Capacitor.isNativePlatform() || isInBlockBoard) {
             return (
               <div className="flex-1 min-h-0 h-full w-full flex flex-col">
                 {blockSyncContentNode}
@@ -27909,32 +27911,32 @@ export default function App() {
           return (
             <div
               id="blocks-web-scroll-container"
-              className={`flex-1 min-h-0 h-full w-full ${
-                isInBlockBoard ? "overflow-y-auto overscroll-y-contain" : "overflow-hidden"
-              } flex flex-col ${darkMode ? "bg-[#141A21]" : "bg-[#F4F8FB]"}`}
+              className={`flex-1 min-h-0 h-full w-full overflow-y-auto overscroll-y-contain flex flex-col ${
+                darkMode ? "bg-[#141A21]" : "bg-[#F4F8FB]"
+              }`}
             >
               <div className="w-full h-full min-h-full shrink-0 flex flex-col">
                 {blockSyncContentNode}
               </div>
-              {isInBlockBoard && (
-                <BlockSyncWebGuide
-                  darkMode={darkMode}
-                  onNavigateHome={() => handleNavigateHome()}
-                  onNavigateLegal={(page) => navigateToScreen(page)}
-                  onNavigateWebPath={(path) => {
-                    if (isBlocksPath(path)) {
-                      navigateToScreen("blocks");
-                    } else {
-                      handleNavigateHome();
-                    }
-                  }}
-                  onScrollToBoard={() =>
-                    document
-                      .getElementById("blocks-web-scroll-container")
-                      ?.scrollTo({ top: 0, behavior: "smooth" })
+              <BlockSyncWebGuide
+                darkMode={darkMode}
+                onNavigateHome={() => handleNavigateHome()}
+                onNavigateLegal={(page) => navigateToScreen(page)}
+                onNavigateWebPath={(path) => {
+                  if (isBlocksPath(path)) {
+                    handleOpenBlockSyncEntry();
+                  } else if (isMemoryPath(path)) {
+                    handleOpenMemorySyncEntry();
+                  } else {
+                    handleNavigateHome();
                   }
-                />
-              )}
+                }}
+                onScrollToBoard={() =>
+                  document
+                    .getElementById("blocks-web-scroll-container")
+                    ?.scrollTo({ top: 0, behavior: "smooth" })
+                }
+              />
             </div>
           );
         })()}

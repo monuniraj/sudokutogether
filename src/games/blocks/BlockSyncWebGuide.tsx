@@ -321,6 +321,13 @@ export const BlockSyncWebGuide: React.FC<BlockSyncWebGuideProps> = ({
               Play Sudoku Sync
             </a>
             <a
+              href="/memory"
+              onClick={(e) => handleLinkClick(e, () => onNavigateWebPath("/memory"))}
+              className="hover:underline text-sky-600 dark:text-sky-400"
+            >
+              Play Memory Sync
+            </a>
+            <a
               href="/about"
               onClick={(e) => handleLinkClick(e, () => onNavigateLegal("about"))}
               className="hover:underline"

@@ -55,10 +55,10 @@ function stripAdsenseScriptTag(html: string): string {
 function buildHreflangTags(difficulty: DifficultySiloConfig['difficulty']): string {
   const links = SEO_LANGUAGES.map((langMeta) => {
     const href = escapeHtml(getSeoCanonicalUrl(langMeta.code, difficulty));
-    return `  <link rel="alternate" hreflang="${escapeHtml(langMeta.htmlLang)}" href="${href}" />`;
+    return `  <link rel="alternate" hreflang="${escapeHtml(langMeta.htmlLang)}" href="${href}" data-seo-hreflang="true" />`;
   });
   const xDefaultHref = escapeHtml(getSeoCanonicalUrl('en', difficulty));
-  links.push(`  <link rel="alternate" hreflang="x-default" href="${xDefaultHref}" />`);
+  links.push(`  <link rel="alternate" hreflang="x-default" href="${xDefaultHref}" data-seo-hreflang="true" />`);
   return links.join('\n');
 }
 
