@@ -4255,11 +4255,7 @@ export const BlockSyncGame: React.FC<BlockSyncGameProps> = ({
   return (
     <main
       id="block-sync-screen"
-      className={`flex-1 min-h-0 h-full w-full overflow-y-auto overscroll-y-contain flex flex-col items-center px-2 sm:px-3 md:px-6 pt-[calc(70px+env(safe-area-inset-top,0px))] ${
-        Capacitor.isNativePlatform()
-          ? "pb-[max(12px,env(safe-area-inset-bottom,0px))]"
-          : "pb-[max(72px,env(safe-area-inset-bottom,0px))]"
-      } select-none transition-colors duration-300 ${darkMode ? "bg-[#141A21] text-slate-100" : "bg-[#F4F8FB] text-[#2C3E50]"
+      className={`flex-1 min-h-0 h-full w-full overflow-y-auto overscroll-y-contain flex flex-col items-center px-2 sm:px-3 md:px-6 pt-[calc(70px+env(safe-area-inset-top,0px))] pb-[max(12px,env(safe-area-inset-bottom,0px))] select-none transition-colors duration-300 ${darkMode ? "bg-[#141A21] text-slate-100" : "bg-[#F4F8FB] text-[#2C3E50]"
         }`}
     >
       <style>{`

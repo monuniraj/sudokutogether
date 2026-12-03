@@ -1,5 +1,4 @@
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { Capacitor } from "@capacitor/core";
 import { motion } from "framer-motion";
 import {
   ArrowLeft,
@@ -2306,9 +2305,8 @@ export const MemoryGameScreen: React.FC<MemoryGameScreenProps> = ({
       return (
         <div className="relative w-full h-full px-1 pb-[14%] flex flex-col items-center justify-center">
           <span
-            className={`font-semibold max-w-full ${wordFontCls} ${
-              isLegacyThirtySixGrid && !isVictoryStageActive ? "scale-[0.92]" : ""
-            } select-none ${darkMode ? "text-slate-100" : "text-[#1E1633]"}`}
+            className={`font-semibold max-w-full ${wordFontCls} ${isLegacyThirtySixGrid && !isVictoryStageActive ? "scale-[0.92]" : ""
+              } select-none ${darkMode ? "text-slate-100" : "text-[#1E1633]"}`}
           >
             {localizedLabel}
           </span>
@@ -2552,7 +2550,7 @@ export const MemoryGameScreen: React.FC<MemoryGameScreenProps> = ({
       }}
       className={`relative flex-1 min-h-0 h-full w-full flex flex-col items-center px-3 sm:px-5 ${isEndGameCanvasActive
         ? "overflow-x-hidden overflow-y-hidden pt-[calc(82px+env(safe-area-inset-top,0px))] pb-1"
-        : `overflow-y-auto overscroll-y-contain pt-[calc(70px+env(safe-area-inset-top,0px))] ${Capacitor.isNativePlatform() ? "pb-[max(14px,env(safe-area-inset-bottom,0px))]" : "pb-[max(72px,env(safe-area-inset-bottom,0px))]"}`
+        : "overflow-y-auto overscroll-y-contain pt-[calc(70px+env(safe-area-inset-top,0px))] pb-[max(14px,env(safe-area-inset-bottom,0px))]"
         } select-none transition-colors duration-500 ${isCleanCanvas
           ? darkMode
             ? "bg-[#161B24] text-slate-100"

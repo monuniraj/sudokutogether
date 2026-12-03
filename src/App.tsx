@@ -25194,7 +25194,7 @@ export default function App() {
 
         {/* PANE 2: ACTIVE GAMEPLAY ARENA */}
         {currentScreen === "game" && (
-          <div id="game-scroll-container" className={`flex-1 min-h-0 h-full w-full overflow-y-auto overscroll-contain flex flex-col justify-start select-none p-1 sm:p-3 md:p-6 pt-[calc(98px+env(safe-area-inset-top,0px))] selection:bg-[#E0F2FE] bg-transparent ${Capacitor.isNativePlatform() ? "pb-[clamp(30px,7.5vh,70px)] lg:pb-16 touch-none lg:touch-auto" : "pb-[clamp(76px,11vh,104px)] lg:pb-20 touch-pan-y"}`}>
+          <div id="game-scroll-container" className={`flex-1 min-h-0 h-full w-full overflow-y-auto overscroll-contain flex flex-col justify-start select-none p-1 sm:p-3 md:p-6 pt-[calc(98px+env(safe-area-inset-top,0px))] pb-[clamp(30px,7.5vh,70px)] lg:pb-16 selection:bg-[#E0F2FE] bg-transparent ${Capacitor.isNativePlatform() ? "touch-none lg:touch-auto" : "touch-pan-y"}`}>
 
             {/* Main responsive outer layout container - Centers automatically as a unified cohesive block */}
             <div
