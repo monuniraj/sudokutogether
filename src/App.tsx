@@ -23920,13 +23920,30 @@ export default function App() {
             `}</style>
 
             {/* Inner Wrapper filling full available content height below 98px header + fade-skirt */}
-            <div className="w-full flex-1 min-h-full flex flex-col items-center px-3 sm:px-4 md:px-5 shrink-0" id="home-screen-inner-wrapper">
+            <div
+              className={`w-full flex flex-col items-center px-3 sm:px-4 md:px-5 shrink-0 ${
+                Capacitor.isNativePlatform() ? "flex-1 min-h-full" : ""
+              }`}
+              id="home-screen-inner-wrapper"
+            >
 
               {/* Center column container: 3-zone vertical stack (Top Anchor, Center 3D Showcase, Bottom Anchor) */}
-              <div className="w-full max-w-sm mx-auto flex-1 min-h-0 flex flex-col justify-between font-sans" id="home-screen-inner-container">
+              <div
+                className={`w-full mx-auto flex flex-col font-sans ${
+                  Capacitor.isNativePlatform()
+                    ? "max-w-sm flex-1 min-h-0 justify-between"
+                    : "max-w-sm md:max-w-md justify-start gap-5 sm:gap-6"
+                }`}
+                id="home-screen-inner-container"
+              >
 
                 {/* ZONE 1 — TOP ANCHOR: Guest banner (if guest) + Equal-height Twin-Capsule Row */}
-                <div id="home-zone-1-top" className="w-full shrink-0 flex flex-col gap-2.5 pt-4 sm:pt-5">
+                <div
+                  id="home-zone-1-top"
+                  className={`w-full shrink-0 flex flex-col ${
+                    Capacitor.isNativePlatform() ? "gap-2.5 pt-4 sm:pt-5" : "gap-3 pt-4 sm:pt-6"
+                  }`}
+                >
                   {/* 👤 ISOLATED GUEST BANNER PILL */}
                   {isGuestSession && (
                     <GuestBannerPill onConnectGoogle={handleConnectGoogle} darkMode={darkMode} isOnline={isOnline} />
@@ -24195,7 +24212,14 @@ export default function App() {
                   const homeVariantOrder: readonly SudokuVariant[] = ["classic", "color", "abc"];
 
                   return (
-                    <div id="home-zone-2-showcase" className="w-full flex-1 flex flex-col items-center justify-center gap-3 min-h-0 py-2 select-none">
+                    <div
+                      id="home-zone-2-showcase"
+                      className={`w-full flex flex-col items-center justify-center gap-3 select-none ${
+                        Capacitor.isNativePlatform()
+                          ? "flex-1 min-h-0 py-2"
+                          : "shrink-0 pt-5 pb-3 sm:pt-6 sm:pb-4"
+                      }`}
+                    >
                       <button
                         type="button"
                         id="home-sudoku-3d-showcase"
@@ -24269,8 +24293,12 @@ export default function App() {
                           setShowDifficultySheet(true);
                         }}
                         style={{
-                          width: "clamp(172px, 25.5dvh, 222px)",
-                          height: "clamp(172px, 25.5dvh, 222px)",
+                          width: Capacitor.isNativePlatform()
+                            ? "clamp(172px, 25.5dvh, 222px)"
+                            : "clamp(168px, min(46vw, 24dvh), 208px)",
+                          height: Capacitor.isNativePlatform()
+                            ? "clamp(172px, 25.5dvh, 222px)"
+                            : "clamp(168px, min(46vw, 24dvh), 208px)",
                           perspective: "880px",
                           touchAction: ENABLE_COLOR_SUDOKU ? "pan-y" : undefined,
                         }}
@@ -24667,7 +24695,14 @@ export default function App() {
                 })()}
 
                 {/* ZONE 3 — BOTTOM ANCHOR: Resume/Multiplayer, Play New Game & Mo Logic Shelf */}
-                <div id="home-zone-3-bottom" className="w-full shrink-0 flex flex-col gap-2.5 sm:gap-3 pb-5 sm:pb-7">
+                <div
+                  id="home-zone-3-bottom"
+                  className={`w-full shrink-0 flex flex-col ${
+                    Capacitor.isNativePlatform()
+                      ? "gap-2.5 sm:gap-3 pb-5 sm:pb-7"
+                      : "gap-3 sm:gap-3.5 pb-6 sm:pb-10"
+                  }`}
+                >
                 {/* 🔄 RESUME SOLO & MULTIPLAYER SIDE-BY-SIDE GRID - Adhering to the 'Zen' Design System */}
                 <div className="w-full grid grid-cols-2 gap-3.5 select-none shrink-0" id="solo-multiplayer-split-container">
                   {/* Left Button ('Resume' when active session exists, 'Review' when completed, or strictly disabled 'Resume' in zero state) */}
