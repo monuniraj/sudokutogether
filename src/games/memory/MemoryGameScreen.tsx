@@ -22,6 +22,7 @@ import {
 import { getGridColumnsForConfig, MEMORY_CARD_ITEMS } from "./cardPacks";
 import { getLocalizedMemoryItemLabel, getMemoryWordCardFontClass } from "./cardPackLabels";
 import { playMoAirDewClick } from "../../utils/soundEffects";
+import { trackGameEvent } from "../../utils/analytics";
 import {
   playMemoryCardCascadeFlip,
   playMemoryCardSettleCue,
@@ -1200,6 +1201,9 @@ const MemoryHowToPlayVisualDemo: React.FC<MemoryHowToPlayVisualDemoProps> = ({
   );
 };
 
+let lastMemoryStartAnalyticsKey = "";
+let lastMemoryStartAnalyticsAt = 0;
+
 export const MemoryGameScreen: React.FC<MemoryGameScreenProps> = ({
   uid = null,
   config,
@@ -1286,6 +1290,8 @@ export const MemoryGameScreen: React.FC<MemoryGameScreenProps> = ({
   finalePhaseRef.current = finalePhase;
   const submittedRoomRunKeyRef = useRef<string | null>(null);
   const submittedDailyRunKeyRef = useRef<string | null>(null);
+  const lastTrackedMemoryStartKeyRef = useRef<string | null>(null);
+  const lastTrackedMemoryCompleteKeyRef = useRef<string | null>(null);
   const preRunBestRecordRef = useRef<MemoryModeBestRecord | null>(null);
   const preRunTodayBestRef = useRef<MemoryTodayBestSnapshot | null>(null);
   const midGameNewBestTriggeredRef = useRef<boolean>(false);
@@ -1406,6 +1412,63 @@ export const MemoryGameScreen: React.FC<MemoryGameScreenProps> = ({
     submittedRoomRunKeyRef.current = null;
     setRoomSubmissionState(null);
   }, [activeRoom?.roomCode, config.seed]);
+
+  // Analytics: log match start once per active non-review run
+  useEffect(() => {
+    if (reviewMode) return;
+    const mode = config.isDaily ? "daily" : `${config.mode}_${config.gridSize}`;
+    const startKey = `${uid ?? "guest"}:${activeRoom?.roomCode ?? "solo"}:${config.isDaily ? config.dailyDateKey ?? "daily" : "std"}:${mode}:${String(config.seed)}`;
+    const nowMs = Date.now();
+    if (
+      lastTrackedMemoryStartKeyRef.current === startKey ||
+      (lastMemoryStartAnalyticsKey === startKey && nowMs - lastMemoryStartAnalyticsAt < 1500)
+    ) {
+      return;
+    }
+    lastTrackedMemoryStartKeyRef.current = startKey;
+    lastMemoryStartAnalyticsKey = startKey;
+    lastMemoryStartAnalyticsAt = nowMs;
+    trackGameEvent("game_start", {
+      game: "memory",
+      mode,
+      is_multiplayer: Boolean(activeRoom),
+    });
+  }, [
+    reviewMode,
+    uid,
+    activeRoom,
+    config.isDaily,
+    config.dailyDateKey,
+    config.mode,
+    config.gridSize,
+    config.seed,
+  ]);
+
+  // Analytics: log match completion once per finished non-review run
+  useEffect(() => {
+    if (reviewMode || !engine.isComplete || !engine.runSummary) return;
+    const summary = engine.runSummary;
+    const completeKey = `${activeRoom?.roomCode ?? "solo"}:${String(config.seed)}:${summary.completedAt}`;
+    if (lastTrackedMemoryCompleteKeyRef.current === completeKey) return;
+    lastTrackedMemoryCompleteKeyRef.current = completeKey;
+    trackGameEvent("game_complete", {
+      game: "memory",
+      mode: config.isDaily ? "daily" : `${config.mode}_${config.gridSize}`,
+      outcome: engine.isTimeUp ? "loss" : "win",
+      score_or_seconds: Math.max(0, Math.round(summary.score)),
+      is_multiplayer: Boolean(activeRoom),
+    });
+  }, [
+    reviewMode,
+    engine.isComplete,
+    engine.runSummary,
+    engine.isTimeUp,
+    activeRoom,
+    config.isDaily,
+    config.mode,
+    config.gridSize,
+    config.seed,
+  ]);
 
   // Deferred 300ms multiplayer score submission so 60fps victory wave never drops frames
   useEffect(() => {

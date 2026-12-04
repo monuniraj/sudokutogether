@@ -22,6 +22,7 @@ import {
   type SudokuBoardStyle,
 } from "./components/modals/SudokuThemeModal";
 import { initAdMob, showInterstitialBetweenMatches, showRewardedHintAd, isDailyAdCapReached } from "./services/adMobService";
+import { trackGameEvent } from "./utils/analytics";
 import { ShareActionWrapper } from "./components/share/ShareActionWrapper";
 import { GuestBannerPill } from "./components/auth/GuestBannerPill";
 import { DailyChallengeCard, type DailyChallengeLaunchPayload } from "./features/dailyChallenge/components/DailyChallengeCard";
@@ -1968,7 +1969,7 @@ const shareOrCopyContent = async (
   url: string,
   onCopySuccess: (msg: string) => void,
   onCopyFailure: (msg: string) => void
-) => {
+): Promise<"native_share" | "clipboard" | null> => {
   const fullText = `${text}\n${url}`;
 
   if (Capacitor.isNativePlatform()) {
@@ -1979,7 +1980,7 @@ const shareOrCopyContent = async (
         url: url,
         dialogTitle: title
       });
-      return;
+      return "native_share";
     } catch (e) {
       console.log("Capacitor native share failed/dismissed, falling back to copy:", e);
     }
@@ -1990,11 +1991,11 @@ const shareOrCopyContent = async (
         text: text,
         url: url
       });
-      return;
+      return "native_share";
     } catch (e) {
       if (e instanceof Error && e.name === "AbortError") {
         console.log("Web share action aborted by user");
-        return;
+        return null;
       }
       console.log("Web share failed, falling back to copy:", e);
     }
@@ -2004,8 +2005,10 @@ const shareOrCopyContent = async (
   const copied = await copyToClipboard(fullText);
   if (copied) {
     onCopySuccess("Challenge link & message copied! Share with your friends.");
+    return "clipboard";
   } else {
     onCopyFailure("Failed to copy challenge link.");
+    return null;
   }
 };
 
@@ -2107,8 +2110,8 @@ export default function App() {
     setTimeout(() => setCopiedText(null), 2500);
   };
 
-  const shareAppContent = async (title: string, text: string, url: string) => {
-    await shareOrCopyContent(title, text, url, showCopiedToast, showCopiedToast);
+  const shareAppContent = async (title: string, text: string, url: string): Promise<"native_share" | "clipboard" | null> => {
+    return shareOrCopyContent(title, text, url, showCopiedToast, showCopiedToast);
   };
 
   const isIOSDevice = typeof window !== "undefined" && (/iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1));
@@ -10622,6 +10625,15 @@ export default function App() {
       selectedCreateRoomGameRef.current = "sudoku";
       // Register participant in challenge results (forceJoin bypasses stale closure guards)
       registerChallengeJoin(roomCode, true);
+      trackSudokuStartOnce(
+        `mp-join:${roomCode}:${seed}`,
+        isDailyRoom
+          ? `daily_${diff.toLowerCase()}`
+          : rData.gameMode === "custom"
+            ? `custom_${diff.toLowerCase()}`
+            : `${resolvedRoomVariant}_${diff.toLowerCase()}`,
+        true
+      );
 
       // Navigate to game view immediately
       navigateToScreen("game");
@@ -13875,11 +13887,14 @@ export default function App() {
     }
     const senderName = getActiveDisplayName();
     const shareUrl = `${getChallengeBaseUrl()}?room=${room.roomCode}&game=memory&sender=${encodeURIComponent(senderName)}`;
-    await shareAppContent(
+    const shareMethod = await shareAppContent(
       "Memory Sync",
       `Join my Memory Sync (${room.mode}) room! Room #${room.roomCode}`,
       shareUrl
     );
+    if (shareMethod) {
+      trackGameEvent("room_shared", { game: "memory", share_method: shareMethod });
+    }
   };
 
   useEffect(() => {
@@ -14126,6 +14141,17 @@ export default function App() {
   }, [currentScreen, showGameOverModal, boardState?.isGameOver, isTimerPaused]);
 
   const hasTriggeredGameOverRef = useRef(false);
+  const lastTrackedSudokuStartKeyRef = useRef<string | null>(null);
+  const lastTrackedSudokuCompleteKeyRef = useRef<string | null>(null);
+  const trackSudokuStartOnce = useCallback((key: string, mode: string, isMultiplayer: boolean) => {
+    if (lastTrackedSudokuStartKeyRef.current === key) return;
+    lastTrackedSudokuStartKeyRef.current = key;
+    trackGameEvent("game_start", {
+      game: "sudoku",
+      mode,
+      is_multiplayer: isMultiplayer,
+    });
+  }, []);
   const gameOverTimeoutRef = useRef<NodeJS.Timeout | null>(null);
   const victoryWaveTimeoutRef = useRef<NodeJS.Timeout | null>(null);
   const abcGatherTimeoutRef = useRef<NodeJS.Timeout | null>(null);
@@ -14965,7 +14991,13 @@ export default function App() {
         ? t("blocks_share_invite_msg", { mode: blocksModeLabel })
         : t("shareInviteMessage");
 
-    await shareOrCopyContent(shareTitle, shareText, chalUrl, showCopiedToast, showCopiedToast);
+    const shareMethod = await shareOrCopyContent(shareTitle, shareText, chalUrl, showCopiedToast, showCopiedToast);
+    if (shareMethod) {
+      trackGameEvent("room_shared", {
+        game: isMemoryShare ? "memory" : isBlocksShare ? "blocks" : "sudoku",
+        share_method: shareMethod,
+      });
+    }
   };
 
   // JIT Canonical Room Provisioner: Verified-Once, Cached-Forever Architecture
@@ -15148,7 +15180,10 @@ export default function App() {
     }
     const shareText = `${currentProfileName} solved a Sudoku puzzle in ${formattedTime} on ${difficulty}! Think you can beat this? Try here:`;
 
-    await shareAppContent("SudokuSync", shareText, challengeLink);
+    const shareMethod = await shareAppContent("SudokuSync", shareText, challengeLink);
+    if (shareMethod) {
+      trackGameEvent("room_shared", { game: "sudoku", share_method: shareMethod });
+    }
   };
 
   const executeHistoryShareAction = async () => {
@@ -15219,7 +15254,10 @@ export default function App() {
     const formattedTime = formatTimer(historyChallengeGame.timeSec);
     const shareText = `${currentProfileName} completed a SudokuSync match in ${formattedTime} on ${historyChallengeGame.difficulty} level! Think you can beat this? Try here:`;
 
-    await shareAppContent("SudokuSync", shareText, challengeLink);
+    const shareMethod = await shareAppContent("SudokuSync", shareText, challengeLink);
+    if (shareMethod) {
+      trackGameEvent("room_shared", { game: "sudoku", share_method: shareMethod });
+    }
   };
 
   const shareChallengeLink = async (
@@ -15296,7 +15334,13 @@ export default function App() {
           ? t("blocks_share_invite_msg", { mode: blocksModeLabel })
           : defaultSudokuInviteText);
 
-    await shareAppContent(shareTitle, shareText, chalUrl);
+    const shareMethod = await shareAppContent(shareTitle, shareText, chalUrl);
+    if (shareMethod) {
+      trackGameEvent("room_shared", {
+        game: isMemoryShare ? "memory" : isBlocksShare ? "blocks" : "sudoku",
+        share_method: shareMethod,
+      });
+    }
   };
 
   const executePendingChallengeShareAction = async (challengeCard: any) => {
@@ -15313,7 +15357,10 @@ export default function App() {
     }
     const shareText = t("shareInviteMessage");
 
-    await shareAppContent("SudokuSync", shareText, chalUrl);
+    const shareMethod = await shareAppContent("SudokuSync", shareText, chalUrl);
+    if (shareMethod) {
+      trackGameEvent("room_shared", { game: "sudoku", share_method: shareMethod });
+    }
     setSharingPendingChallenge(null);
   };
 
@@ -15991,6 +16038,11 @@ export default function App() {
       setShowGameOverModal(false);
       setIsVictoryActive(false);
       setGameSessionKey(getNextGameSessionKey());
+      trackSudokuStartOnce(
+        `daily-mp-host:${activeRoomCode}:${lastSessionKeyRef.current}`,
+        `daily_${masterBoardDifficulty.toLowerCase()}`,
+        true
+      );
       setTimeout(() => playKalimbaRevealSound(getAudioCtx(), soundEffects), 150);
 
       setDoc(doc(db, "rooms", activeRoomCode), {
@@ -16485,6 +16537,7 @@ export default function App() {
         expiresAt: 0
       });
       console.log(`[Firestore] Dispatched real-time invite to player ${targetPlayerId} (orig: ${playerId}) for canonical room ${activeRoomCode}`);
+      trackGameEvent("room_shared", { game: resolvedInviteGame, share_method: "invite_sent" });
     } catch (err) {
       console.error("[Firestore] Failed to dispatch invite:", err);
     }
@@ -16604,6 +16657,29 @@ export default function App() {
     const finalMistakes = mistakesOverride !== undefined
       ? mistakesOverride
       : (activeBoard ? activeBoard.currentMistakesCount : 0);
+
+    const completeKey = `${gameSessionKey}:${finalGameId}:${gameSeed}`;
+    if (lastTrackedSudokuCompleteKeyRef.current !== completeKey) {
+      lastTrackedSudokuCompleteKeyRef.current = completeKey;
+      const isDailyRun = Boolean(
+        isDailyBoardContextRef.current ||
+        isDailyRoomRef.current ||
+        activeBoard?.gameMode === "daily"
+      );
+      const isCustomRun = activeBoard?.gameMode === "custom";
+      const sudokuCompleteMode = isDailyRun
+        ? `daily_${difficulty.toLowerCase()}`
+        : isCustomRun
+          ? `custom_${difficulty.toLowerCase()}`
+          : `${resolveSudokuVariant(activeBoard?.variant)}_${difficulty.toLowerCase()}`;
+      trackGameEvent("game_complete", {
+        game: "sudoku",
+        mode: sudokuCompleteMode,
+        outcome: isWon ? "win" : "loss",
+        score_or_seconds: Math.max(0, Math.round(sessionSeconds)),
+        is_multiplayer: Boolean(challengeMode || isDailyRoomRef.current),
+      });
+    }
 
     // Evaluate Personal Best qualification based on industry standard rules:
     // 1. Any completed game within standard 3-mistake limit (< 3 errors: 0, 1, or 2 mistakes) MUST qualify.
@@ -19753,6 +19829,11 @@ export default function App() {
     setAbcFinaleState(prev => ({ phase: "idle", reviewMode: false, burstKey: prev.burstKey }));
     setIsVictoryActive(false);
     setGameSessionKey(nextSessionKey);
+    const resolvedVar = resolveSudokuVariant(variantOverride);
+    const sudokuStartMode = gameModeOverride === "custom"
+      ? `custom_${level.toLowerCase()}`
+      : `${resolvedVar}_${level.toLowerCase()}`;
+    trackSudokuStartOnce(`gen:${nextSessionKey}:${seed}`, sudokuStartMode, isChallengeSession);
     setTimeout(() => playKalimbaRevealSound(getAudioCtx(), soundEffects), 150);
 
     // Also update current active challenge states if this started a challenge
@@ -19865,6 +19946,10 @@ export default function App() {
     setEditorialDifficulty(lvl as SeoDifficulty);
     if (!options?.editorialOnly) {
       setDifficulty(lvl);
+      trackGameEvent("mode_selected", {
+        game: "sudoku",
+        mode: `${resolveSudokuVariant(options?.variant ?? sudokuVariant)}_${lvl.toLowerCase()}`,
+      });
     }
 
     const hasInviteParams = (() => {
@@ -20242,6 +20327,17 @@ export default function App() {
     setAbcFinaleState(prev => ({ phase: "idle", reviewMode: false, burstKey: prev.burstKey }));
     setIsVictoryActive(false);
     setGameSessionKey(nextSessionKey);
+    const restartMode =
+      dailyChallengeActiveDateRef.current || isDailyRoomRef.current
+        ? `daily_${(boardState.difficulty || difficulty).toLowerCase()}`
+        : boardState.gameMode === "custom"
+          ? `custom_${(boardState.difficulty || difficulty).toLowerCase()}`
+          : `${resolveSudokuVariant(boardState.variant)}_${(boardState.difficulty || difficulty).toLowerCase()}`;
+    trackSudokuStartOnce(
+      `restart:${nextSessionKey}:${boardState.seed ?? 0}`,
+      restartMode,
+      Boolean(challengeMode || isDailyRoomRef.current)
+    );
     setTimeout(() => playKalimbaRevealSound(getAudioCtx(), soundEffects), 150);
 
     // Update room progress in Firestore if active in online challenge mode
@@ -21073,7 +21169,15 @@ export default function App() {
     setIsTimerPaused(false);
     setShowGameOverModal(false);
     setIsVictoryActive(false);
-    setGameSessionKey(getNextGameSessionKey());
+    const nextDailySoloKey = getNextGameSessionKey();
+    setGameSessionKey(nextDailySoloKey);
+    if (!payload.reviewOnly) {
+      trackSudokuStartOnce(
+        `daily-solo:${payload.date}:${nextDailySoloKey}`,
+        `daily_${mappedUiDifficulty.toLowerCase()}`,
+        false
+      );
+    }
 
     dailyChallengeDifficultyRef.current = payload.difficulty;
     setDailyChallengeDifficulty(payload.difficulty);
@@ -24261,12 +24365,15 @@ export default function App() {
                             ) {
                               homeShowcasePointerRef.current.swiped = true;
                               homeShowcasePointerRef.current.moved = true;
-                              setSudokuVariant((prev) => {
-                                const curIdx = homeVariantOrder.indexOf(resolveSudokuVariant(prev));
-                                const safeIdx = curIdx >= 0 ? curIdx : 0;
-                                return dx < 0
-                                  ? homeVariantOrder[(safeIdx + 1) % homeVariantOrder.length]
-                                  : homeVariantOrder[(safeIdx + homeVariantOrder.length - 1) % homeVariantOrder.length];
+                              const curIdx = homeVariantOrder.indexOf(resolveSudokuVariant(sudokuVariant));
+                              const safeIdx = curIdx >= 0 ? curIdx : 0;
+                              const nextVariant = dx < 0
+                                ? homeVariantOrder[(safeIdx + 1) % homeVariantOrder.length]
+                                : homeVariantOrder[(safeIdx + homeVariantOrder.length - 1) % homeVariantOrder.length];
+                              setSudokuVariant(nextVariant);
+                              trackGameEvent("mode_selected", {
+                                game: "sudoku",
+                                mode: `${nextVariant}_${difficulty.toLowerCase()}`,
                               });
                               triggerHapticTap(vibrations);
                             }
@@ -24674,6 +24781,10 @@ export default function App() {
                                     playClickSound();
                                     triggerHapticTap(vibrations);
                                     setSudokuVariant(variantOption);
+                                    trackGameEvent("mode_selected", {
+                                      game: "sudoku",
+                                      mode: `${variantOption}_${difficulty.toLowerCase()}`,
+                                    });
                                   }
                                 }}
                                 className={`h-1.5 rounded-full border-0 p-0 transition-all duration-200 cursor-pointer ${
@@ -27908,6 +28019,10 @@ export default function App() {
                 if (prevCode && prevCode !== nextCode) {
                   leaveSecondaryMultiplayerRoom("blocks", prevCode);
                 }
+                trackGameEvent("mode_selected", {
+                  game: "blocks",
+                  mode: cfg.isDaily ? "daily" : cfg.mode,
+                });
                 setActiveBlockSyncRoom(cfg.multiplayerRoom ?? null);
                 setActiveBlockSyncConfig(cfg);
               }}
@@ -28108,6 +28223,10 @@ export default function App() {
               soundEffects={soundEffects}
               vibrations={vibrations}
               onStartGame={(cfg) => {
+                trackGameEvent("mode_selected", {
+                  game: "memory",
+                  mode: cfg.isDaily ? "daily" : `${cfg.mode}_${cfg.gridSize}`,
+                });
                 launchMemoryBoard(cfg);
               }}
               onOpenMultiplayer={() => {
@@ -29946,6 +30065,11 @@ export default function App() {
               pendingAutoNotesSessionRef.current = null;
               setIsVictoryActive(false);
               setGameSessionKey(getNextGameSessionKey());
+              trackSudokuStartOnce(
+                `daily-mp-rematch:${roomCode}:${lastSessionKeyRef.current}`,
+                `daily_${mappedDiff.toLowerCase()}`,
+                true
+              );
               setTimeout(() => playKalimbaRevealSound(getAudioCtx(), soundEffects), 150);
 
               registerChallengeJoin(roomCode, true);

@@ -26,6 +26,7 @@ import {
   stopSustainedBlocksAudio,
 } from "./blocksAudio";
 import { isHapticsEnabled, setGlobalHapticsEnabled } from "../../utils/haptics";
+import { trackGameEvent } from "../../utils/analytics";
 import { Language } from "../../i18n/translations";
 import { useTranslation } from "../../i18n/useTranslation";
 import {
@@ -122,6 +123,8 @@ const SUBGRID_SIZE = 3;
 const TRAY_SLOT_COUNT = 3;
 const TRAY_BASE_CELL_PX = 42;
 const TRAY_BASE_GAP_PX = 5;
+let lastBlocksStartAnalyticsKey = "";
+let lastBlocksStartAnalyticsAt = 0;
 
 const POINTS_PER_PLACED_SQUARE = 10;
 const POINTS_PER_CLEARED_GROUP = 100;
@@ -2525,6 +2528,8 @@ export const BlockSyncGame: React.FC<BlockSyncGameProps> = ({
     )
   );
   const matchRecordedForCurrentRunRef = useRef<boolean>(false);
+  const runAnalyticsSeqRef = useRef<number>(1);
+  const lastTrackedBlocksStartKeyRef = useRef<string | null>(null);
   const hasPlacedPieceInRunRef = useRef<boolean>(
     Boolean(
       (restoredSession && restoredSession.score > 0) ||
@@ -3151,6 +3156,16 @@ export const BlockSyncGame: React.FC<BlockSyncGameProps> = ({
 
       if (!matchRecordedForCurrentRunRef.current) {
         matchRecordedForCurrentRunRef.current = true;
+        trackGameEvent("game_complete", {
+          game: "blocks",
+          mode:
+            !activeRoom && launchConfigRef.current?.isDaily
+              ? "daily"
+              : effectiveModeRef.current,
+          outcome: "game_over",
+          score_or_seconds: Math.max(0, Math.round(finalScore)),
+          is_multiplayer: Boolean(activeRoom),
+        });
         const percentile = calculateBlockSyncPercentile(finalScore).higherThanPercent;
         const cappedStandingRows = (() => {
           if (!activeRoom || mergedStandingsForHistory.length === 0) return [];
@@ -3548,6 +3563,28 @@ export const BlockSyncGame: React.FC<BlockSyncGameProps> = ({
     finalizeGameOver,
   ]);
 
+  const emitBlocksGameStart = useCallback((seq: number) => {
+    const activeRoom = multiplayerRoomRef.current;
+    const isDaily = Boolean(!activeRoom && launchConfigRef.current?.isDaily);
+    const mode = isDaily ? "daily" : effectiveModeRef.current;
+    const key = `${uidRef.current ?? "guest"}:${activeRoom?.roomCode ?? (isDaily ? launchConfigRef.current?.dailyDateKey ?? "daily" : "solo")}:${mode}:${seq}`;
+    const nowMs = Date.now();
+    if (
+      lastTrackedBlocksStartKeyRef.current === key ||
+      (lastBlocksStartAnalyticsKey === key && nowMs - lastBlocksStartAnalyticsAt < 1500)
+    ) {
+      return;
+    }
+    lastTrackedBlocksStartKeyRef.current = key;
+    lastBlocksStartAnalyticsKey = key;
+    lastBlocksStartAnalyticsAt = nowMs;
+    trackGameEvent("game_start", {
+      game: "blocks",
+      mode,
+      is_multiplayer: Boolean(activeRoom),
+    });
+  }, []);
+
   const handlePlayAgain = useCallback(() => {
     const activeRoom = multiplayerRoomRef.current;
     stopSustainedBlocksAudio(0.05);
@@ -3634,6 +3671,9 @@ export const BlockSyncGame: React.FC<BlockSyncGameProps> = ({
     setDragState(null);
     setGameOverSummary(null);
 
+    runAnalyticsSeqRef.current += 1;
+    emitBlocksGameStart(runAnalyticsSeqRef.current);
+
     if (!reducedMotion) {
       setTrayDealState((prev) => ({ key: prev.key + 1, shouldAnimate: false }));
       playBlocksBoardOpenChime(soundOnRef.current);
@@ -3646,6 +3686,7 @@ export const BlockSyncGame: React.FC<BlockSyncGameProps> = ({
     clearFeedbackTimer,
     clearHoverPreview,
     clearReturnTimer,
+    emitBlocksGameStart,
     reducedMotion,
   ]);
 
@@ -3653,6 +3694,16 @@ export const BlockSyncGame: React.FC<BlockSyncGameProps> = ({
   const roomIdentityKey = multiplayerRoom
     ? `${multiplayerRoom.roomCode}:${multiplayerRoom.roomSeed}:${multiplayerRoom.mode}:${multiplayerRoom.undoAllowed ? 1 : 0}:${multiplayerRoom.timeLimitSec}`
     : "solo";
+
+  useEffect(() => {
+    emitBlocksGameStart(runAnalyticsSeqRef.current);
+  }, [
+    roomIdentityKey,
+    launchConfig?.isDaily,
+    launchConfig?.dailyDateKey,
+    effectiveMode,
+    emitBlocksGameStart,
+  ]);
   const prevRoomIdentityKeyRef = useRef<string>(roomIdentityKey);
   useEffect(() => {
     if (prevRoomIdentityKeyRef.current === roomIdentityKey) return;
