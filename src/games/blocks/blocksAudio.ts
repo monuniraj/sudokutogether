@@ -30,16 +30,16 @@ export function getBlocksAudioContext(): AudioContext | null {
       if (!AudioCtx) return null;
       const ctx = new AudioCtx();
       const masterGain = ctx.createGain();
-      masterGain.gain.value = 0.85;
+      masterGain.gain.value = 1.05;
 
       // Master bus soft compressor prevents multi-note marimba clipping on loud speakers
       if (typeof ctx.createDynamicsCompressor === "function") {
         const compressor = ctx.createDynamicsCompressor();
-        compressor.threshold.setValueAtTime(-14, ctx.currentTime);
-        compressor.knee.setValueAtTime(16, ctx.currentTime);
-        compressor.ratio.setValueAtTime(4, ctx.currentTime);
-        compressor.attack.setValueAtTime(0.003, ctx.currentTime);
-        compressor.release.setValueAtTime(0.14, ctx.currentTime);
+        compressor.threshold.setValueAtTime(-10, ctx.currentTime);
+        compressor.knee.setValueAtTime(12, ctx.currentTime);
+        compressor.ratio.setValueAtTime(4.5, ctx.currentTime);
+        compressor.attack.setValueAtTime(0.002, ctx.currentTime);
+        compressor.release.setValueAtTime(0.12, ctx.currentTime);
         masterGain.connect(compressor);
         compressor.connect(ctx.destination);
       } else {

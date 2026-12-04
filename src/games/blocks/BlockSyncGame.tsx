@@ -1045,9 +1045,14 @@ function getTrayPieceScale(
 }
 
 function getDragVisualCenter(drag: ActiveDragState): { x: number; y: number } {
-  // Lift piece above fingertip on touch devices so target cells stay visible
-  const touchLiftOffset =
-    drag.pointerType === "touch" ? Math.max(48, drag.boardCellPitch * 1.25) : 0;
+  // Lift piece cleanly above thumb on touch devices based on piece height
+  let touchLiftOffset = 0;
+  if (drag.pointerType === "touch") {
+    const pieceRows = Math.max(1, drag.piece.shape.length);
+    const pieceHalfHeight = (pieceRows * drag.boardCellPitch) / 2;
+    const bottomClearance = Math.max(52, drag.boardCellPitch * 1.35);
+    touchLiftOffset = pieceHalfHeight + bottomClearance;
+  }
   return {
     x: drag.clientX,
     y: drag.clientY - touchLiftOffset,
@@ -1104,7 +1109,7 @@ function playSiliconeLiftSound(soundEnabled = true): void {
     osc.frequency.exponentialRampToValueAtTime(360, now + 0.042);
 
     gain.gain.setValueAtTime(0.0001, now);
-    gain.gain.linearRampToValueAtTime(0.1, now + 0.005);
+    gain.gain.linearRampToValueAtTime(0.16, now + 0.005);
     gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.048);
 
     osc.connect(gain);
@@ -1120,10 +1125,10 @@ function playSiliconeLiftSound(soundEnabled = true): void {
     airOsc.frequency.exponentialRampToValueAtTime(580, now + 0.028);
 
     airFilter.type = "lowpass";
-    airFilter.frequency.setValueAtTime(760, now);
+    airFilter.frequency.setValueAtTime(1050, now);
 
     airGain.gain.setValueAtTime(0.0001, now);
-    airGain.gain.linearRampToValueAtTime(0.035, now + 0.004);
+    airGain.gain.linearRampToValueAtTime(0.06, now + 0.004);
     airGain.gain.exponentialRampToValueAtTime(0.0001, now + 0.032);
 
     airOsc.connect(airFilter);
@@ -1180,50 +1185,74 @@ function playSiliconeThudSound(soundEnabled = true, isDucked = false): void {
   try {
     const now = ctx.currentTime;
     const output = getBlocksAudioOutput(ctx);
-    const duckMultiplier = isDucked ? 0.68 : 1;
+    const duckMultiplier = isDucked ? 0.72 : 1;
 
-    // Warm low-end silicone body thud calibrated for phone & laptop speakers
+    // 1. Warm Silicone Body calibrated for small phone speakers
     const bodyOsc = ctx.createOscillator();
     const bodyGain = ctx.createGain();
     bodyOsc.type = "sine";
-    bodyOsc.frequency.setValueAtTime(175, now);
-    bodyOsc.frequency.exponentialRampToValueAtTime(70, now + 0.088);
+    bodyOsc.frequency.setValueAtTime(215, now);
+    bodyOsc.frequency.exponentialRampToValueAtTime(92, now + 0.095);
 
     bodyGain.gain.setValueAtTime(0.0001, now);
-    bodyGain.gain.linearRampToValueAtTime(0.38 * duckMultiplier, now + 0.006);
-    bodyGain.gain.exponentialRampToValueAtTime(0.0001, now + 0.1);
+    bodyGain.gain.linearRampToValueAtTime(0.56 * duckMultiplier, now + 0.005);
+    bodyGain.gain.exponentialRampToValueAtTime(0.0001, now + 0.105);
 
     bodyOsc.connect(bodyGain);
     bodyGain.connect(output);
     bodyOsc.start(now);
-    bodyOsc.stop(now + 0.11);
+    bodyOsc.stop(now + 0.115);
 
-    // Crisp muted triangle transient through lowpass for silicone cushion snap
+    // 2. Thick Matte Cushion
     const tapOsc = ctx.createOscillator();
     const tapFilter = ctx.createBiquadFilter();
     const tapGain = ctx.createGain();
     tapOsc.type = "triangle";
-    tapOsc.frequency.setValueAtTime(240, now);
-    tapOsc.frequency.exponentialRampToValueAtTime(105, now + 0.05);
+    tapOsc.frequency.setValueAtTime(310, now);
+    tapOsc.frequency.exponentialRampToValueAtTime(135, now + 0.068);
 
     tapFilter.type = "lowpass";
-    tapFilter.frequency.setValueAtTime(420, now);
+    tapFilter.frequency.setValueAtTime(780, now);
 
     tapGain.gain.setValueAtTime(0.0001, now);
-    tapGain.gain.linearRampToValueAtTime(0.2 * duckMultiplier, now + 0.004);
-    tapGain.gain.exponentialRampToValueAtTime(0.0001, now + 0.06);
+    tapGain.gain.linearRampToValueAtTime(0.32 * duckMultiplier, now + 0.004);
+    tapGain.gain.exponentialRampToValueAtTime(0.0001, now + 0.074);
 
     tapOsc.connect(tapFilter);
     tapFilter.connect(tapGain);
     tapGain.connect(output);
     tapOsc.start(now);
-    tapOsc.stop(now + 0.065);
+    tapOsc.stop(now + 0.08);
+
+    // 3. Crisp Silicone Contact Transient (tactile weight, zero wood)
+    const contactOsc = ctx.createOscillator();
+    const contactFilter = ctx.createBiquadFilter();
+    const contactGain = ctx.createGain();
+    contactOsc.type = "triangle";
+    contactOsc.frequency.setValueAtTime(920, now);
+    contactOsc.frequency.exponentialRampToValueAtTime(460, now + 0.02);
+
+    contactFilter.type = "bandpass";
+    contactFilter.frequency.setValueAtTime(920, now);
+    contactFilter.Q.setValueAtTime(1.4, now);
+
+    contactGain.gain.setValueAtTime(0.0001, now);
+    contactGain.gain.linearRampToValueAtTime(0.18 * duckMultiplier, now + 0.002);
+    contactGain.gain.exponentialRampToValueAtTime(0.0001, now + 0.022);
+
+    contactOsc.connect(contactFilter);
+    contactFilter.connect(contactGain);
+    contactGain.connect(output);
+    contactOsc.start(now);
+    contactOsc.stop(now + 0.028);
   } catch { }
 }
 
+const STREAK_SEMITONES = [0, 2, 4, 7, 9, 12, 14, 16] as const;
+
 /**
  * Generates a warm, low-pass filtered rising C Major Pentatonic zen chime
- * (0ms onset, ±4% organic micro-pitch drift, Audio Tail Protection) on line/box clears.
+ * (0ms onset, dual-axis streak ladder + multi-clear chord harmony, Audio Tail Protection).
  */
 function playMarimbaClearSound(
   comboCount = 1,
@@ -1239,11 +1268,11 @@ function playMarimbaClearSound(
     const output = getBlocksAudioOutput(ctx);
     const effectiveCombo = Math.max(1, comboCount);
     const effectiveStreak = Math.max(1, streakCount);
-    const microDrift = 0.96 + Math.random() * 0.08; // ±4% organic pitch variation
+    const microDrift = 0.98 + Math.random() * 0.04; // ±2% organic variation
 
     const clearFilter = ctx.createBiquadFilter();
     clearFilter.type = "lowpass";
-    clearFilter.frequency.setValueAtTime(2200, now);
+    clearFilter.frequency.setValueAtTime(2800, now);
     clearFilter.Q.setValueAtTime(0.65, now);
     clearFilter.connect(output);
 
@@ -1255,10 +1284,79 @@ function playMarimbaClearSound(
           ? [523.25, 659.25, 783.99, 880.0, 1046.5]
           : [523.25, 659.25, 783.99, 1046.5];
 
-    // Gentle semitone lift on consecutive clear streaks (capped at +4 semitones)
-    const pitchMultiplier =
-      Math.pow(2, Math.min(effectiveStreak - 1, 4) / 12) * microDrift;
-    const noteGainPeak = Math.max(0.16, 0.23 - baseNotes.length * 0.01);
+    // Axis 1: 8-step major pentatonic streak ladder
+    const semitoneShift =
+      STREAK_SEMITONES[
+        Math.min(Math.max(effectiveStreak - 1, 0), STREAK_SEMITONES.length - 1)
+      ];
+    const pitchMultiplier = Math.pow(2, semitoneShift / 12) * microDrift;
+    const noteGainPeak = Math.max(0.22, 0.28 - baseNotes.length * 0.01);
+
+    // Axis 2: Downbeat harmonic chord anchor scaled to simultaneous groups cleared
+    const chordAnchorSpecs =
+      effectiveCombo >= 3
+        ? [
+            { freq: baseNotes[0] * 0.5, peak: 0.19 },
+            { freq: baseNotes[1] * 0.5, peak: 0.14 },
+            { freq: baseNotes[2] * 0.5, peak: 0.14 },
+          ]
+        : effectiveCombo === 2
+          ? [
+              { freq: baseNotes[0] * 0.5, peak: 0.17 },
+              { freq: baseNotes[2] * 0.5, peak: 0.13 },
+            ]
+          : [{ freq: baseNotes[0] * 0.5, peak: 0.14 }];
+
+    chordAnchorSpecs.forEach(({ freq, peak }) => {
+      const chordOsc = ctx.createOscillator();
+      const chordGain = ctx.createGain();
+      chordOsc.type = "sine";
+      chordOsc.frequency.setValueAtTime(freq * pitchMultiplier, now);
+
+      chordGain.gain.setValueAtTime(0.0001, now);
+      chordGain.gain.linearRampToValueAtTime(peak, now + 0.009);
+      chordGain.gain.exponentialRampToValueAtTime(0.0001, now + 0.24);
+
+      const voice: ActiveSustainedAudioVoice = { gain: chordGain, oscs: [chordOsc] };
+      activeSustainedBlocksVoices.add(voice);
+      chordOsc.onended = () => {
+        activeSustainedBlocksVoices.delete(voice);
+      };
+
+      chordOsc.connect(chordGain);
+      chordGain.connect(clearFilter);
+      chordOsc.start(now);
+      chordOsc.stop(now + 0.26);
+    });
+
+    if (effectiveCombo >= 3) {
+      const sparkleStart = now + 0.02;
+      const sparkleOsc = ctx.createOscillator();
+      const sparkleGain = ctx.createGain();
+      sparkleOsc.type = "sine";
+      sparkleOsc.frequency.setValueAtTime(
+        baseNotes[baseNotes.length - 1] * 2 * pitchMultiplier,
+        sparkleStart
+      );
+
+      sparkleGain.gain.setValueAtTime(0.0001, sparkleStart);
+      sparkleGain.gain.linearRampToValueAtTime(0.07, sparkleStart + 0.008);
+      sparkleGain.gain.exponentialRampToValueAtTime(0.0001, sparkleStart + 0.18);
+
+      const sparkleVoice: ActiveSustainedAudioVoice = {
+        gain: sparkleGain,
+        oscs: [sparkleOsc],
+      };
+      activeSustainedBlocksVoices.add(sparkleVoice);
+      sparkleOsc.onended = () => {
+        activeSustainedBlocksVoices.delete(sparkleVoice);
+      };
+
+      sparkleOsc.connect(sparkleGain);
+      sparkleGain.connect(clearFilter);
+      sparkleOsc.start(sparkleStart);
+      sparkleOsc.stop(sparkleStart + 0.2);
+    }
 
     baseNotes.forEach((rawFreq, idx) => {
       const freq = rawFreq * pitchMultiplier;
@@ -1279,7 +1377,7 @@ function playMarimbaClearSound(
       gain.gain.exponentialRampToValueAtTime(0.0001, start + 0.29);
 
       shimmerGain.gain.setValueAtTime(0.0001, start);
-      shimmerGain.gain.linearRampToValueAtTime(0.028, start + 0.007);
+      shimmerGain.gain.linearRampToValueAtTime(0.048, start + 0.007);
       shimmerGain.gain.exponentialRampToValueAtTime(0.0001, start + 0.14);
 
       const voice: ActiveSustainedAudioVoice = { gain, oscs: [osc, shimmer] };
@@ -2125,6 +2223,10 @@ export const BlockSyncGame: React.FC<BlockSyncGameProps> = ({
   );
   const [hoverWaveSignature, setHoverWaveSignature] = useState<string>("");
   const lastHoverSignatureRef = useRef<string>("");
+  const lastClearPreviewSigRef = useRef<string>("");
+  const lastClearPreviewHapticAtRef = useRef<number>(0);
+  const [boardShake, setBoardShake] = useState<{ key: number; tier: 1 | 2 | 3 } | null>(null);
+  const boardShakeTimerRef = useRef<number | null>(null);
   const [boardMetrics, setBoardMetrics] = useState<BoardMetrics>({
     cellSize: TRAY_BASE_CELL_PX,
     gapPx: TRAY_BASE_GAP_PX,
@@ -2669,6 +2771,7 @@ export const BlockSyncGame: React.FC<BlockSyncGameProps> = ({
   }, [hoverCells]);
 
   const clearHoverPreview = useCallback(() => {
+    lastClearPreviewSigRef.current = "";
     if (lastHoverSignatureRef.current === "") return;
     lastHoverSignatureRef.current = "";
     setHoverWaveSignature("");
@@ -2695,6 +2798,14 @@ export const BlockSyncGame: React.FC<BlockSyncGameProps> = ({
       window.clearTimeout(feedbackTimerRef.current);
       feedbackTimerRef.current = null;
     }
+  }, []);
+
+  const clearBoardShakeTimer = useCallback(() => {
+    if (boardShakeTimerRef.current !== null) {
+      window.clearTimeout(boardShakeTimerRef.current);
+      boardShakeTimerRef.current = null;
+    }
+    setBoardShake(null);
   }, []);
 
   useEffect(() => {
@@ -2803,9 +2914,11 @@ export const BlockSyncGame: React.FC<BlockSyncGameProps> = ({
       clearReturnTimer();
       clearAllVanishTimers();
       clearFeedbackTimer();
+      clearBoardShakeTimer();
     };
   }, [
     clearAllVanishTimers,
+    clearBoardShakeTimer,
     clearCelebrationTimers,
     clearFeedbackTimer,
     clearReturnTimer,
@@ -3307,6 +3420,7 @@ export const BlockSyncGame: React.FC<BlockSyncGameProps> = ({
     clearReturnTimer();
     clearAllVanishTimers();
     clearFeedbackTimer();
+    clearBoardShakeTimer();
     if (!activeRoom && !launchConfigRef.current?.isDaily && effectiveModeRef.current === "classic") {
       clearBlocksSoloSessionLocalOnly(uidRef.current);
     }
@@ -3390,6 +3504,7 @@ export const BlockSyncGame: React.FC<BlockSyncGameProps> = ({
     }
   }, [
     clearAllVanishTimers,
+    clearBoardShakeTimer,
     clearCelebrationTimers,
     clearFeedbackTimer,
     clearHoverPreview,
@@ -3423,6 +3538,7 @@ export const BlockSyncGame: React.FC<BlockSyncGameProps> = ({
       clearReturnTimer();
       clearAllVanishTimers();
       clearFeedbackTimer();
+      clearBoardShakeTimer();
 
       const nextBoard = validSolo
         ? cloneStableBoard(validSolo.boardState as BoardState)
@@ -3502,6 +3618,7 @@ export const BlockSyncGame: React.FC<BlockSyncGameProps> = ({
       clearReturnTimer();
       clearAllVanishTimers();
       clearFeedbackTimer();
+      clearBoardShakeTimer();
 
       const restoredBoard = restoreBoardFromPending(pending.board);
       const restoredTray = restoreTrayFromPending(
@@ -3578,6 +3695,7 @@ export const BlockSyncGame: React.FC<BlockSyncGameProps> = ({
     multiplayerRoom,
     handlePlayAgain,
     clearAllVanishTimers,
+    clearBoardShakeTimer,
     clearCelebrationTimers,
     clearFeedbackTimer,
     clearHoverPreview,
@@ -3593,6 +3711,7 @@ export const BlockSyncGame: React.FC<BlockSyncGameProps> = ({
     clearReturnTimer();
     clearAllVanishTimers();
     clearFeedbackTimer();
+    clearBoardShakeTimer();
 
     const restoredBoard = cloneStableBoard(prevSnapshot.boardState);
     stableBoardRef.current = restoredBoard;
@@ -3615,7 +3734,7 @@ export const BlockSyncGame: React.FC<BlockSyncGameProps> = ({
     persistActiveSession();
     playSiliconeLiftSound(soundOnRef.current);
     triggerBlockSyncHaptic("light");
-  }, [clearAllVanishTimers, clearFeedbackTimer, clearHoverPreview, clearReturnTimer, persistActiveSession]);
+  }, [clearAllVanishTimers, clearBoardShakeTimer, clearFeedbackTimer, clearHoverPreview, clearReturnTimer, persistActiveSession]);
 
   const handleNavigateHomeClick = useCallback(() => {
     stopSustainedBlocksAudio(0.05);
@@ -3624,6 +3743,7 @@ export const BlockSyncGame: React.FC<BlockSyncGameProps> = ({
     clearReturnTimer();
     clearAllVanishTimers();
     clearFeedbackTimer();
+    clearBoardShakeTimer();
     if (multiplayerRoomRef.current && onLeaveMultiplayerRoomRef.current) {
       onLeaveMultiplayerRoomRef.current();
       return;
@@ -3821,9 +3941,24 @@ export const BlockSyncGame: React.FC<BlockSyncGameProps> = ({
       lastHoverSignatureRef.current = nextSignature;
       setHoverWaveSignature(nextSignature);
       setHoverCells(placement.cells);
-      setClearPreviewSteps(
-        getAnticipatedClearWaves(boardStateRef.current, placement.cells)
+      const nextClearSteps = getAnticipatedClearWaves(
+        boardStateRef.current,
+        placement.cells
       );
+      const nextClearSig =
+        nextClearSteps.size > 0
+          ? Array.from(nextClearSteps.keys()).sort().join("|")
+          : "";
+      if (nextClearSig !== "" && nextClearSig !== lastClearPreviewSigRef.current) {
+        const nowMs =
+          typeof performance !== "undefined" ? performance.now() : Date.now();
+        if (nowMs - lastClearPreviewHapticAtRef.current >= 100) {
+          triggerBlockSyncHaptic("light");
+          lastClearPreviewHapticAtRef.current = nowMs;
+        }
+      }
+      lastClearPreviewSigRef.current = nextClearSig;
+      setClearPreviewSteps(nextClearSteps);
     },
     [clearHoverPreview]
   );
@@ -3842,6 +3977,7 @@ export const BlockSyncGame: React.FC<BlockSyncGameProps> = ({
       triggerBlockSyncHaptic("light");
 
       clearReturnTimer();
+      lastClearPreviewSigRef.current = "";
 
       const trayEl = trayPieceRefs.current[slotIndex];
       const boardEl = boardGridRef.current;
@@ -4066,6 +4202,18 @@ export const BlockSyncGame: React.FC<BlockSyncGameProps> = ({
         playSiliconeThudSound(soundOnRef.current, groupsCleared > 0);
         if (groupsCleared > 0) {
           playMarimbaClearSound(groupsCleared, nextStreak, soundOnRef.current);
+          if (!reducedMotion) {
+            const shakeTier: 1 | 2 | 3 =
+              groupsCleared >= 3 ? 3 : groupsCleared === 2 ? 2 : 1;
+            if (boardShakeTimerRef.current !== null) {
+              window.clearTimeout(boardShakeTimerRef.current);
+            }
+            setBoardShake((prev) => ({ key: (prev?.key ?? 0) + 1, tier: shakeTier }));
+            boardShakeTimerRef.current = window.setTimeout(() => {
+              setBoardShake(null);
+              boardShakeTimerRef.current = null;
+            }, 250);
+          }
           if (!reducedMotion && placement.cells.length > 0) {
             shockwaveSeqRef.current += 1;
             const waveId = shockwaveSeqRef.current;
@@ -4426,6 +4574,54 @@ export const BlockSyncGame: React.FC<BlockSyncGameProps> = ({
           0% { transform: translate(-50%, -50%) scale(0.22); opacity: 0.72; }
           100% { transform: translate(-50%, -50%) scale(2.05); opacity: 0; }
         }
+        @keyframes bsBoardShakeT1A {
+          0% { transform: translate3d(0, 0, 0); }
+          28% { transform: translate3d(1.5px, 1px, 0); }
+          62% { transform: translate3d(-1.5px, -1px, 0); }
+          100% { transform: translate3d(0, 0, 0); }
+        }
+        @keyframes bsBoardShakeT1B {
+          0% { transform: translate3d(0, 0, 0); }
+          28% { transform: translate3d(-1.5px, 1px, 0); }
+          62% { transform: translate3d(1.5px, -1px, 0); }
+          100% { transform: translate3d(0, 0, 0); }
+        }
+        @keyframes bsBoardShakeT2A {
+          0% { transform: translate3d(0, 0, 0); }
+          22% { transform: translate3d(-3.5px, 2px, 0); }
+          48% { transform: translate3d(3.5px, -2px, 0); }
+          74% { transform: translate3d(-1.5px, 1px, 0); }
+          100% { transform: translate3d(0, 0, 0); }
+        }
+        @keyframes bsBoardShakeT2B {
+          0% { transform: translate3d(0, 0, 0); }
+          22% { transform: translate3d(3.5px, 2px, 0); }
+          48% { transform: translate3d(-3.5px, -2px, 0); }
+          74% { transform: translate3d(1.5px, 1px, 0); }
+          100% { transform: translate3d(0, 0, 0); }
+        }
+        @keyframes bsBoardShakeT3A {
+          0% { transform: translate3d(0, 0, 0); }
+          18% { transform: translate3d(-5.5px, 3px, 0); }
+          38% { transform: translate3d(5.5px, -2.5px, 0); }
+          58% { transform: translate3d(-3.5px, 2px, 0); }
+          78% { transform: translate3d(2px, -1px, 0); }
+          100% { transform: translate3d(0, 0, 0); }
+        }
+        @keyframes bsBoardShakeT3B {
+          0% { transform: translate3d(0, 0, 0); }
+          18% { transform: translate3d(5.5px, 3px, 0); }
+          38% { transform: translate3d(-5.5px, -2.5px, 0); }
+          58% { transform: translate3d(3.5px, 2px, 0); }
+          78% { transform: translate3d(-2px, -1px, 0); }
+          100% { transform: translate3d(0, 0, 0); }
+        }
+        .bs-board-shake-t1a { animation: bsBoardShakeT1A 110ms ease-out both; }
+        .bs-board-shake-t1b { animation: bsBoardShakeT1B 110ms ease-out both; }
+        .bs-board-shake-t2a { animation: bsBoardShakeT2A 165ms cubic-bezier(0.22, 1, 0.36, 1) both; }
+        .bs-board-shake-t2b { animation: bsBoardShakeT2B 165ms cubic-bezier(0.22, 1, 0.36, 1) both; }
+        .bs-board-shake-t3a { animation: bsBoardShakeT3A 220ms cubic-bezier(0.22, 1, 0.36, 1) both; }
+        .bs-board-shake-t3b { animation: bsBoardShakeT3B 220ms cubic-bezier(0.22, 1, 0.36, 1) both; }
         @keyframes bsZeroGFadeIn {
           0% { opacity: 0; transform: scale(0.92); }
           100% { opacity: 1; transform: scale(1); }
@@ -4488,6 +4684,12 @@ export const BlockSyncGame: React.FC<BlockSyncGameProps> = ({
           .bs-help-button-pulse,
           .bs-cell-snap-pop,
           .bs-shockwave-ripple,
+          .bs-board-shake-t1a,
+          .bs-board-shake-t1b,
+          .bs-board-shake-t2a,
+          .bs-board-shake-t2b,
+          .bs-board-shake-t3a,
+          .bs-board-shake-t3b,
           .bs-zerog-layer,
           .bs-zerog-a,
           .bs-zerog-b,
@@ -4887,6 +5089,25 @@ export const BlockSyncGame: React.FC<BlockSyncGameProps> = ({
           </div>
 
           {/* Centered 9x9 Board — Instant 60fps Mount, Smooth Elevation & Editorial Royal Crest */}
+          <div
+            id="block-sync-board-shake-wrapper"
+            style={boardShake && !reducedMotion ? { willChange: "transform" } : undefined}
+            className={`w-full ${
+              boardShake && !reducedMotion
+                ? boardShake.tier === 3
+                  ? boardShake.key % 2 === 0
+                    ? "bs-board-shake-t3a"
+                    : "bs-board-shake-t3b"
+                  : boardShake.tier === 2
+                    ? boardShake.key % 2 === 0
+                      ? "bs-board-shake-t2a"
+                      : "bs-board-shake-t2b"
+                    : boardShake.key % 2 === 0
+                      ? "bs-board-shake-t1a"
+                      : "bs-board-shake-t1b"
+                : ""
+            }`}
+          >
           <section
             aria-label="Block Sync 9 by 9 Board"
             onClick={
@@ -5116,6 +5337,7 @@ export const BlockSyncGame: React.FC<BlockSyncGameProps> = ({
               )}
             </div>
           </section>
+          </div>
         </div>
 
         {/* Overflow-Safe Auto-Scaling Flex Spawner Tray */}
