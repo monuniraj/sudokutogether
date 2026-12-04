@@ -187,15 +187,11 @@ interface FallingClearTile {
   delayMs: number;
   durationMs: number;
   liftY: number;
-  driftPeakX: number;
-  driftMidX: number;
+  driftApexX: number;
   driftEndX: number;
-  fallMidY: number;
-  fallLowY: number;
   fallEndY: number;
-  tiltPeak: number;
-  tiltMid: number;
-  tiltEnd: number;
+  rotApex: number;
+  rotEnd: number;
   isCombo: boolean;
 }
 
@@ -4356,8 +4352,7 @@ export const BlockSyncGame: React.FC<BlockSyncGameProps> = ({
                 const spreadMag =
                   Math.min(18, 6 + Math.abs(dxFromOrigin) * 2.2) +
                   ((row * 7 + col * 13) % 5);
-                const driftPeakX = Math.round(sideSign * spreadMag * 0.45);
-                const driftMidX = Math.round(sideSign * spreadMag * 0.85);
+                const driftApexX = Math.round(sideSign * spreadMag * 0.45);
                 const driftEndX = Math.round(sideSign * spreadMag * 1.15);
                 const liftY = -(
                   18 +
@@ -4366,12 +4361,9 @@ export const BlockSyncGame: React.FC<BlockSyncGameProps> = ({
                 );
                 const isLowRow = row >= 7;
                 const jitterY = (row * 11 + col * 5) % 24;
-                const fallMidY = (isLowRow ? 98 : 118) + jitterY;
-                const fallLowY = (isLowRow ? 155 : 192) + jitterY;
                 const fallEndY = (isLowRow ? 195 : 248) + jitterY;
-                const tiltPeak = Math.round(sideSign * (5 + ((row + col) % 4)));
-                const tiltMid = Math.round(sideSign * (11 + ((row * 3 + col) % 6)));
-                const tiltEnd = Math.round(sideSign * (17 + ((row + col * 3) % 8)));
+                const rotApex = Math.round(sideSign * (5 + ((row + col) % 4)));
+                const rotEnd = Math.round(sideSign * (17 + ((row + col * 3) % 8)));
 
                 return {
                   id: `fall-${batchId}-${row}-${col}`,
@@ -4382,24 +4374,20 @@ export const BlockSyncGame: React.FC<BlockSyncGameProps> = ({
                   width: cellW,
                   height: cellH,
                   delayMs,
-                  durationMs: reducedMotion ? 220 : 560,
+                  durationMs: reducedMotion ? 220 : 480,
                   liftY,
-                  driftPeakX,
-                  driftMidX,
+                  driftApexX,
                   driftEndX,
-                  fallMidY,
-                  fallLowY,
                   fallEndY,
-                  tiltPeak,
-                  tiltMid,
-                  tiltEnd,
+                  rotApex,
+                  rotEnd,
                   isCombo: clearAnalysis.groupsClearedCount >= 2,
                 };
               }
             );
 
             setFallingTiles((prev) => [...prev.slice(-72), ...batchTiles]);
-            const cleanupDelayMs = reducedMotion ? 260 : waveSpanMs + 600;
+            const cleanupDelayMs = reducedMotion ? 260 : waveSpanMs + 520;
             const fallTimerId = window.setTimeout(() => {
               fallingTileTimersRef.current.delete(fallTimerId);
               setFallingTiles((prev) => prev.filter((t) => t.batchId !== batchId));
@@ -4834,38 +4822,43 @@ export const BlockSyncGame: React.FC<BlockSyncGameProps> = ({
         .bs-board-shake-t2b { animation: bsBoardShakeT2B 165ms cubic-bezier(0.22, 1, 0.36, 1) both; }
         .bs-board-shake-t3a { animation: bsBoardShakeT3A 220ms cubic-bezier(0.22, 1, 0.36, 1) both; }
         .bs-board-shake-t3b { animation: bsBoardShakeT3B 220ms cubic-bezier(0.22, 1, 0.36, 1) both; }
-        @keyframes bsCascadeFallTile {
+        @keyframes bsCascadeFallArc {
           0% {
-            transform: translate3d(0, 0, 0) scale(1) rotate(0deg);
-            opacity: 1;
+            transform: translate3d(0px, 0px, 0) rotate(0deg) scale(1);
+            animation-timing-function: cubic-bezier(0.22, 1, 0.36, 1);
           }
-          16% {
-            transform: translate3d(var(--bs-drift-peak-x), var(--bs-lift-y), 0) scale(1.12) rotate(var(--bs-tilt-peak));
-            opacity: 1;
-          }
-          58% {
-            transform: translate3d(var(--bs-drift-mid-x), var(--bs-fall-mid-y), 0) scale(0.98) rotate(var(--bs-tilt-mid));
-            opacity: 0.94;
-          }
-          78% {
-            transform: translate3d(var(--bs-drift-end-x), var(--bs-fall-low-y), 0) scale(0.84) rotate(var(--bs-tilt-end));
-            opacity: 0.50;
+          20% {
+            transform: translate3d(var(--bs-drift-apex, 0px), var(--bs-lift-y, -20px), 0) rotate(var(--bs-rot-apex, 0deg)) scale(1.03);
+            animation-timing-function: cubic-bezier(0.32, 0, 0.67, 0);
           }
           100% {
-            transform: translate3d(var(--bs-drift-end-x), var(--bs-fall-end-y), 0) scale(0.66) rotate(var(--bs-tilt-end));
+            transform: translate3d(var(--bs-drift-end, 0px), var(--bs-fall-y, 260px), 0) rotate(var(--bs-rot-end, 0deg)) scale(0.92);
+          }
+        }
+        @keyframes bsCascadeFadeOut {
+          0%, 56% {
+            opacity: 1;
+            animation-timing-function: ease-in;
+          }
+          100% {
             opacity: 0;
           }
         }
-        @keyframes bsCascadeFallReduced {
-          0% { opacity: 1; }
-          100% { opacity: 0; }
-        }
-        .bs-cascade-fall-tile {
-          animation-name: bsCascadeFallTile;
-          animation-timing-function: cubic-bezier(0.22, 0.72, 0.32, 1);
+        .bs-cascade-fall-arc {
+          animation-name: bsCascadeFallArc;
+          animation-duration: var(--bs-dur, 480ms);
+          animation-delay: var(--bs-delay, 0ms);
           animation-fill-mode: both;
-          will-change: transform, opacity;
+          will-change: transform;
           backface-visibility: hidden;
+          contain: layout style paint;
+        }
+        .bs-cascade-fade-tile {
+          animation-name: bsCascadeFadeOut;
+          animation-duration: var(--bs-dur, 480ms);
+          animation-delay: var(--bs-delay, 0ms);
+          animation-fill-mode: both;
+          will-change: opacity;
         }
         @keyframes bsZeroGFadeIn {
           0% { opacity: 0; transform: scale(0.92); }
@@ -4926,11 +4919,11 @@ export const BlockSyncGame: React.FC<BlockSyncGameProps> = ({
           will-change: transform, opacity;
         }
         @media (prefers-reduced-motion: reduce) {
-          .bs-cascade-fall-tile {
-            animation-name: bsCascadeFallReduced !important;
-            animation-duration: 220ms !important;
-            animation-delay: 0ms !important;
-            animation-timing-function: ease-out !important;
+          .bs-cascade-fall-arc {
+            animation: none !important;
+          }
+          .bs-cascade-fade-tile {
+            animation: bsCascadeFadeOut 220ms ease-out 0ms both !important;
           }
           .bs-help-button-pulse,
           .bs-cell-snap-pop,
@@ -5729,26 +5722,26 @@ export const BlockSyncGame: React.FC<BlockSyncGameProps> = ({
           {fallingTiles.map((tile) => (
             <div
               key={tile.id}
-              className={`absolute rounded-[24%] bs-cascade-fall-tile ${tileClasses[tile.color]}`}
+              className="absolute bs-cascade-fall-arc"
               style={{
                 left: `${tile.left}px`,
                 top: `${tile.top}px`,
                 width: `${tile.width}px`,
                 height: `${tile.height}px`,
-                animationDelay: `${tile.delayMs}ms`,
-                animationDuration: `${tile.durationMs}ms`,
+                ["--bs-dur" as string]: `${tile.durationMs}ms`,
+                ["--bs-delay" as string]: `${tile.delayMs}ms`,
                 ["--bs-lift-y" as string]: `${tile.liftY}px`,
-                ["--bs-drift-peak-x" as string]: `${tile.driftPeakX}px`,
-                ["--bs-drift-mid-x" as string]: `${tile.driftMidX}px`,
-                ["--bs-drift-end-x" as string]: `${tile.driftEndX}px`,
-                ["--bs-fall-mid-y" as string]: `${tile.fallMidY}px`,
-                ["--bs-fall-low-y" as string]: `${tile.fallLowY}px`,
-                ["--bs-fall-end-y" as string]: `${tile.fallEndY}px`,
-                ["--bs-tilt-peak" as string]: `${tile.tiltPeak}deg`,
-                ["--bs-tilt-mid" as string]: `${tile.tiltMid}deg`,
-                ["--bs-tilt-end" as string]: `${tile.tiltEnd}deg`,
+                ["--bs-drift-apex" as string]: `${tile.driftApexX}px`,
+                ["--bs-drift-end" as string]: `${tile.driftEndX}px`,
+                ["--bs-fall-y" as string]: `${tile.fallEndY}px`,
+                ["--bs-rot-apex" as string]: `${tile.rotApex}deg`,
+                ["--bs-rot-end" as string]: `${tile.rotEnd}deg`,
               }}
-            />
+            >
+              <div
+                className={`w-full h-full rounded-[24%] bs-cascade-fade-tile ${tileClasses[tile.color]}`}
+              />
+            </div>
           ))}
         </div>
       )}
