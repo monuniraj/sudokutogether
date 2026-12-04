@@ -176,6 +176,29 @@ interface ClearAnalysis {
   clearKeys: Set<string>;
 }
 
+interface FallingClearTile {
+  id: string;
+  batchId: number;
+  color: PastelColorKey;
+  left: number;
+  top: number;
+  width: number;
+  height: number;
+  delayMs: number;
+  durationMs: number;
+  liftY: number;
+  driftPeakX: number;
+  driftMidX: number;
+  driftEndX: number;
+  fallMidY: number;
+  fallLowY: number;
+  fallEndY: number;
+  tiltPeak: number;
+  tiltMid: number;
+  tiltEnd: number;
+  isCombo: boolean;
+}
+
 interface ClearFeedback {
   id: number;
   pointsDelta: number;
@@ -1185,7 +1208,7 @@ function playSiliconeThudSound(soundEnabled = true, isDucked = false): void {
   try {
     const now = ctx.currentTime;
     const output = getBlocksAudioOutput(ctx);
-    const duckMultiplier = isDucked ? 0.72 : 1;
+    const duckMultiplier = isDucked ? 0.85 : 1;
 
     // 1. Warm Silicone Body calibrated for small phone speakers
     const bodyOsc = ctx.createOscillator();
@@ -1251,8 +1274,8 @@ function playSiliconeThudSound(soundEnabled = true, isDucked = false): void {
 const STREAK_SEMITONES = [0, 2, 4, 7, 9, 12, 14, 16] as const;
 
 /**
- * Generates a warm, low-pass filtered rising C Major Pentatonic zen chime
- * (0ms onset, dual-axis streak ladder + multi-clear chord harmony, Audio Tail Protection).
+ * Generates a unified Silicone Tumble Cascade synchronized with the falling tile wave
+ * (35ms post-thud onset, dual-axis streak ladder + combo harmony/gravity/air add-ons, Audio Tail Protection).
  */
 function playMarimbaClearSound(
   comboCount = 1,
@@ -1265,24 +1288,20 @@ function playMarimbaClearSound(
 
   try {
     const now = ctx.currentTime;
+    const cascadeStart = now + 0.035;
     const output = getBlocksAudioOutput(ctx);
     const effectiveCombo = Math.max(1, comboCount);
     const effectiveStreak = Math.max(1, streakCount);
     const microDrift = 0.98 + Math.random() * 0.04; // ±2% organic variation
 
-    const clearFilter = ctx.createBiquadFilter();
-    clearFilter.type = "lowpass";
-    clearFilter.frequency.setValueAtTime(2800, now);
-    clearFilter.Q.setValueAtTime(0.65, now);
-    clearFilter.connect(output);
+    const cushionFilter = ctx.createBiquadFilter();
+    cushionFilter.type = "lowpass";
+    cushionFilter.frequency.setValueAtTime(1450, cascadeStart);
+    cushionFilter.Q.setValueAtTime(0.7, cascadeStart);
+    cushionFilter.connect(output);
 
-    // Pure C Major Pentatonic (C5, D5, E5, G5, A5, C6)
-    const baseNotes =
-      effectiveCombo >= 3
-        ? [523.25, 587.33, 659.25, 783.99, 880.0, 1046.5]
-        : effectiveCombo === 2 || effectiveStreak >= 2
-          ? [523.25, 659.25, 783.99, 880.0, 1046.5]
-          : [523.25, 659.25, 783.99, 1046.5];
+    // Warm mid-register pentatonic ladder (C4..E5)
+    const CASCADE_NOTES = [261.63, 293.66, 329.63, 392.0, 440.0, 523.25, 587.33, 659.25];
 
     // Axis 1: 8-step major pentatonic streak ladder
     const semitoneShift =
@@ -1290,112 +1309,220 @@ function playMarimbaClearSound(
         Math.min(Math.max(effectiveStreak - 1, 0), STREAK_SEMITONES.length - 1)
       ];
     const pitchMultiplier = Math.pow(2, semitoneShift / 12) * microDrift;
-    const noteGainPeak = Math.max(0.22, 0.28 - baseNotes.length * 0.01);
 
-    // Axis 2: Downbeat harmonic chord anchor scaled to simultaneous groups cleared
-    const chordAnchorSpecs =
-      effectiveCombo >= 3
-        ? [
-            { freq: baseNotes[0] * 0.5, peak: 0.19 },
-            { freq: baseNotes[1] * 0.5, peak: 0.14 },
-            { freq: baseNotes[2] * 0.5, peak: 0.14 },
-          ]
-        : effectiveCombo === 2
-          ? [
-              { freq: baseNotes[0] * 0.5, peak: 0.17 },
-              { freq: baseNotes[2] * 0.5, peak: 0.13 },
-            ]
-          : [{ freq: baseNotes[0] * 0.5, peak: 0.14 }];
+    // 1. Core Base — Rhythmic Silicone Tumble Pops ("gadar-gadar-gadar" matching the fall wave)
+    const popCount = effectiveCombo === 1 ? 5 : effectiveCombo === 2 ? 6 : 8;
+    let offsetSec = 0;
 
-    chordAnchorSpecs.forEach(({ freq, peak }) => {
-      const chordOsc = ctx.createOscillator();
-      const chordGain = ctx.createGain();
-      chordOsc.type = "sine";
-      chordOsc.frequency.setValueAtTime(freq * pitchMultiplier, now);
+    for (let i = 0; i < popCount; i += 1) {
+      const start = cascadeStart + offsetSec;
+      const freq = CASCADE_NOTES[i % CASCADE_NOTES.length] * pitchMultiplier;
+      const bodyPeak = popCount > 1 ? 0.26 - (0.06 * i) / (popCount - 1) : 0.26;
 
-      chordGain.gain.setValueAtTime(0.0001, now);
-      chordGain.gain.linearRampToValueAtTime(peak, now + 0.009);
-      chordGain.gain.exponentialRampToValueAtTime(0.0001, now + 0.24);
+      // Warm pitched silicone body with quick pitch-drop
+      const bodyOsc = ctx.createOscillator();
+      const bodyGain = ctx.createGain();
+      bodyOsc.type = "sine";
+      bodyOsc.frequency.setValueAtTime(freq * 1.14, start);
+      bodyOsc.frequency.exponentialRampToValueAtTime(freq, start + 0.02);
 
-      const voice: ActiveSustainedAudioVoice = { gain: chordGain, oscs: [chordOsc] };
-      activeSustainedBlocksVoices.add(voice);
-      chordOsc.onended = () => {
-        activeSustainedBlocksVoices.delete(voice);
+      bodyGain.gain.setValueAtTime(0.0001, start);
+      bodyGain.gain.linearRampToValueAtTime(bodyPeak, start + 0.005);
+      bodyGain.gain.exponentialRampToValueAtTime(0.0001, start + 0.115);
+
+      const bodyVoice: ActiveSustainedAudioVoice = { gain: bodyGain, oscs: [bodyOsc] };
+      activeSustainedBlocksVoices.add(bodyVoice);
+      bodyOsc.onended = () => {
+        activeSustainedBlocksVoices.delete(bodyVoice);
       };
 
-      chordOsc.connect(chordGain);
-      chordGain.connect(clearFilter);
-      chordOsc.start(now);
-      chordOsc.stop(now + 0.26);
-    });
+      bodyOsc.connect(bodyGain);
+      bodyGain.connect(output);
+      bodyOsc.start(start);
+      bodyOsc.stop(start + 0.125);
 
-    if (effectiveCombo >= 3) {
-      const sparkleStart = now + 0.02;
-      const sparkleOsc = ctx.createOscillator();
-      const sparkleGain = ctx.createGain();
-      sparkleOsc.type = "sine";
-      sparkleOsc.frequency.setValueAtTime(
-        baseNotes[baseNotes.length - 1] * 2 * pitchMultiplier,
-        sparkleStart
-      );
+      // Soft matte cushion harmonic
+      const cushionOsc = ctx.createOscillator();
+      const cushionGain = ctx.createGain();
+      cushionOsc.type = "triangle";
+      cushionOsc.frequency.setValueAtTime(freq * 1.5, start);
+      cushionOsc.frequency.exponentialRampToValueAtTime(freq, start + 0.02);
 
-      sparkleGain.gain.setValueAtTime(0.0001, sparkleStart);
-      sparkleGain.gain.linearRampToValueAtTime(0.07, sparkleStart + 0.008);
-      sparkleGain.gain.exponentialRampToValueAtTime(0.0001, sparkleStart + 0.18);
+      cushionGain.gain.setValueAtTime(0.0001, start);
+      cushionGain.gain.linearRampToValueAtTime(0.11, start + 0.004);
+      cushionGain.gain.exponentialRampToValueAtTime(0.0001, start + 0.065);
 
-      const sparkleVoice: ActiveSustainedAudioVoice = {
-        gain: sparkleGain,
-        oscs: [sparkleOsc],
+      const cushionVoice: ActiveSustainedAudioVoice = {
+        gain: cushionGain,
+        oscs: [cushionOsc],
       };
-      activeSustainedBlocksVoices.add(sparkleVoice);
-      sparkleOsc.onended = () => {
-        activeSustainedBlocksVoices.delete(sparkleVoice);
+      activeSustainedBlocksVoices.add(cushionVoice);
+      cushionOsc.onended = () => {
+        activeSustainedBlocksVoices.delete(cushionVoice);
       };
 
-      sparkleOsc.connect(sparkleGain);
-      sparkleGain.connect(clearFilter);
-      sparkleOsc.start(sparkleStart);
-      sparkleOsc.stop(sparkleStart + 0.2);
+      cushionOsc.connect(cushionGain);
+      cushionGain.connect(cushionFilter);
+      cushionOsc.start(start);
+      cushionOsc.stop(start + 0.075);
+
+      const stepDelay = popCount > 1 ? 0.034 - (0.008 * i) / (popCount - 1) : 0.034;
+      offsetSec += stepDelay;
     }
 
-    baseNotes.forEach((rawFreq, idx) => {
-      const freq = rawFreq * pitchMultiplier;
-      const start = now + idx * 0.046;
-      const osc = ctx.createOscillator();
-      const shimmer = ctx.createOscillator();
-      const gain = ctx.createGain();
-      const shimmerGain = ctx.createGain();
+    // 2. Smart Combo Add-Ons (weight scaling for 1 vs 2 vs 3–4+ simultaneous clears)
+    if (effectiveCombo === 1) {
+      const rootFilter = ctx.createBiquadFilter();
+      rootFilter.type = "lowpass";
+      rootFilter.frequency.setValueAtTime(900, cascadeStart);
+      rootFilter.connect(output);
 
-      osc.type = "sine";
-      osc.frequency.setValueAtTime(freq, start);
+      const rootOsc = ctx.createOscillator();
+      const rootGain = ctx.createGain();
+      rootOsc.type = "sine";
+      rootOsc.frequency.setValueAtTime(261.63 * pitchMultiplier, cascadeStart);
 
-      shimmer.type = "sine";
-      shimmer.frequency.setValueAtTime(freq * 2, start);
+      rootGain.gain.setValueAtTime(0.0001, cascadeStart);
+      rootGain.gain.linearRampToValueAtTime(0.13, cascadeStart + 0.008);
+      rootGain.gain.exponentialRampToValueAtTime(0.0001, cascadeStart + 0.21);
 
-      gain.gain.setValueAtTime(0.0001, start);
-      gain.gain.linearRampToValueAtTime(noteGainPeak, start + 0.007);
-      gain.gain.exponentialRampToValueAtTime(0.0001, start + 0.29);
-
-      shimmerGain.gain.setValueAtTime(0.0001, start);
-      shimmerGain.gain.linearRampToValueAtTime(0.048, start + 0.007);
-      shimmerGain.gain.exponentialRampToValueAtTime(0.0001, start + 0.14);
-
-      const voice: ActiveSustainedAudioVoice = { gain, oscs: [osc, shimmer] };
-      activeSustainedBlocksVoices.add(voice);
-      osc.onended = () => {
-        activeSustainedBlocksVoices.delete(voice);
+      const rootVoice: ActiveSustainedAudioVoice = { gain: rootGain, oscs: [rootOsc] };
+      activeSustainedBlocksVoices.add(rootVoice);
+      rootOsc.onended = () => {
+        activeSustainedBlocksVoices.delete(rootVoice);
       };
 
-      osc.connect(gain);
-      shimmer.connect(shimmerGain);
-      shimmerGain.connect(gain);
-      gain.connect(clearFilter);
+      rootOsc.connect(rootGain);
+      rootGain.connect(rootFilter);
+      rootOsc.start(cascadeStart);
+      rootOsc.stop(cascadeStart + 0.225);
+    } else if (effectiveCombo === 2) {
+      [
+        { freq: 261.63, peak: 0.16 },
+        { freq: 392.0, peak: 0.12 },
+      ].forEach(({ freq, peak }) => {
+        const chordOsc = ctx.createOscillator();
+        const chordGain = ctx.createGain();
+        chordOsc.type = "sine";
+        chordOsc.frequency.setValueAtTime(freq * pitchMultiplier, cascadeStart);
 
-      osc.start(start);
-      shimmer.start(start);
-      osc.stop(start + 0.31);
-      shimmer.stop(start + 0.16);
-    });
+        chordGain.gain.setValueAtTime(0.0001, cascadeStart);
+        chordGain.gain.linearRampToValueAtTime(peak, cascadeStart + 0.01);
+        chordGain.gain.exponentialRampToValueAtTime(0.0001, cascadeStart + 0.26);
+
+        const voice: ActiveSustainedAudioVoice = { gain: chordGain, oscs: [chordOsc] };
+        activeSustainedBlocksVoices.add(voice);
+        chordOsc.onended = () => {
+          activeSustainedBlocksVoices.delete(voice);
+        };
+
+        chordOsc.connect(chordGain);
+        chordGain.connect(cushionFilter);
+        chordOsc.start(cascadeStart);
+        chordOsc.stop(cascadeStart + 0.275);
+      });
+
+      const dropOsc = ctx.createOscillator();
+      const dropGain = ctx.createGain();
+      dropOsc.type = "sine";
+      dropOsc.frequency.setValueAtTime(145, cascadeStart);
+      dropOsc.frequency.exponentialRampToValueAtTime(68, cascadeStart + 0.17);
+
+      dropGain.gain.setValueAtTime(0.0001, cascadeStart);
+      dropGain.gain.linearRampToValueAtTime(0.16, cascadeStart + 0.008);
+      dropGain.gain.exponentialRampToValueAtTime(0.0001, cascadeStart + 0.17);
+
+      const dropVoice: ActiveSustainedAudioVoice = { gain: dropGain, oscs: [dropOsc] };
+      activeSustainedBlocksVoices.add(dropVoice);
+      dropOsc.onended = () => {
+        activeSustainedBlocksVoices.delete(dropVoice);
+      };
+
+      dropOsc.connect(dropGain);
+      dropGain.connect(output);
+      dropOsc.start(cascadeStart);
+      dropOsc.stop(cascadeStart + 0.185);
+    } else {
+      [
+        { freq: 261.63, peak: 0.18 },
+        { freq: 329.63, peak: 0.13 },
+        { freq: 392.0, peak: 0.13 },
+      ].forEach(({ freq, peak }) => {
+        const triadOsc = ctx.createOscillator();
+        const triadGain = ctx.createGain();
+        triadOsc.type = "sine";
+        triadOsc.frequency.setValueAtTime(freq * pitchMultiplier, cascadeStart);
+
+        triadGain.gain.setValueAtTime(0.0001, cascadeStart);
+        triadGain.gain.linearRampToValueAtTime(peak, cascadeStart + 0.01);
+        triadGain.gain.exponentialRampToValueAtTime(0.0001, cascadeStart + 0.31);
+
+        const voice: ActiveSustainedAudioVoice = { gain: triadGain, oscs: [triadOsc] };
+        activeSustainedBlocksVoices.add(voice);
+        triadOsc.onended = () => {
+          activeSustainedBlocksVoices.delete(voice);
+        };
+
+        triadOsc.connect(triadGain);
+        triadGain.connect(cushionFilter);
+        triadOsc.start(cascadeStart);
+        triadOsc.stop(cascadeStart + 0.325);
+      });
+
+      const whooshFilter = ctx.createBiquadFilter();
+      whooshFilter.type = "lowpass";
+      whooshFilter.frequency.setValueAtTime(420, cascadeStart);
+      whooshFilter.connect(output);
+
+      const whooshOsc = ctx.createOscillator();
+      const whooshGain = ctx.createGain();
+      whooshOsc.type = "sine";
+      whooshOsc.frequency.setValueAtTime(170, cascadeStart);
+      whooshOsc.frequency.exponentialRampToValueAtTime(56, cascadeStart + 0.22);
+
+      whooshGain.gain.setValueAtTime(0.0001, cascadeStart);
+      whooshGain.gain.linearRampToValueAtTime(0.22, cascadeStart + 0.01);
+      whooshGain.gain.exponentialRampToValueAtTime(0.0001, cascadeStart + 0.22);
+
+      const whooshVoice: ActiveSustainedAudioVoice = { gain: whooshGain, oscs: [whooshOsc] };
+      activeSustainedBlocksVoices.add(whooshVoice);
+      whooshOsc.onended = () => {
+        activeSustainedBlocksVoices.delete(whooshVoice);
+      };
+
+      whooshOsc.connect(whooshGain);
+      whooshGain.connect(whooshFilter);
+      whooshOsc.start(cascadeStart);
+      whooshOsc.stop(cascadeStart + 0.235);
+
+      const shimmerFilter = ctx.createBiquadFilter();
+      shimmerFilter.type = "lowpass";
+      shimmerFilter.frequency.setValueAtTime(2600, cascadeStart);
+      shimmerFilter.connect(output);
+
+      const shimmerStart = cascadeStart + 0.02;
+      [783.99, 1046.5].forEach((rawFreq) => {
+        const airOsc = ctx.createOscillator();
+        const airGain = ctx.createGain();
+        airOsc.type = "sine";
+        airOsc.frequency.setValueAtTime(rawFreq * pitchMultiplier, shimmerStart);
+
+        airGain.gain.setValueAtTime(0.0001, shimmerStart);
+        airGain.gain.linearRampToValueAtTime(0.055, shimmerStart + 0.01);
+        airGain.gain.exponentialRampToValueAtTime(0.0001, shimmerStart + 0.19);
+
+        const airVoice: ActiveSustainedAudioVoice = { gain: airGain, oscs: [airOsc] };
+        activeSustainedBlocksVoices.add(airVoice);
+        airOsc.onended = () => {
+          activeSustainedBlocksVoices.delete(airVoice);
+        };
+
+        airOsc.connect(airGain);
+        airGain.connect(shimmerFilter);
+        airOsc.start(shimmerStart);
+        airOsc.stop(shimmerStart + 0.205);
+      });
+    }
   } catch { }
 }
 
@@ -2181,6 +2308,7 @@ export const BlockSyncGame: React.FC<BlockSyncGameProps> = ({
   const [clearShockwaves, setClearShockwaves] = useState<
     Array<{ id: number; cxPct: number; cyPct: number; isCombo: boolean }>
   >([]);
+  const [fallingTiles, setFallingTiles] = useState<FallingClearTile[]>([]);
   const [midGameBestBanner, setMidGameBestBanner] = useState<{
     id: number;
     exiting: boolean;
@@ -2370,6 +2498,7 @@ export const BlockSyncGame: React.FC<BlockSyncGameProps> = ({
   const trayPieceRefs = useRef<(HTMLDivElement | null)[]>([null, null, null]);
   const returnTimerRef = useRef<number | null>(null);
   const vanishTimersRef = useRef<Set<number>>(new Set());
+  const fallingTileTimersRef = useRef<Set<number>>(new Set());
   const feedbackTimerRef = useRef<number | null>(null);
   const clarityBeatTimerRef = useRef<number | null>(null);
   const midGameBannerTimerRef = useRef<number | null>(null);
@@ -2793,6 +2922,14 @@ export const BlockSyncGame: React.FC<BlockSyncGameProps> = ({
     vanishTimersRef.current.clear();
   }, []);
 
+  const clearFallingTiles = useCallback(() => {
+    fallingTileTimersRef.current.forEach((timerId) => {
+      window.clearTimeout(timerId);
+    });
+    fallingTileTimersRef.current.clear();
+    setFallingTiles([]);
+  }, []);
+
   const clearFeedbackTimer = useCallback(() => {
     if (feedbackTimerRef.current !== null) {
       window.clearTimeout(feedbackTimerRef.current);
@@ -2913,6 +3050,7 @@ export const BlockSyncGame: React.FC<BlockSyncGameProps> = ({
       clearCelebrationTimers();
       clearReturnTimer();
       clearAllVanishTimers();
+      clearFallingTiles();
       clearFeedbackTimer();
       clearBoardShakeTimer();
     };
@@ -2920,6 +3058,7 @@ export const BlockSyncGame: React.FC<BlockSyncGameProps> = ({
     clearAllVanishTimers,
     clearBoardShakeTimer,
     clearCelebrationTimers,
+    clearFallingTiles,
     clearFeedbackTimer,
     clearReturnTimer,
     persistActiveSession,
@@ -3419,6 +3558,7 @@ export const BlockSyncGame: React.FC<BlockSyncGameProps> = ({
     clearCelebrationTimers();
     clearReturnTimer();
     clearAllVanishTimers();
+    clearFallingTiles();
     clearFeedbackTimer();
     clearBoardShakeTimer();
     if (!activeRoom && !launchConfigRef.current?.isDaily && effectiveModeRef.current === "classic") {
@@ -3506,6 +3646,7 @@ export const BlockSyncGame: React.FC<BlockSyncGameProps> = ({
     clearAllVanishTimers,
     clearBoardShakeTimer,
     clearCelebrationTimers,
+    clearFallingTiles,
     clearFeedbackTimer,
     clearHoverPreview,
     clearReturnTimer,
@@ -3697,6 +3838,7 @@ export const BlockSyncGame: React.FC<BlockSyncGameProps> = ({
     clearAllVanishTimers,
     clearBoardShakeTimer,
     clearCelebrationTimers,
+    clearFallingTiles,
     clearFeedbackTimer,
     clearHoverPreview,
     clearReturnTimer,
@@ -3710,6 +3852,7 @@ export const BlockSyncGame: React.FC<BlockSyncGameProps> = ({
 
     clearReturnTimer();
     clearAllVanishTimers();
+    clearFallingTiles();
     clearFeedbackTimer();
     clearBoardShakeTimer();
 
@@ -3734,7 +3877,7 @@ export const BlockSyncGame: React.FC<BlockSyncGameProps> = ({
     persistActiveSession();
     playSiliconeLiftSound(soundOnRef.current);
     triggerBlockSyncHaptic("light");
-  }, [clearAllVanishTimers, clearBoardShakeTimer, clearFeedbackTimer, clearHoverPreview, clearReturnTimer, persistActiveSession]);
+  }, [clearAllVanishTimers, clearBoardShakeTimer, clearFallingTiles, clearFeedbackTimer, clearHoverPreview, clearReturnTimer, persistActiveSession]);
 
   const handleNavigateHomeClick = useCallback(() => {
     stopSustainedBlocksAudio(0.05);
@@ -3742,6 +3885,7 @@ export const BlockSyncGame: React.FC<BlockSyncGameProps> = ({
     clearCelebrationTimers();
     clearReturnTimer();
     clearAllVanishTimers();
+    clearFallingTiles();
     clearFeedbackTimer();
     clearBoardShakeTimer();
     if (multiplayerRoomRef.current && onLeaveMultiplayerRoomRef.current) {
@@ -3758,7 +3902,9 @@ export const BlockSyncGame: React.FC<BlockSyncGameProps> = ({
     }
   }, [
     clearAllVanishTimers,
+    clearBoardShakeTimer,
     clearCelebrationTimers,
+    clearFallingTiles,
     clearFeedbackTimer,
     clearReturnTimer,
     onBackHome,
@@ -4150,25 +4296,22 @@ export const BlockSyncGame: React.FC<BlockSyncGameProps> = ({
           }, isCelebrationClear ? 1350 : 1100);
         }
 
-        // 4. Mark cleared cells with isClearing: true for ~300ms Zen vanish animation
+        // 4. Immediate 0ms logical + visual clear + Detached Pop-Out & Gravity Cascade Wave
         let logicalPostClearBoard = placedBoard;
         if (clearAnalysis.clearKeys.size > 0) {
           clearBatchSeqRef.current += 1;
           const batchId = clearBatchSeqRef.current;
 
-          const animatingBoard = placedBoard.map((row, r) =>
-            row.map((cell, c) => {
-              if (!cell || !clearAnalysis.clearKeys.has(`${r},${c}`)) {
-                return cell;
-              }
-              return {
-                ...cell,
-                isClearing: true,
-                isComboClear: isCelebrationClear,
-                clearBatchId: batchId,
-              };
-            })
-          );
+          const capturedClearedCells: Array<{ row: number; col: number; color: PastelColorKey }> = [];
+          clearAnalysis.clearKeys.forEach((key) => {
+            const [rStr, cStr] = key.split(",");
+            const row = Number(rStr);
+            const col = Number(cStr);
+            const preCell = placedBoard[row]?.[col];
+            if (preCell) {
+              capturedClearedCells.push({ row, col, color: preCell.color });
+            }
+          });
 
           logicalPostClearBoard = placedBoard.map((row, r) =>
             row.map((cell, c) =>
@@ -4176,24 +4319,93 @@ export const BlockSyncGame: React.FC<BlockSyncGameProps> = ({
             )
           );
 
-          boardStateRef.current = animatingBoard;
-          setBoardState(animatingBoard);
+          boardStateRef.current = logicalPostClearBoard;
+          setBoardState(logicalPostClearBoard);
 
-          const vanishTimerId = window.setTimeout(() => {
-            vanishTimersRef.current.delete(vanishTimerId);
-            setBoardState((prev) => {
-              const cleaned = prev.map((row) =>
-                row.map((cell) =>
-                  cell && cell.isClearing && cell.clearBatchId === batchId
-                    ? null
-                    : cell
-                )
-              );
-              boardStateRef.current = cleaned;
-              return cleaned;
-            });
-          }, VANISH_DURATION_MS);
-          vanishTimersRef.current.add(vanishTimerId);
+          const gridEl = boardGridRef.current;
+          const rect = gridEl?.getBoundingClientRect();
+          if (rect && rect.width > 0 && rect.height > 0 && capturedClearedCells.length > 0) {
+            const gapPx = gridEl ? parseFloat(getComputedStyle(gridEl).columnGap) || 4 : 4;
+            const cellW = (rect.width - gapPx * 8) / 9;
+            const cellH = (rect.height - gapPx * 8) / 9;
+            const originRow =
+              placement.cells.length > 0 ? centroidRowSum / placement.cells.length : 4;
+            const originCol =
+              placement.cells.length > 0 ? centroidColSum / placement.cells.length : 4;
+
+            const dists = capturedClearedCells.map(({ row, col }) =>
+              Math.hypot(row - originRow, col - originCol)
+            );
+            const maxDist = Math.max(0.001, ...dists);
+            const waveSpanMs = Math.min(185, Math.round(maxDist * 26));
+
+            const batchTiles: FallingClearTile[] = capturedClearedCells.map(
+              ({ row, col, color }, idx) => {
+                const dist = dists[idx];
+                const delayMs =
+                  reducedMotion || capturedClearedCells.length <= 1
+                    ? 0
+                    : Math.round((dist / maxDist) * waveSpanMs);
+                const dxFromOrigin = col - originCol;
+                const sideSign =
+                  dxFromOrigin === 0
+                    ? (row + col) % 2 === 0
+                      ? 1
+                      : -1
+                    : Math.sign(dxFromOrigin);
+                const spreadMag =
+                  Math.min(18, 6 + Math.abs(dxFromOrigin) * 2.2) +
+                  ((row * 7 + col * 13) % 5);
+                const driftPeakX = Math.round(sideSign * spreadMag * 0.45);
+                const driftMidX = Math.round(sideSign * spreadMag * 0.85);
+                const driftEndX = Math.round(sideSign * spreadMag * 1.15);
+                const liftY = -(
+                  18 +
+                  (clearAnalysis.groupsClearedCount >= 2 ? 5 : 0) +
+                  ((row + col) % 4)
+                );
+                const isLowRow = row >= 7;
+                const jitterY = (row * 11 + col * 5) % 24;
+                const fallMidY = (isLowRow ? 98 : 118) + jitterY;
+                const fallLowY = (isLowRow ? 155 : 192) + jitterY;
+                const fallEndY = (isLowRow ? 195 : 248) + jitterY;
+                const tiltPeak = Math.round(sideSign * (5 + ((row + col) % 4)));
+                const tiltMid = Math.round(sideSign * (11 + ((row * 3 + col) % 6)));
+                const tiltEnd = Math.round(sideSign * (17 + ((row + col * 3) % 8)));
+
+                return {
+                  id: `fall-${batchId}-${row}-${col}`,
+                  batchId,
+                  color,
+                  left: rect.left + col * (cellW + gapPx),
+                  top: rect.top + row * (cellH + gapPx),
+                  width: cellW,
+                  height: cellH,
+                  delayMs,
+                  durationMs: reducedMotion ? 220 : 560,
+                  liftY,
+                  driftPeakX,
+                  driftMidX,
+                  driftEndX,
+                  fallMidY,
+                  fallLowY,
+                  fallEndY,
+                  tiltPeak,
+                  tiltMid,
+                  tiltEnd,
+                  isCombo: clearAnalysis.groupsClearedCount >= 2,
+                };
+              }
+            );
+
+            setFallingTiles((prev) => [...prev.slice(-72), ...batchTiles]);
+            const cleanupDelayMs = reducedMotion ? 260 : waveSpanMs + 600;
+            const fallTimerId = window.setTimeout(() => {
+              fallingTileTimersRef.current.delete(fallTimerId);
+              setFallingTiles((prev) => prev.filter((t) => t.batchId !== batchId));
+            }, cleanupDelayMs);
+            fallingTileTimersRef.current.add(fallTimerId);
+          }
         } else {
           boardStateRef.current = placedBoard;
           setBoardState(placedBoard);
@@ -4622,6 +4834,39 @@ export const BlockSyncGame: React.FC<BlockSyncGameProps> = ({
         .bs-board-shake-t2b { animation: bsBoardShakeT2B 165ms cubic-bezier(0.22, 1, 0.36, 1) both; }
         .bs-board-shake-t3a { animation: bsBoardShakeT3A 220ms cubic-bezier(0.22, 1, 0.36, 1) both; }
         .bs-board-shake-t3b { animation: bsBoardShakeT3B 220ms cubic-bezier(0.22, 1, 0.36, 1) both; }
+        @keyframes bsCascadeFallTile {
+          0% {
+            transform: translate3d(0, 0, 0) scale(1) rotate(0deg);
+            opacity: 1;
+          }
+          16% {
+            transform: translate3d(var(--bs-drift-peak-x), var(--bs-lift-y), 0) scale(1.12) rotate(var(--bs-tilt-peak));
+            opacity: 1;
+          }
+          58% {
+            transform: translate3d(var(--bs-drift-mid-x), var(--bs-fall-mid-y), 0) scale(0.98) rotate(var(--bs-tilt-mid));
+            opacity: 0.94;
+          }
+          78% {
+            transform: translate3d(var(--bs-drift-end-x), var(--bs-fall-low-y), 0) scale(0.84) rotate(var(--bs-tilt-end));
+            opacity: 0.50;
+          }
+          100% {
+            transform: translate3d(var(--bs-drift-end-x), var(--bs-fall-end-y), 0) scale(0.66) rotate(var(--bs-tilt-end));
+            opacity: 0;
+          }
+        }
+        @keyframes bsCascadeFallReduced {
+          0% { opacity: 1; }
+          100% { opacity: 0; }
+        }
+        .bs-cascade-fall-tile {
+          animation-name: bsCascadeFallTile;
+          animation-timing-function: cubic-bezier(0.22, 0.72, 0.32, 1);
+          animation-fill-mode: both;
+          will-change: transform, opacity;
+          backface-visibility: hidden;
+        }
         @keyframes bsZeroGFadeIn {
           0% { opacity: 0; transform: scale(0.92); }
           100% { opacity: 1; transform: scale(1); }
@@ -4681,6 +4926,12 @@ export const BlockSyncGame: React.FC<BlockSyncGameProps> = ({
           will-change: transform, opacity;
         }
         @media (prefers-reduced-motion: reduce) {
+          .bs-cascade-fall-tile {
+            animation-name: bsCascadeFallReduced !important;
+            animation-duration: 220ms !important;
+            animation-delay: 0ms !important;
+            animation-timing-function: ease-out !important;
+          }
           .bs-help-button-pulse,
           .bs-cell-snap-pop,
           .bs-shockwave-ripple,
@@ -5468,6 +5719,39 @@ export const BlockSyncGame: React.FC<BlockSyncGameProps> = ({
         style={{ flexGrow: 1.28, flexShrink: 1, flexBasis: "0px" }}
         className="w-full min-h-[12px]"
       />
+
+      {/* Detached Shake-Independent Falling-Tiles Gravity Cascade Layer */}
+      {fallingTiles.length > 0 && (
+        <div
+          aria-hidden="true"
+          className="fixed inset-0 z-[35] pointer-events-none overflow-hidden"
+        >
+          {fallingTiles.map((tile) => (
+            <div
+              key={tile.id}
+              className={`absolute rounded-[24%] bs-cascade-fall-tile ${tileClasses[tile.color]}`}
+              style={{
+                left: `${tile.left}px`,
+                top: `${tile.top}px`,
+                width: `${tile.width}px`,
+                height: `${tile.height}px`,
+                animationDelay: `${tile.delayMs}ms`,
+                animationDuration: `${tile.durationMs}ms`,
+                ["--bs-lift-y" as string]: `${tile.liftY}px`,
+                ["--bs-drift-peak-x" as string]: `${tile.driftPeakX}px`,
+                ["--bs-drift-mid-x" as string]: `${tile.driftMidX}px`,
+                ["--bs-drift-end-x" as string]: `${tile.driftEndX}px`,
+                ["--bs-fall-mid-y" as string]: `${tile.fallMidY}px`,
+                ["--bs-fall-low-y" as string]: `${tile.fallLowY}px`,
+                ["--bs-fall-end-y" as string]: `${tile.fallEndY}px`,
+                ["--bs-tilt-peak" as string]: `${tile.tiltPeak}deg`,
+                ["--bs-tilt-mid" as string]: `${tile.tiltMid}deg`,
+                ["--bs-tilt-end" as string]: `${tile.tiltEnd}deg`,
+              }}
+            />
+          ))}
+        </div>
+      )}
 
       {/* Floating Drag Layer (1:1 Grid Cell Size + scale(1.1) Elevation) */}
       {dragState && floatingOverlayStyle && (
